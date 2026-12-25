@@ -41,10 +41,9 @@ try {
       [inviteHash],
     );
 
-    const existing = await client.query(
-      'SELECT id FROM users WHERE LOWER(username) = LOWER($1)',
-      [username],
-    );
+    const existing = await client.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [
+      username,
+    ]);
 
     if (existing.rows[0]) {
       logger.info({ username }, 'Admin account already exists; skipping insert');

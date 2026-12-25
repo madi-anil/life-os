@@ -120,7 +120,9 @@ test('end-to-end smoke: join, log in, ick -> board, move, expense, summary, wall
 
   // 7. Vision board export PNG
   await page.getByRole('link', { name: 'Vision' }).click();
-  await page.getByRole('textbox', { name: 'Anchor quote for 2027' }).fill('Steady steps every morning');
+  await page
+    .getByRole('textbox', { name: 'Anchor quote for 2027' })
+    .fill('Steady steps every morning');
   await page.getByRole('button', { name: /Save board/ }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '1080×1920' }).click();

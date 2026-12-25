@@ -524,11 +524,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
 
       assertValidStatusTransition(existing.status, body.status, existing.on_board);
 
-      if (
-        existing.on_board &&
-        body.status === 'IN_PROGRESS' &&
-        existing.status !== 'IN_PROGRESS'
-      ) {
+      if (existing.on_board && body.status === 'IN_PROGRESS' && existing.status !== 'IN_PROGRESS') {
         await assertWipLimit(client, req.user.id, id);
       }
 
@@ -570,7 +566,9 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       const nextEnd =
         body.end_time !== undefined ? body.end_time : normalizeTimeString(existing.end_time);
       if (nextStart && nextEnd && nextEnd <= nextStart) {
-        throw new AppError(400, 'Validation failed', { end_time: 'End time must be after start time' });
+        throw new AppError(400, 'Validation failed', {
+          end_time: 'End time must be after start time',
+        });
       }
 
       const fields = [];
@@ -634,10 +632,10 @@ export function createTasksRouter({ pool, config, requireAuth }) {
 
   router.delete('/:id', async (req, res) => {
     const id = validate(uuidSchema, req.params.id);
-    const { rowCount } = await pool.query(
-      'DELETE FROM tasks WHERE id = $1 AND user_id = $2',
-      [id, req.user.id],
-    );
+    const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [
+      id,
+      req.user.id,
+    ]);
     if (rowCount === 0) {
       throw new AppError(404, 'Task not found');
     }

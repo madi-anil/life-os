@@ -176,9 +176,7 @@ export function extractCloudinaryPublicId(rawUrl, cloudName) {
   if (rest.includes('..') || rest.includes('\\')) return null;
   const versionSplit = rest.split(/\/v\d+\//);
   const assetPath =
-    versionSplit.length > 1
-      ? versionSplit[versionSplit.length - 1]
-      : rest.replace(/^v\d+\//, '');
+    versionSplit.length > 1 ? versionSplit[versionSplit.length - 1] : rest.replace(/^v\d+\//, '');
   const publicId = assetPath.replace(/\.[a-zA-Z0-9]+$/, '');
   return publicId || null;
 }

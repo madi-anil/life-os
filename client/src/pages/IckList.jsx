@@ -57,10 +57,7 @@ export default function IckList() {
   if (icksQuery.isLoading) return <ListPageSkeleton rows={4} />;
   if (icksQuery.isError) {
     return (
-      <ErrorState
-        message="Could not load your Ick List."
-        onRetry={() => icksQuery.refetch()}
-      />
+      <ErrorState message="Could not load your Ick List." onRetry={() => icksQuery.refetch()} />
     );
   }
 

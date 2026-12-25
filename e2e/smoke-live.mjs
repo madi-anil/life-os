@@ -21,7 +21,8 @@ async function run() {
   });
   if (!loginRes.ok) throw new Error(`Login failed with ${loginRes.status}`);
 
-  const cookie = loginRes.headers.getSetCookie?.().join('; ') || loginRes.headers.get('set-cookie') || '';
+  const cookie =
+    loginRes.headers.getSetCookie?.().join('; ') || loginRes.headers.get('set-cookie') || '';
   if (!cookie) throw new Error('Expected HttpOnly session cookie from login');
 
   const authHeaders = { Cookie: cookie };

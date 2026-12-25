@@ -9,6 +9,7 @@ Read BUILD.md (the current phase and the section it touches) and docs/ARCHITECTU
 AGENTS.md holds the working rules; follow them.
 
 ## Order for each feature
+
 1. Schema in `shared/schemas.js`.
 2. Migration, only if the database changes. Never edit a migration already deployed; add a new one.
 3. Failing test for the success case and each error code.
@@ -16,6 +17,7 @@ AGENTS.md holds the working rules; follow them.
 5. Client request, query hook, then screen.
 
 ## Patterns
+
 **Transaction** (join limit, WIP limit): take one client from the pool, BEGIN,
 lock with `SELECT ... FOR UPDATE`, check, write, COMMIT. ROLLBACK on error and
 always release the client. Never use `pool.query` inside a transaction.
@@ -34,6 +36,7 @@ restore it on error, then refetch.
 **Cache**: build keys from user id (plus month). Delete after the database write succeeds.
 
 ## Before saying "done"
+
 - `npm run lint` and the tests for this phase pass.
 - Another member's id returns 404.
 - Loading, empty and error states exist for any new screen.
@@ -41,5 +44,6 @@ restore it on error, then refetch.
 - PROGRESS.md is updated.
 
 ## Ask the owner, do not guess
+
 If BUILD.md does not say something (a column type, a limit, a button's behaviour),
 list the question and your suggested answer, then wait.

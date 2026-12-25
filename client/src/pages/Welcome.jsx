@@ -60,7 +60,8 @@ export default function Welcome({ user }) {
                 darkHeroText ? 'text-[#14213D]/90' : 'text-white/95'
               }`}
             >
-              A quiet, private planner for a small circle—turning your 2027 plans into simple daily action.
+              A quiet, private planner for a small circle—turning your 2027 plans into simple daily
+              action.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button asChild size="lg">

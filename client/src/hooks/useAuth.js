@@ -62,7 +62,9 @@ export function useUpdateTheme() {
   return useMutation({
     mutationFn: (theme_mode) => api.patch('/api/me/theme', { theme_mode }),
     onSuccess(data) {
-      qc.setQueryData(AUTH_KEY, (prev) => (prev ? { ...prev, theme_mode: data.user.theme_mode } : prev));
+      qc.setQueryData(AUTH_KEY, (prev) =>
+        prev ? { ...prev, theme_mode: data.user.theme_mode } : prev,
+      );
     },
   });
 }

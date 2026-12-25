@@ -166,14 +166,20 @@ export default function Auth({ user, mode = 'login' }) {
             {isJoin ? (
               <>
                 Already have an account?{' '}
-                <Link to="/login" className="font-semibold text-[var(--text)] underline underline-offset-4">
+                <Link
+                  to="/login"
+                  className="font-semibold text-[var(--text)] underline underline-offset-4"
+                >
                   Log in
                 </Link>
               </>
             ) : (
               <>
                 New here?{' '}
-                <Link to="/join" className="font-semibold text-[var(--text)] underline underline-offset-4">
+                <Link
+                  to="/join"
+                  className="font-semibold text-[var(--text)] underline underline-offset-4"
+                >
                   Join with invite code
                 </Link>
               </>

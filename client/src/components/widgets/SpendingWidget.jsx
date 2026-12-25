@@ -43,7 +43,9 @@ export function SpendingWidget({ month, summary, budgets = [] }) {
                   <span className="font-medium text-[var(--text)]">{item.category}</span>
                   <span
                     className={
-                      over ? 'font-semibold text-[var(--rose-text)] tabular-nums' : 'text-[var(--text-muted)] tabular-nums'
+                      over
+                        ? 'font-semibold text-[var(--rose-text)] tabular-nums'
+                        : 'text-[var(--text-muted)] tabular-nums'
                     }
                   >
                     {formatINR(item.total)}

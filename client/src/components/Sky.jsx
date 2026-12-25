@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getSeason, getSkyBand } from '@life-os/shared';
-import {
-  SEASONAL_EFFECTS_EVENT,
-  cn,
-  getSeasonalEffectsEnabled,
-} from '../lib/utils.js';
+import { SEASONAL_EFFECTS_EVENT, cn, getSeasonalEffectsEnabled } from '../lib/utils.js';
 
 const BAND_CLASS = {
   dawn: 'sky-dawn',
@@ -156,17 +152,13 @@ function SeasonalOverlay({ season, band }) {
         <span
           className="absolute right-[14%] top-[-30%] h-[160%] w-16 rotate-[28deg]"
           style={{
-            background: darkSky
-              ? 'rgba(242,166,29,0.08)'
-              : 'rgba(255,244,204,0.26)',
+            background: darkSky ? 'rgba(242,166,29,0.08)' : 'rgba(255,244,204,0.26)',
           }}
         />
         <span
           className="absolute right-[26%] top-[-30%] h-[160%] w-10 rotate-[28deg]"
           style={{
-            background: darkSky
-              ? 'rgba(242,166,29,0.06)'
-              : 'rgba(255,244,204,0.18)',
+            background: darkSky ? 'rgba(242,166,29,0.06)' : 'rgba(255,244,204,0.18)',
           }}
         />
       </div>
@@ -189,9 +181,7 @@ function SeasonalOverlay({ season, band }) {
               top: drop.top,
               width: '1.5px',
               height: `${drop.len}px`,
-              backgroundColor: darkSky
-                ? 'rgba(232, 237, 247, 0.52)'
-                : 'rgba(20, 33, 61, 0.34)',
+              backgroundColor: darkSky ? 'rgba(232, 237, 247, 0.52)' : 'rgba(20, 33, 61, 0.34)',
               animationDuration: drop.dur,
               animationDelay: drop.delay,
             }}
@@ -223,11 +213,16 @@ function SeasonalOverlay({ season, band }) {
             animationDelay: leaf.delay,
           }}
         >
-          <path
-            d="M12 2 C17 5, 20 11, 12 22 C4 11, 7 5, 12 2 Z"
-            fill={leaf.color}
+          <path d="M12 2 C17 5, 20 11, 12 22 C4 11, 7 5, 12 2 Z" fill={leaf.color} />
+          <line
+            x1="12"
+            y1="6"
+            x2="12"
+            y2="19"
+            stroke="#14213D"
+            strokeOpacity="0.25"
+            strokeWidth="1"
           />
-          <line x1="12" y1="6" x2="12" y2="19" stroke="#14213D" strokeOpacity="0.25" strokeWidth="1" />
         </svg>
       ))}
     </div>
@@ -277,11 +272,7 @@ export function Sky({
 
       {/* Crisp flat SVG mountain silhouette with climbing marigold flag */}
       <div className="relative z-[2] -mt-2 w-full h-24 sm:h-48" aria-hidden="true">
-        <svg
-          viewBox="0 0 1200 210"
-          preserveAspectRatio="xMidYMax meet"
-          className="h-full w-full"
-        >
+        <svg viewBox="0 0 1200 210" preserveAspectRatio="xMidYMax meet" className="h-full w-full">
           {/* Subtle sun / moon disc */}
           <circle
             cx={activeBand === 'night' ? 920 : 880}
@@ -297,22 +288,11 @@ export function Sky({
             opacity="0.28"
           />
           {/* Back peak */}
-          <path
-            d="M520 210 L760 88 L1010 210 Z"
-            fill={BAND_MTN_BACK[activeBand]}
-            opacity="0.6"
-          />
+          <path d="M520 210 L760 88 L1010 210 Z" fill={BAND_MTN_BACK[activeBand]} opacity="0.6" />
           {/* Main peak */}
-          <path
-            d="M170 210 L290 186 L570 50 L820 210 Z"
-            fill={BAND_MTN_FRONT[activeBand]}
-          />
+          <path d="M170 210 L290 186 L570 50 L820 210 Z" fill={BAND_MTN_FRONT[activeBand]} />
           {/* Snow cap highlight */}
-          <path
-            d="M570 50 L620 98 L570 84 L518 100 Z"
-            fill="#F7F9FC"
-            opacity="0.88"
-          />
+          <path d="M570 50 L620 98 L570 84 L518 100 Z" fill="#F7F9FC" opacity="0.88" />
           {/* Route trail */}
           <path
             d="M290 186 L570 50"
@@ -361,7 +341,15 @@ export function Sky({
           )}
           {/* Climbing flag */}
           <g transform={`translate(${flag.x}, ${flag.y})`}>
-            <line x1="0" y1="0" x2="0" y2="-36" stroke="#F7F9FC" strokeWidth="3.5" strokeLinecap="round" />
+            <line
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="-36"
+              stroke="#F7F9FC"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
             <path d="M0 -36 L32 -26 L0 -14 Z" fill="#F2A61D" />
             <circle cx="0" cy="0" r="5" fill="#F2A61D" />
           </g>

@@ -161,7 +161,9 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
       ? await verifySecret(currentHash, body.currentPasscode, config.passcodePepper)
       : false;
     if (!valid) {
-      throw new AppError(400, 'Validation failed', { currentPasscode: 'Current passcode is incorrect' });
+      throw new AppError(400, 'Validation failed', {
+        currentPasscode: 'Current passcode is incorrect',
+      });
     }
 
     const newHash = await hashSecret(body.newPasscode, config.passcodePepper);

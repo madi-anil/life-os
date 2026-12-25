@@ -9,7 +9,12 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'],
+      includeAssets: [
+        'icons/icon.svg',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/apple-touch-icon.png',
+      ],
       manifest: {
         name: '2027 Life-OS',
         short_name: 'Life-OS',
@@ -39,7 +44,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/health(\/|$)/],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api') || url.pathname.startsWith('/health'),
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/api') || url.pathname.startsWith('/health'),
             handler: 'NetworkOnly',
           },
         ],

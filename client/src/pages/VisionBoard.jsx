@@ -59,7 +59,9 @@ export default function VisionBoard() {
 
   function addItemToActive(item) {
     setCategories((prev) =>
-      prev.map((cat) => (cat.id === activeCategory.id ? { ...cat, items: [...cat.items, item] } : cat)),
+      prev.map((cat) =>
+        cat.id === activeCategory.id ? { ...cat, items: [...cat.items, item] } : cat,
+      ),
     );
     setDirty(true);
   }
@@ -210,11 +212,19 @@ export default function VisionBoard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => handleExport('portrait')} disabled={Boolean(exporting)}>
+          <Button
+            variant="outline"
+            onClick={() => handleExport('portrait')}
+            disabled={Boolean(exporting)}
+          >
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting === 'portrait' ? 'Exporting…' : '1080×1920'}
           </Button>
-          <Button variant="outline" onClick={() => handleExport('landscape')} disabled={Boolean(exporting)}>
+          <Button
+            variant="outline"
+            onClick={() => handleExport('landscape')}
+            disabled={Boolean(exporting)}
+          >
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting === 'landscape' ? 'Exporting…' : '1920×1080'}
           </Button>
@@ -306,9 +316,7 @@ export default function VisionBoard() {
 
         {activeCategory.items.length === 0 ? (
           <div className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] px-4 text-center">
-            <p className="text-sm font-medium text-[var(--text)]">
-              This canvas is empty
-            </p>
+            <p className="text-sm font-medium text-[var(--text)]">This canvas is empty</p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               Add a short note, a sticker, or an image (up to 5 MB).
             </p>

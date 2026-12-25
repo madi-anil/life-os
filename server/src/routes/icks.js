@@ -65,10 +65,10 @@ export function createIcksRouter({ pool, requireAuth }) {
 
   router.delete('/:id', async (req, res) => {
     const id = validate(uuidSchema, req.params.id);
-    const { rowCount } = await pool.query(
-      'DELETE FROM ick_items WHERE id = $1 AND user_id = $2',
-      [id, req.user.id],
-    );
+    const { rowCount } = await pool.query('DELETE FROM ick_items WHERE id = $1 AND user_id = $2', [
+      id,
+      req.user.id,
+    ]);
     if (rowCount === 0) {
       throw new AppError(404, 'Ick item not found');
     }

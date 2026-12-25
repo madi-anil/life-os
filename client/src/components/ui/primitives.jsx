@@ -105,7 +105,14 @@ export function Switch({ checked, onCheckedChange, disabled, id, 'aria-label': a
   );
 }
 
-export function Select({ value, onValueChange, options, placeholder = 'Select…', 'aria-label': ariaLabel, className }) {
+export function Select({
+  value,
+  onValueChange,
+  options,
+  placeholder = 'Select…',
+  'aria-label': ariaLabel,
+  className,
+}) {
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
       <SelectPrimitive.Trigger
@@ -272,7 +279,9 @@ export function ResponsiveSheet(props) {
 
 export function Calendar({ selected, onSelect, className }) {
   return (
-    <div className={cn('rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3', className)}>
+    <div
+      className={cn('rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3', className)}
+    >
       <DayPicker mode="single" selected={selected} onSelect={onSelect} />
     </div>
   );

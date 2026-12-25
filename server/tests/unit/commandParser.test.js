@@ -36,7 +36,11 @@ describe('commandParser', () => {
   });
 
   it('handles noon, midnight, and unknown commands', () => {
-    expect(parseCommand('add lunch at noon')).toEqual({ type: 'add', title: 'lunch', time: '12:00' });
+    expect(parseCommand('add lunch at noon')).toEqual({
+      type: 'add',
+      title: 'lunch',
+      time: '12:00',
+    });
     expect(parseCommand('move call to midnight')).toEqual({
       type: 'move',
       query: 'call',

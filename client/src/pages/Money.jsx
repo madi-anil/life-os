@@ -191,7 +191,10 @@ export default function Money() {
       <div className="grid gap-5 md:grid-cols-3">
         <section className="flat-panel rounded-2xl p-5">
           <p className="text-sm font-medium text-[var(--text-muted)]">Month total</p>
-          <p className="mt-2 font-display text-4xl font-bold tabular-nums" data-testid="money-total">
+          <p
+            className="mt-2 font-display text-4xl font-bold tabular-nums"
+            data-testid="money-total"
+          >
             {formatINR(summary.total)}
           </p>
           <p className="mt-2 text-xs text-[var(--text-muted)]">

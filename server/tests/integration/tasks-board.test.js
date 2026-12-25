@@ -38,14 +38,22 @@ describe('tasks and board integration', () => {
     expect(jump.body.error).toBe('Cannot move from TODO to DONE');
 
     // Unknown status gives 400; unknown id gives 404.
-    expect((await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'BOGUS' })).status).toBe(400);
     expect(
-      (await agent.patch(`/api/tasks/${crypto.randomUUID()}/status`).send({ status: 'IN_PROGRESS' })).status,
+      (await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'BOGUS' })).status,
+    ).toBe(400);
+    expect(
+      (
+        await agent
+          .patch(`/api/tasks/${crypto.randomUUID()}/status`)
+          .send({ status: 'IN_PROGRESS' })
+      ).status,
     ).toBe(404);
 
     // Move first 3 into IN_PROGRESS.
     for (let i = 0; i < 3; i += 1) {
-      expect((await agent.patch(`/api/tasks/${ids[i]}/status`).send({ status: 'IN_PROGRESS' })).status).toBe(200);
+      expect(
+        (await agent.patch(`/api/tasks/${ids[i]}/status`).send({ status: 'IN_PROGRESS' })).status,
+      ).toBe(200);
     }
 
     // 4th card returns 409 and stays in TODO.
@@ -54,14 +62,18 @@ describe('tasks and board integration', () => {
     expect(fourth.body.error).toBe('WIP limit of 3 reached');
 
     // Move card 0 to DONE, then back to IN_PROGRESS.
-    expect((await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'DONE' })).status).toBe(200);
+    expect((await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'DONE' })).status).toBe(
+      200,
+    );
     const board = await agent.get('/api/tasks/board');
     expect(board.status).toBe(200);
     expect(board.body.counts).toEqual({ TODO: 1, IN_PROGRESS: 2, DONE: 1 });
     expect(board.body.counts.TODO + board.body.counts.IN_PROGRESS + board.body.counts.DONE).toBe(4);
     expect(board.body.columns.TODO.some((t) => t.id === ids[3])).toBe(true);
 
-    expect((await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'IN_PROGRESS' })).status).toBe(200);
+    expect(
+      (await agent.patch(`/api/tasks/${ids[0]}/status`).send({ status: 'IN_PROGRESS' })).status,
+    ).toBe(200);
   });
 
   it('supports UUID idempotency, isolates members (404), links icks for mountain progress, and disambiguates commands', async () => {
@@ -88,17 +100,28 @@ describe('tasks and board integration', () => {
     const ickId = ickRes.body.ick.id;
     expect((await b.post('/api/tasks').send({ title: 'Sneak', ick_id: ickId })).status).toBe(404);
 
-    const linked = await a.post('/api/tasks').send({ title: 'Go to gym', ick_id: ickId, on_board: true });
+    const linked = await a
+      .post('/api/tasks')
+      .send({ title: 'Go to gym', ick_id: ickId, on_board: true });
     await a.patch(`/api/tasks/${linked.body.task.id}/status`).send({ status: 'IN_PROGRESS' });
     await a.patch(`/api/tasks/${linked.body.task.id}/status`).send({ status: 'DONE' });
     const board = await a.get('/api/tasks/board');
     expect(board.body.mountain).toEqual({ linkedDone: 1, linkedTotal: 1, percent: 100 });
 
     // Schedule overlap rejected with 409.
-    const t1 = await a.post('/api/tasks').send({ title: 'Report alpha', task_date: '2027-01-10', start_time: '10:00', end_time: '11:00' });
+    const t1 = await a
+      .post('/api/tasks')
+      .send({
+        title: 'Report alpha',
+        task_date: '2027-01-10',
+        start_time: '10:00',
+        end_time: '11:00',
+      });
     const t2 = await a.post('/api/tasks').send({ title: 'Report beta', task_date: '2027-01-10' });
     const overlap = await a.put('/api/tasks/schedule').send({
-      updates: [{ id: t2.body.task.id, task_date: '2027-01-10', start_time: '10:30', end_time: '11:30' }],
+      updates: [
+        { id: t2.body.task.id, task_date: '2027-01-10', start_time: '10:30', end_time: '11:30' },
+      ],
     });
     expect(overlap.status).toBe(409);
 

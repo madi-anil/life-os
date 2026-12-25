@@ -63,6 +63,7 @@ Integration and smoke tests **erase all rows** in the target database and strict
 `.github/workflows/backup.yml` runs nightly at 02:00 IST using `pg_dump` against `DATABASE_URL_DIRECT`, compresses with `gzip`, encrypts with AES-256 `gpg`, and stores the artifact for 30 days.
 
 Required GitHub Actions secrets:
+
 - `DATABASE_URL_DIRECT`
 - `BACKUP_PASSPHRASE`
 

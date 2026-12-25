@@ -52,9 +52,10 @@ export function Nav({ user }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const logout = useLogout();
 
-  const secondary = user?.role === 'admin'
-    ? [...SECONDARY_LINKS, { to: '/admin', label: 'Admin', icon: Shield }]
-    : SECONDARY_LINKS;
+  const secondary =
+    user?.role === 'admin'
+      ? [...SECONDARY_LINKS, { to: '/admin', label: 'Admin', icon: Shield }]
+      : SECONDARY_LINKS;
 
   function handleLogout() {
     setMoreOpen(false);

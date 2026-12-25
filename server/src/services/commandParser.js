@@ -30,7 +30,9 @@ function parseTimeToken(raw) {
  * - "done <task>"
  */
 export function parseCommand(input) {
-  const text = String(input || '').trim().replace(/\s+/g, ' ');
+  const text = String(input || '')
+    .trim()
+    .replace(/\s+/g, ' ');
   if (!text) {
     return { type: 'unknown', error: 'Type a command like "add gym at 6 PM"' };
   }

@@ -135,7 +135,9 @@ export default function Admin({ user }) {
             </div>
             <div>
               <p className="text-xs text-[var(--text-muted)]">RSS Memory</p>
-              <p className="font-display text-xl font-bold tabular-nums">{health.memory.rssMb} MB</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {health.memory.rssMb} MB
+              </p>
             </div>
             <div>
               <p className="text-xs text-[var(--text-muted)]">Requests</p>
@@ -147,7 +149,9 @@ export default function Admin({ user }) {
             </div>
             <div>
               <p className="text-xs text-[var(--text-muted)]">p95 latency</p>
-              <p className="font-display text-xl font-bold tabular-nums">{health.p95LatencyMs} ms</p>
+              <p className="font-display text-xl font-bold tabular-nums">
+                {health.p95LatencyMs} ms
+              </p>
             </div>
           </div>
         ) : (

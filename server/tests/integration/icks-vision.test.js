@@ -52,7 +52,9 @@ describe('icks and vision integration', () => {
         {
           id: 'health',
           name: 'Health',
-          items: [{ id: 'i1', type: 'text', content: 'Run 5K', x: 10, y: 10, w: 30, h: 20, rotate: 0 }],
+          items: [
+            { id: 'i1', type: 'text', content: 'Run 5K', x: 10, y: 10, w: 30, h: 20, rotate: 0 },
+          ],
         },
         { id: 'growth', name: 'Growth', items: [] },
         { id: 'joy', name: 'Joy', items: [] },

@@ -46,11 +46,7 @@ export function WaterWidget({ date, count = 0 }) {
         >
           <Minus className="h-4 w-4" />
         </Button>
-        <Button
-          className="flex-1"
-          aria-label="Add one glass of water"
-          onClick={() => tap(1)}
-        >
+        <Button className="flex-1" aria-label="Add one glass of water" onClick={() => tap(1)}>
           <Plus className="h-4 w-4" />
           Add glass
         </Button>

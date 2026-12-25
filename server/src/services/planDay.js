@@ -93,8 +93,7 @@ export function planDay({ date, tasks, nowMinutes = null, isToday = false }) {
 
   for (const task of tasks) {
     if (task.status === 'DONE') continue;
-    const isScheduledForDate =
-      task.task_date === date && task.start_time && task.end_time;
+    const isScheduledForDate = task.task_date === date && task.start_time && task.end_time;
     if (isScheduledForDate) {
       busy.push({
         start: timeToMinutes(task.start_time),

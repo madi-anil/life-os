@@ -88,18 +88,18 @@ e2e/  load/  .github/workflows/  render.yaml  .env.example
 
 ### Screens and sections
 
-| Screen | Sections |
-| --- | --- |
-| Welcome | Hero with sky, mountain, “Make 2027 yours”, Log in and Join buttons. Then three steps: drop the icks, picture the year, do today |
-| Join and log in | Username, passcode. Join adds name, invite code, CAPTCHA |
-| Today | Hero with greeting, anchor quote, mountain, “Plan my day”. Then timeline, Doing now (max 3), water, mood and focus, this month’s spending |
-| Tasks | Inbox to-dos, day timeline, search, command bar |
-| Board | To Do, In Progress, Done, each with a count |
-| Vision Board | 3 categories, canvas, anchor quote, text and sticker tools, export |
-| Ick List | Icks, counter-goals, Add to board |
-| Money | Add form, month picker, search, expense list, total, category bars, budgets |
-| Settings | Theme, seasonal effects toggle, change passcode, export my data |
-| Admin | Members, group settings, server health |
+| Screen          | Sections                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Welcome         | Hero with sky, mountain, “Make 2027 yours”, Log in and Join buttons. Then three steps: drop the icks, picture the year, do today          |
+| Join and log in | Username, passcode. Join adds name, invite code, CAPTCHA                                                                                  |
+| Today           | Hero with greeting, anchor quote, mountain, “Plan my day”. Then timeline, Doing now (max 3), water, mood and focus, this month’s spending |
+| Tasks           | Inbox to-dos, day timeline, search, command bar                                                                                           |
+| Board           | To Do, In Progress, Done, each with a count                                                                                               |
+| Vision Board    | 3 categories, canvas, anchor quote, text and sticker tools, export                                                                        |
+| Ick List        | Icks, counter-goals, Add to board                                                                                                         |
+| Money           | Add form, month picker, search, expense list, total, category bars, budgets                                                               |
+| Settings        | Theme, seasonal effects toggle, change passcode, export my data                                                                           |
+| Admin           | Members, group settings, server health                                                                                                    |
 
 Every screen needs a skeleton that matches its layout, an empty state with one next action, and an error state with Retry. Reserve space for images and widgets so nothing jumps. Page transitions take under 200 ms and respect reduced motion. Ticks, card moves and water taps update instantly and roll back with a toast if the server refuses.
 
@@ -107,16 +107,16 @@ Every screen needs a skeleton that matches its layout, an empty state with one n
 
 Write `001_init.sql` and a migration runner. All ids are UUIDs.
 
-| Table | Columns |
-| --- | --- |
-| users | username (unique, ignoring case), name, passcode\_hash, role (admin, member), is\_active, failed\_attempts, locked\_until, session\_version, last\_login\_at, theme\_mode, created\_at |
-| group\_settings (one row) | invite\_code\_hash, max\_members (default 10), feature\_flags (jsonb) |
-| ick\_items | user\_id, title, counter\_goal, is\_active, created\_at |
-| vision\_boards | user\_id, year (default 2027), anchor\_quote, categories (jsonb), updated\_at; unique (user\_id, year) |
-| tasks | user\_id, ick\_id (optional), title, on\_board, status (TODO, IN\_PROGRESS, DONE), task\_date (empty means inbox), start\_time, end\_time, duration\_min (default 30), energy\_level (high, medium, low), updated\_at |
-| daily\_logs | user\_id, log\_date, water\_count, mood\_pixel, focus\_minutes, extra\_data (jsonb); unique (user\_id, log\_date) |
-| expenses | user\_id, title, amount numeric(10,2) above 0, category (Food, Travel, Bills, Shopping, Other), spent\_on, created\_at |
-| budgets | user\_id, category, monthly\_limit; primary key (user\_id, category) |
+| Table                     | Columns                                                                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| users                     | username (unique, ignoring case), name, passcode\_hash, role (admin, member), is\_active, failed\_attempts, locked\_until, session\_version, last\_login\_at, theme\_mode, created\_at                                |
+| group\_settings (one row) | invite\_code\_hash, max\_members (default 10), feature\_flags (jsonb)                                                                                                                                                 |
+| ick\_items                | user\_id, title, counter\_goal, is\_active, created\_at                                                                                                                                                               |
+| vision\_boards            | user\_id, year (default 2027), anchor\_quote, categories (jsonb), updated\_at; unique (user\_id, year)                                                                                                                |
+| tasks                     | user\_id, ick\_id (optional), title, on\_board, status (TODO, IN\_PROGRESS, DONE), task\_date (empty means inbox), start\_time, end\_time, duration\_min (default 30), energy\_level (high, medium, low), updated\_at |
+| daily\_logs               | user\_id, log\_date, water\_count, mood\_pixel, focus\_minutes, extra\_data (jsonb); unique (user\_id, log\_date)                                                                                                     |
+| expenses                  | user\_id, title, amount numeric(10,2) above 0, category (Food, Travel, Bills, Shopping, Other), spent\_on, created\_at                                                                                                |
+| budgets                   | user\_id, category, monthly\_limit; primary key (user\_id, category)                                                                                                                                                  |
 
 Add foreign keys, check constraints, and indexes on tasks (user\_id, task\_date), tasks (user\_id, status) and expenses (user\_id, spent\_on).
 
@@ -126,17 +126,17 @@ Add foreign keys, check constraints, and indexes on tasks (user\_id, task\_date)
 
 Everything is under `/api`. Validate bodies and query strings with the Zod schemas in `shared`.
 
-| Area | Routes |
-| --- | --- |
-| auth | POST register, login, logout; GET me; PATCH passcode |
-| icks | GET, POST, PATCH /:id, DELETE /:id |
-| vision | GET, PUT; POST /uploads/signature |
-| tasks | GET (date, q, cursor), GET /board, POST, PATCH /:id, DELETE /:id, PATCH /:id/status, PUT /schedule (several at once) |
-| expenses | GET (month, q, cursor; newest first), POST (201), DELETE /:id (204), GET /summary?month= |
-| budgets and logs | GET and PUT budgets; GET logs, PUT /logs/:date |
-| me | GET /me/export |
-| admin | GET members, PATCH /members/:id (lock), POST /members/:id/passcode, GET and PUT settings, GET health, GET backup |
-| checks | GET /health, GET /health/db |
+| Area             | Routes                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| auth             | POST register, login, logout; GET me; PATCH passcode                                                                 |
+| icks             | GET, POST, PATCH /:id, DELETE /:id                                                                                   |
+| vision           | GET, PUT; POST /uploads/signature                                                                                    |
+| tasks            | GET (date, q, cursor), GET /board, POST, PATCH /:id, DELETE /:id, PATCH /:id/status, PUT /schedule (several at once) |
+| expenses         | GET (month, q, cursor; newest first), POST (201), DELETE /:id (204), GET /summary?month=                             |
+| budgets and logs | GET and PUT budgets; GET logs, PUT /logs/:date                                                                       |
+| me               | GET /me/export                                                                                                       |
+| admin            | GET members, PATCH /members/:id (lock), POST /members/:id/passcode, GET and PUT settings, GET health, GET backup     |
+| checks           | GET /health, GET /health/db                                                                                          |
 
 Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0"}}` for fields. Codes: 400 invalid, 401 not logged in, 403 not admin, 404 missing or not yours, 409 conflict, 422 move not allowed, 429 too many requests.
 

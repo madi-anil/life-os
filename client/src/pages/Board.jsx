@@ -12,12 +12,7 @@ import {
 import { ArrowLeft, ArrowRight, GripVertical, Kanban, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ALLOWED_TRANSITIONS, WIP_LIMIT } from '@life-os/shared';
-import {
-  useBoard,
-  useCreateTask,
-  useDeleteTask,
-  useMoveTaskStatus,
-} from '../hooks/useQueries.js';
+import { useBoard, useCreateTask, useDeleteTask, useMoveTaskStatus } from '../hooks/useQueries.js';
 import { BoardSkeleton, EmptyState, ErrorState } from '../components/states/States.jsx';
 import { Button, Input, Label, ResponsiveSheet } from '../components/ui/primitives.jsx';
 import { STATUS_LABELS } from '../lib/constants.js';
@@ -60,8 +55,7 @@ function BoardCard({ card, onMove, onDelete }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--text)]">{card.title}</p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {card.energy_level} energy · {card.duration_min}m
-            {card.ick_id ? ' · Goal link' : ''}
+            {card.energy_level} energy · {card.duration_min}m{card.ick_id ? ' · Goal link' : ''}
           </p>
         </div>
 
@@ -164,10 +158,7 @@ export default function Board() {
   if (boardQuery.isLoading) return <BoardSkeleton />;
   if (boardQuery.isError) {
     return (
-      <ErrorState
-        message="Could not load the Kanban board."
-        onRetry={() => boardQuery.refetch()}
-      />
+      <ErrorState message="Could not load the Kanban board." onRetry={() => boardQuery.refetch()} />
     );
   }
 
@@ -243,11 +234,7 @@ export default function Board() {
           onAction={() => setSheetOpen(true)}
         />
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragEnd={handleDragEnd}
-        >
+        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
           <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0">
             {COLUMNS.map((status) => (
               <BoardColumn

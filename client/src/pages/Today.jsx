@@ -46,7 +46,9 @@ export default function Today({ user }) {
   const todayTasks = useMemo(() => {
     const pages = tasksQuery.data?.pages || [];
     const list = pages.flatMap((p) => p.tasks);
-    return [...list].sort((a, b) => (a.start_time || '99:99').localeCompare(b.start_time || '99:99'));
+    return [...list].sort((a, b) =>
+      (a.start_time || '99:99').localeCompare(b.start_time || '99:99'),
+    );
   }, [tasksQuery.data]);
 
   const scheduledTasks = todayTasks.filter((t) => t.start_time);
@@ -302,7 +304,10 @@ export default function Today({ user }) {
             ) : (
               <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
                 {preview.placements.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <li
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                  >
                     <div className="min-w-0">
                       <p className="truncate font-medium text-[var(--text)]">{p.title}</p>
                       <p className="text-xs text-[var(--text-muted)]">
@@ -319,7 +324,8 @@ export default function Today({ user }) {
 
             {preview.unplaced.length > 0 && (
               <p className="text-xs text-[var(--text-muted)]">
-                {preview.unplaced.length} task{preview.unplaced.length === 1 ? '' : 's'} left unscheduled because the day is full.
+                {preview.unplaced.length} task{preview.unplaced.length === 1 ? '' : 's'} left
+                unscheduled because the day is full.
               </p>
             )}
 

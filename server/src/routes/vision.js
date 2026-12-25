@@ -82,7 +82,10 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
 
   router.get('/', async (req, res) => {
     const rawYear = req.query.year ? Number(req.query.year) : DEFAULT_VISION_YEAR;
-    const year = Number.isInteger(rawYear) && rawYear >= 2025 && rawYear <= 2100 ? rawYear : DEFAULT_VISION_YEAR;
+    const year =
+      Number.isInteger(rawYear) && rawYear >= 2025 && rawYear <= 2100
+        ? rawYear
+        : DEFAULT_VISION_YEAR;
 
     const key = visionBoardCacheKey(req.user.id, year);
     const cached = await cache.getJson(key);

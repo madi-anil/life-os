@@ -96,7 +96,9 @@ export const WallpaperExportFrame = forwardRef(function WallpaperExportFrame(
             >
               {cat.name}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignContent: 'flex-start' }}>
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignContent: 'flex-start' }}
+            >
               {(cat.items || []).map((item) => {
                 if (item.type === 'image') {
                   return (
@@ -151,7 +153,9 @@ export const WallpaperExportFrame = forwardRef(function WallpaperExportFrame(
         ))}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '26px', opacity: 0.8 }}>
+      <div
+        style={{ display: 'flex', justifyContent: 'space-between', fontSize: '26px', opacity: 0.8 }}
+      >
         <span>Drop the icks · Picture the year · Do today</span>
         <span>2027</span>
       </div>

@@ -54,7 +54,11 @@ export async function setupTestContext() {
   return { pool, config, app };
 }
 
-export async function resetDatabase(pool, config, { inviteCode = 'TEST-INVITE', maxMembers = 10 } = {}) {
+export async function resetDatabase(
+  pool,
+  config,
+  { inviteCode = 'TEST-INVITE', maxMembers = 10 } = {},
+) {
   await pool.query(`
     TRUNCATE TABLE budgets, expenses, daily_logs, tasks, vision_boards, ick_items, users, group_settings
     RESTART IDENTITY CASCADE
@@ -67,7 +71,11 @@ export async function resetDatabase(pool, config, { inviteCode = 'TEST-INVITE', 
   );
 }
 
-export async function createUser(pool, config, { username, name, passcode = '1234', role = 'member' }) {
+export async function createUser(
+  pool,
+  config,
+  { username, name, passcode = '1234', role = 'member' },
+) {
   const hash = await hashSecret(passcode, config.passcodePepper);
   const { rows } = await pool.query(
     `INSERT INTO users (username, name, passcode_hash, role)

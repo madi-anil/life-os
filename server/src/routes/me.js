@@ -59,10 +59,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       ]);
 
     const today = todayInTz(new Date(), config.timeZone);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="life-os-export-${today}.json"`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.json"`);
     return res.json({
       exported_at: new Date().toISOString(),
       timezone: config.timeZone,

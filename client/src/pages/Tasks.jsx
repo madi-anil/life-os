@@ -94,12 +94,7 @@ export default function Tasks() {
 
   if (tasksQuery.isLoading) return <ListPageSkeleton rows={6} />;
   if (tasksQuery.isError) {
-    return (
-      <ErrorState
-        message="Could not load your tasks."
-        onRetry={() => tasksQuery.refetch()}
-      />
-    );
+    return <ErrorState message="Could not load your tasks." onRetry={() => tasksQuery.refetch()} />;
   }
 
   return (
@@ -107,7 +102,9 @@ export default function Tasks() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Tasks</h1>
-          <p className="text-sm text-[var(--text-muted)]">Inbox to-dos, timeline, and quick commands.</p>
+          <p className="text-sm text-[var(--text-muted)]">
+            Inbox to-dos, timeline, and quick commands.
+          </p>
         </div>
         <Button onClick={openNewTask}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -169,7 +166,9 @@ export default function Tasks() {
                 ) : (
                   <button
                     type="button"
-                    aria-label={isDone ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" done`}
+                    aria-label={
+                      isDone ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" done`
+                    }
                     onClick={() =>
                       moveStatus.mutate({ id: task.id, status: isDone ? 'TODO' : 'DONE' })
                     }

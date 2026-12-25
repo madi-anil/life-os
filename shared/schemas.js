@@ -63,11 +63,14 @@ export const amountSchema = z.preprocess(
     .finite({ error: 'Must be a valid number' })
     .gt(0, { error: 'Must be greater than 0' })
     .max(99999999.99, { error: 'Amount is too large' })
-    .refine((val) => {
-      const fixed = val.toString();
-      const dec = fixed.split('.')[1];
-      return !dec || dec.length <= 2;
-    }, { error: 'At most 2 decimal places' })
+    .refine(
+      (val) => {
+        const fixed = val.toString();
+        const dec = fixed.split('.')[1];
+        return !dec || dec.length <= 2;
+      },
+      { error: 'At most 2 decimal places' },
+    )
     .transform((val) => Number(val.toFixed(2))),
 );
 
@@ -85,10 +88,13 @@ export const monthlyLimitSchema = z.preprocess(
     .finite({ error: 'Must be a valid number' })
     .min(0, { error: 'Must be 0 or greater' })
     .max(99999999.99, { error: 'Limit is too large' })
-    .refine((val) => {
-      const dec = val.toString().split('.')[1];
-      return !dec || dec.length <= 2;
-    }, { error: 'At most 2 decimal places' })
+    .refine(
+      (val) => {
+        const dec = val.toString().split('.')[1];
+        return !dec || dec.length <= 2;
+      },
+      { error: 'At most 2 decimal places' },
+    )
     .transform((val) => Number(val.toFixed(2))),
 );
 
@@ -101,12 +107,23 @@ export const registerSchema = z.object({
     .min(1, { error: 'Name is required' })
     .max(80, { error: 'Name is too long' }),
   passcode: passcodeSchema,
-  inviteCode: z.string({ error: 'Invite code is required' }).trim().min(1, { error: 'Invite code is required' }).max(80),
-  turnstileToken: z.string({ error: 'Please complete verification' }).trim().min(1, { error: 'Please complete verification' }),
+  inviteCode: z
+    .string({ error: 'Invite code is required' })
+    .trim()
+    .min(1, { error: 'Invite code is required' })
+    .max(80),
+  turnstileToken: z
+    .string({ error: 'Please complete verification' })
+    .trim()
+    .min(1, { error: 'Please complete verification' }),
 });
 
 export const loginSchema = z.object({
-  username: z.string({ error: 'Username is required' }).trim().min(1, { error: 'Username is required' }).max(60),
+  username: z
+    .string({ error: 'Username is required' })
+    .trim()
+    .min(1, { error: 'Username is required' })
+    .max(60),
   passcode: passcodeSchema,
 });
 
@@ -137,16 +154,29 @@ export const adminResetPasscodeSchema = z.object({
 export const adminSettingsUpdateSchema = z
   .object({
     max_members: z.number().int().min(1).max(100).optional(),
-    invite_code: z.string().trim().min(6, { error: 'Invite code must be at least 6 characters' }).max(80).optional(),
+    invite_code: z
+      .string()
+      .trim()
+      .min(6, { error: 'Invite code must be at least 6 characters' })
+      .max(80)
+      .optional(),
     feature_flags: z.record(z.string(), z.boolean()).optional(),
   })
-  .refine((d) => d.max_members !== undefined || d.invite_code !== undefined || d.feature_flags !== undefined, {
-    error: 'Provide at least one setting to update',
-  });
+  .refine(
+    (d) =>
+      d.max_members !== undefined || d.invite_code !== undefined || d.feature_flags !== undefined,
+    {
+      error: 'Provide at least one setting to update',
+    },
+  );
 
 // Ick List schemas
 export const ickCreateSchema = z.object({
-  title: z.string({ error: 'Title is required' }).trim().min(1, { error: 'Title is required' }).max(160),
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(160),
   counter_goal: z
     .string({ error: 'Counter-goal is required' })
     .trim()
@@ -160,9 +190,12 @@ export const ickUpdateSchema = z
     counter_goal: z.string().trim().min(1).max(200).optional(),
     is_active: z.boolean().optional(),
   })
-  .refine((d) => d.title !== undefined || d.counter_goal !== undefined || d.is_active !== undefined, {
-    error: 'Provide at least one field to update',
-  });
+  .refine(
+    (d) => d.title !== undefined || d.counter_goal !== undefined || d.is_active !== undefined,
+    {
+      error: 'Provide at least one field to update',
+    },
+  );
 
 // Vision Board schemas
 export const visionItemSchema = z.object({
@@ -190,12 +223,22 @@ export const visionUpdateSchema = z.object({
 });
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export const ALLOWED_IMAGE_FORMATS = Object.freeze(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic']);
+export const ALLOWED_IMAGE_FORMATS = Object.freeze([
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'gif',
+  'avif',
+  'heic',
+]);
 
 export const visionUploadSignatureSchema = z.object({
   contentType: z
     .string({ error: 'Image content type is required' })
-    .regex(/^image\/(jpeg|jpg|png|webp|gif|avif|heic)$/i, { error: 'Only image files are allowed' }),
+    .regex(/^image\/(jpeg|jpg|png|webp|gif|avif|heic)$/i, {
+      error: 'Only image files are allowed',
+    }),
   fileSize: z
     .number({ error: 'File size is required' })
     .int({ error: 'File size must be a whole number of bytes' })
@@ -224,7 +267,11 @@ export const taskCreateSchema = z
   .object({
     id: uuidSchema.optional(),
     ick_id: uuidSchema.nullable().optional(),
-    title: z.string({ error: 'Title is required' }).trim().min(1, { error: 'Title is required' }).max(160),
+    title: z
+      .string({ error: 'Title is required' })
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(160),
     on_board: z.boolean().default(false),
     task_date: dateStringSchema.nullable().optional(),
     start_time: timeStringSchema.nullable().optional(),
@@ -305,7 +352,11 @@ export const expenseSummaryQuerySchema = z.object({
 
 export const expenseCreateSchema = z.object({
   id: uuidSchema.optional(),
-  title: z.string({ error: 'Title is required' }).trim().min(1, { error: 'Title is required' }).max(160),
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(160),
   amount: amountSchema,
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Pick a valid category' }),
   spent_on: dateStringSchema,
