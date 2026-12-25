@@ -1,7 +1,8 @@
 # 2027 Life-OS Progress
 
-**Spec file (`BUILD.md`):** `2027 Life-OS Antigravity build prompt.md`
+**Spec file:** `BUILD.md`
 **Architecture guide:** `docs/ARCHITECTURE.md`
+**Test report:** `docs/TEST_REPORT.md`
 **Project skill:** `.agents/skills/life-os-build/SKILL.md`
 **Runtime detected:** Node `v24.22.3`, npm `11.19.1`
 
