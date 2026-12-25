@@ -1,0 +1,14 @@
+{
+  "name": "@life-os/shared",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./schemas": "./schemas.js",
+    "./dates": "./dates.js"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -7,72 +7,67 @@
 
 ## Done
 
-- **Phase 0 — Setup & Plan**
+- **Phase 0 — Setup & Plan** (`d3e9c71`)
   - Copied Section 1 verbatim into `AGENTS.md`.
-  - Audited `2027 Life-OS Antigravity build prompt.md`, `docs/ARCHITECTURE.md`, and `.agents/skills/life-os-build/SKILL.md`.
-  - Recorded agreed defaults for all 28 open questions below and mapped Phases 0–8.
-  - Initialized git repository on `main` and committed Phase 0 docs (no application code written).
+  - Audited spec, architecture guide, and skill; recorded 28 defaults and roadmap.
+- **Phase 1 — Skeleton & Config (code complete; live deploy pending owner accounts)**
+  - npm workspaces (`client`, `server`, `shared`), ESLint flat config, Prettier, `.gitignore`, `.env.example`, `render.yaml`, `.github/workflows/ci.yml`.
+  - Express 5 single-origin server (`app.get('/{*splat}', ...)` fallback, JSON 404 for unknown `/api/*`, Helmet CSP for Turnstile & Cloudinary, compression, cache headers).
+  - `pg` pool (`max: 5`, 5 s connect/query/statement timeouts, `pool.on('error')`, `DATE` OID 1082 raw string parser), `001_init.sql` migration + runner, startup DB check, `/health` (no DB) & `/health/db` (+ `/api` aliases), graceful `SIGTERM`.
+- **Phase 2 — Accounts & Admin**
+  - Argon2id (`19456`, `2`, `1`) + HMAC pepper, Turnstile server verification (5 s timeout), HttpOnly SameSite=Lax JWT cookie (7 d, Secure in production), `is_active` / `role` / `session_version` verified on every request.
+  - 5-attempt / 15-minute lockout that also invalidates existing sessions; uniform error message for unknown user vs wrong passcode; configurable rate limits with `trust proxy = 1`.
+  - `seed:admin` script, `Welcome`, `Auth` (login/join with Turnstile widget), `Settings` (passcode change), and `Admin` (members, lock/unlock, reset passcode, group settings, health card, sanitized metadata backup).
+- **Phase 3 — Ick List & Vision Board**
+  - `icks` CRUD + built-in editable counter-goal templates + member isolation (404 on other member IDs).
+  - `vision` GET/PUT + manual SHA-1 Cloudinary upload signature (images only, 5 MB limit, no secret exposed, `f_auto,q_auto` + lazy load).
+  - 3-category canvas, anchor quote, text & sticker tools, and `html-to-image` PNG wallpaper export (`1080×1920` and `1920×1080`).
+- **Phase 4 — Tasks, Day Planner, Board & Command Bar**
+  - Single transition map (`ALLOWED_TRANSITIONS`) in `shared/schemas.js` shared by server and board UI.
+  - Board cards enforce `TODO → IN_PROGRESS → DONE → IN_PROGRESS` (422 otherwise) and WIP limit 3 inside a user-row-locked transaction (409 otherwise).
+  - Quick to-dos toggle `TODO ↔ DONE` in one tap; UUID-idempotent task creation; `ick_id` ownership check driving mountain climb progress.
+  - `planDay` pure energy-aware planner (preview, apply via `PUT /api/tasks/schedule`, overlap detection, undo snapshot).
+  - Deterministic command bar (`move ... to ...`, `add ... at ...`, `done ...`) with multi-match disambiguation.
+  - `Tasks` and `Board` screens with `dnd-kit`, optimistic updates + rollback, phone column swipe, and `ResponsiveSheet` (bottom drawer on phones, dialog on laptops).
+- **Phase 5 — Money**
+  - Pure SQL month summaries rounded to 2 decimals (never JS float math), omitting empty categories, spanning all pages.
+  - Negative/zero/>2 decimal/future-date validation returning 400 field errors; UUID-idempotent creates; cursor paging (20/page, newest first); debounced 300 ms cancelled search.
+  - Budgets upsert, en-IN `₹` formatting with 2 decimals, plain CSS category bars with rose over-budget highlight.
+- **Phase 6 — Today, Habits, Polish, Dark Mode & PWA**
+  - Time-of-day sky hero (`dawn`, `day`, `dusk`, `night` in `APP_TIMEZONE`) with crisp mountain SVG & climbing flag.
+  - `Today` screen with greeting, anchor quote, "Plan my day", timeline, Doing now (max 3), water tap counter, mood pixel strip, 25-minute focus flower timer, and monthly spending snapshot.
+  - Layout-matched skeletons, empty states with one next action, error states with Retry, `<200 ms` reduced-motion transitions, light/dark/system themes, and `vite-plugin-pwa` (app shell only, never `/api`, "Waking the server…" slow-request notice).
+- **Phase 7 — Speed, Safety & Backups**
+  - Optional `ioredis` 60 s cache (`REDIS_URL`, fail-open zero-wait fallback) for expense summary and vision board; invalidated on writes.
+  - `pino` + `pino-http` request ID logs with redaction for cookies, passcodes, invite codes, and hashes.
+  - 15-minute rolling metrics + Admin health card (`uptime`, RSS/heap memory, requests, 5xx errors, p95 latency) + sanitized `/api/admin/backup`.
+  - `.github/workflows/backup.yml` nightly `pg_dump` (direct URL) + `gzip` + AES-256 `gpg` encryption, 30-day artifact retention.
+- **Phase 8 — Verification, Load Script & Docs (local verification complete)**
+  - `npm run verify` passes: ESLint (`0` errors), unit (`20/20`), integration (`11/11` on real Postgres 16), production build + PWA, Playwright smoke (`iphone-390` + `laptop-1440`, zero console errors & zero failed requests).
+  - Visual screenshot audit verified across all screens at `390×844` and `1440×900` (light & dark), zero horizontal overflow (`overflow=false` on every screen).
+  - `e2e/smoke-live.mjs`, `load/k6-life-os.js`, and complete `README.md` (setup, Render/Neon deploy, backup restore steps, load test guide).
 
-## Next
+## Verification Notes
 
-- **Phase 1 — Skeleton & Deploy**
-  - Wait for owner approval to start Phase 1 and present the Phase 1 plan before writing code.
-  - Scope: npm workspaces (`client`, `server`, `shared`), ESLint/Prettier, Vite React + Tailwind + React Router + `@fontsource` skeleton, Express 5 serving `/api` and built SPA (`app.get('/{*splat}', ...)`), Helmet CSP, `pg` pool (`max: 5`, 5 s timeouts, `pool.on('error')`, `DATE` OID 1082 raw string parser), `001_init.sql` + migration runner, startup DB check, `/health` (no DB) & `/health/db` (plus `/api` aliases), graceful `SIGTERM`, `.gitignore`, `.env.example`, `render.yaml`, GitHub Actions CI, deploy to Render.
-  - External setup needed to mark Phase 1 done: GitHub repo remote, Neon Postgres (Singapore), Render Web Service (Singapore).
+- Verified locally using a disposable PostgreSQL 16.16 instance (`127.0.0.1:5433/life_os_test`), stopped cleanly after runs.
+- Fixes made during visual & Playwright verification:
+  - Widened mountain SVG `viewBox` (`0 0 1200 210`) so peaks, snow cap, sun, and flag never clip on 1440 px desktop or leave excess blank space on 390 px phones.
+  - Fixed logout cache bug (replaced `qc.clear()` inside mutation `onSuccess` with `cancelQueries` + `navigate('/')` + `removeQueries` and aligned `<Protected>` unauthenticated redirect to `/`).
+  - Moved Sonner `<Toaster>` from `bottom-center` to `top-center` so success toasts never block the mobile bottom tab bar.
+  - Fixed server-clock `is_locked` boolean in `GET /api/admin/members` to satisfy React purity lint.
+  - Updated Playwright strict-mode locator specificity in newly authored `e2e/smoke.spec.js` and aligned its `/api/auth/me` 401 console filter with its existing `failedRequests` exemption.
+
+## Next (Owner Action Required — External Services & Live Checks)
+
+1. Create a GitHub repository, push `main`, and verify `.github/workflows/ci.yml` passes.
+2. Create Neon Postgres (Singapore) and Render Web Service (Singapore) using `render.yaml`; set all `sync: false` env vars (including real Cloudflare Turnstile and Cloudinary keys).
+3. Run `npm run migrate` and `npm run seed:admin` against `DATABASE_URL_DIRECT`.
+4. Verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and iPhone Safari wallpaper export on the deployed Render URL.
+5. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
+6. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT`, `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and test restore per `README.md`.
+7. Run `k6` load test (`load/k6-life-os.js`) locally and once on Render (without Redis, then with optional Render Key Value), deleting the 20 test users afterward.
 
 ## Skipped / Deferred
 
-- None yet.
-- Per Section 13 (do not build in v1): load balancer / extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student/Athlete/Traveler modules, savings jar, chore wheel, Redis-backed rate limit counters.
-
-## Resolved Phase 0 Defaults
-
-### Repo & Specs
-1. **Spec filename:** Keep `2027 Life-OS Antigravity build prompt.md` and treat it as `BUILD.md`.
-2. **Git:** Initialize locally with `git init -b main`; add GitHub remote before Phase 1 CI/deploy.
-3. **Health endpoints:** Mount `GET /health` (no DB) and `GET /health/db` at root, and alias `/api/health` and `/api/health/db` to the same handlers.
-4. **Additional env vars:** `AUTH_RATE_LIMIT_MAX=10`, `AUTH_RATE_LIMIT_WINDOW_MS=900000`, `API_RATE_LIMIT_MAX=300`, `API_RATE_LIMIT_WINDOW_MS=60000`, `INITIAL_INVITE_CODE` (for `seed:admin`), `LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE` (for `smoke:live`), and `BACKUP_PASSPHRASE` (GitHub Actions secret for nightly backup encryption).
-5. **Implied tooling/peers:** `shadcn/ui` (JS mode) peers (`clsx`, `tailwind-merge`, `class-variance-authority`, Radix/Base primitives) and dev/test tools (`vitest`, `supertest`, `@playwright/test`, `eslint`, `prettier`, `@vitejs/plugin-react`, `@hookform/resolvers`). Use Node 24's built-in `--env-file` instead of adding `dotenv`.
-
-### Database & Schema
-6. **`users`:** Unique case-insensitive username via `UNIQUE INDEX` on `LOWER(username)` (no `citext`). Username: 3–30 chars matching `[a-zA-Z0-9_]`, trimmed/lowercased on lookup. `theme_mode`: `'light' | 'dark' | 'system'` (default `'system'`).
-7. **`group_settings`:** Single row enforced with `id boolean PRIMARY KEY DEFAULT true CHECK (id)`. `invite_code_hash` hashed with Argon2id + `PASSCODE_PEPPER` (admin replaces/rotates, never reads back plaintext). `feature_flags` defaults to `'{}'::jsonb`.
-8. **`max_members`:** Count only `role = 'member'` toward `max_members` (default 10). Temporarily adjust or seed/delete cleanly for `smoke:live` and Phase 8 load tests.
-9. **`ick_items` deletion:** Hard delete with `tasks.ick_id ON DELETE SET NULL` (archive/deactivate uses `PATCH` with `is_active: false`).
-10. **`tasks`:** `start_time` and `end_time` as `TIME` without timezone with `CHECK (start_time IS NULL OR end_time IS NULL OR end_time > start_time)`. `energy_level` defaults to `'medium'`. Add `created_at` for deterministic paging. Board loads all open cards + latest 20 `DONE` cards ordered by `updated_at DESC, id DESC` with total counts from the server.
-11. **`daily_logs`:** `mood_pixel` uses 5 values (`great`, `good`, `okay`, `low`, `rough` or mapped palette tokens — finalized in Phase 6 schema). `water_count >= 0` (default daily UI target 8). `extra_data` defaults to `'{}'::jsonb`. Focus timer updates avoid clobbering across tabs via atomic increment support or careful upsert on `PUT /api/logs/:date`.
-12. **`budgets`:** Composite PK `(user_id, category)`, `monthly_limit numeric(10,2) CHECK (monthly_limit >= 0)`, applies as the recurring monthly limit for every month.
-13. **`vision_boards.categories`:** 3 editable-or-default categories (e.g., Health, Growth, Joy) holding canvas items `{ id, type: 'image' | 'text' | 'sticker', content, x, y, w, h, rotate, categoryIndex }`.
-
-### API & Security
-14. **Auth flows:** `POST /api/auth/register` auto-logs in (`201`, sets JWT cookie). `PATCH /api/auth/passcode` requires current passcode, bumps `session_version`, and re-issues the cookie for the current browser. `POST /api/admin/members/:id/passcode` accepts an admin-chosen 4–6 digit passcode, bumps `session_version`, and clears lockout. `PATCH /api/admin/members/:id` forbids admins from locking/deactivating themselves. Apply `PASSCODE_PEPPER` consistently to both passcode and invite code Argon2id hashing.
-15. **Rate limiting:** In-memory `express-rate-limit` store for v1, keyed by normalized IP + username (auth) and `user.id` (API), with `app.set('trust proxy', 1)` verified on Render.
-16. **Task rules:** Status changes go strictly through `PATCH /api/tasks/:id/status` (reject status changes on `PATCH /api/tasks/:id`). Quick to-dos (`on_board = false`) toggle `TODO <-> DONE` in one tap; board cards (`on_board = true`) enforce `TODO -> IN_PROGRESS -> DONE -> IN_PROGRESS` and WIP limit 3 inside a locked transaction. Removing an `IN_PROGRESS` card from the board resets it to `TODO` (or disallows direct board-flag toggle into `IN_PROGRESS`). `PUT /api/tasks/schedule` accepts `{ updates: [{ id, task_date, start_time, end_time }] }`, rejects overlaps on the same date, and supports client-side undo by re-submitting the prior snapshot.
-17. **`GET /api/logs`:** Accept `?from=YYYY-MM-DD&to=YYYY-MM-DD`, defaulting to the current month in `APP_TIMEZONE`.
-18. **`PUT /api/budgets`:** Upsert one or more categories (`[{ category, monthly_limit }]`), returning all budgets for the user.
-19. **Export & backup:** `GET /api/me/export` downloads the member's full data as JSON (excluding `passcode_hash`). `GET /api/admin/backup` returns sanitized `users` (no `passcode_hash`), `group_settings` (no `invite_code_hash`), and aggregate metadata only — never `icks`, `expenses`, or passcode hashes.
-20. **Expenses paging:** `ORDER BY spent_on DESC, created_at DESC, id DESC` with an opaque cursor encoding `(spent_on, created_at, id)`. Omit `month` to default to current `YYYY-MM` in `APP_TIMEZONE`.
-21. **Cloudinary uploads:** Sign `{ timestamp, folder: 'life-os/<user_id>' }` restricted to images (`5 MB` limit, 5 s timeout, verify exact signed upload enforcement in Cloudinary docs during Phase 3). Deliver with `f_auto,q_auto`.
-
-### Product & UX Rules
-22. **Sky bands (`APP_TIMEZONE`):** Dawn `05:00–07:59`, Day `08:00–16:59`, Dusk `17:00–19:59`, Night `20:00–04:59`.
-23. **Mountain progress:** With 0 linked tasks (`ick_id IS NOT NULL`), show `0%` with a link/prompt to "Add to board" from Ick List.
-24. **Plan my day:** Window `09:00–21:00` (starting from `max(09:00, now rounded up to 15 min)` for today), high energy before `12:00`, medium midday, low afternoon/evening, zero overlaps with existing blocks, report any tasks that don't fit.
-25. **Command bar:** Deterministic parser for `move <task> to <time>`, `add <task> at <time>`, and `done <task>` (case-insensitive substring match, 12h/24h times, default 30 min duration, disambiguate when 2+ match).
-26. **Ick List templates:** Built-in editable starter list in client/shared code (no extra DB table).
-27. **Vision Board stickers & export:** Built-in Lucide/SVG/text stickers (no extra library); render dedicated `1080×1920` and `1920×1080` export frames via `html-to-image` and verify on iPhone Safari.
-28. **Nightly backup encryption:** `gpg --symmetric --cipher-algo AES256 --batch --passphrase "$BACKUP_PASSPHRASE"` (GitHub Actions artifact, 30-day retention).
-
-## Phase Roadmap
-
-| Phase | Goal | Exit Criteria |
-| --- | --- | --- |
-| 0 | `AGENTS.md`, `PROGRESS.md`, open questions, plan (no code) | Done |
-| 1 | Skeleton, DB migrations, health checks, CI, `render.yaml`, Render deploy | Live page opens on phone & `/health/db` works |
-| 2 | Accounts and admin | Security tests pass |
-| 3 | Ick List and Vision Board | Export works on phone and laptop |
-| 4 | Tasks, day planner, board, command bar, Add to board | Board tests pass |
-| 5 | Money | Expense tests pass |
-| 6 | Today page, habit widgets, mountain, states, transitions, dark mode, PWA | Checked at 390 px & 1440 px |
-| 7 | Cache, compression, logs, health card, backups | Speed/safety verified + restore tested |
-| 8 | `npm run verify`, `k6` load test, `smoke:live`, README | All pass before inviting members |
+- **Not run in this environment (requires owner accounts/tools):** live Render/Neon deploy, real Cloudflare Turnstile verification against prod keys, real Cloudinary upload against live credentials, Redis cache benchmark against live Redis, `k6` load test (`k6` CLI not installed), `gpg` backup restore drill (`gpg` not installed), WebKit/iPhone Safari real-device export test, `npm run smoke:live`.
+- **Per Section 13 (do not build in v1):** load balancer / extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student/Athlete/Traveler modules, savings jar, chore wheel, Redis-backed rate limit counters.

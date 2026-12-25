@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
+import { api, ApiError } from '../api/client.js';
+
+export const AUTH_KEY = ['auth', 'me'];
+
+export function useMe() {
+  return useQuery({
+    queryKey: AUTH_KEY,
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/auth/me');
+        return res.user;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/auth/login', payload),
+    onSuccess(data) {
+      qc.setQueryData(AUTH_KEY, data.user);
+    },
+  });
+}
+
+export function useRegister() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/auth/register', payload),
+    onSuccess(data) {
+      qc.setQueryData(AUTH_KEY, data.user);
+    },
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: () => api.post('/api/auth/logout'),
+    async onSuccess() {
+      await qc.cancelQueries();
+      navigate('/', { replace: true });
+      qc.setQueryData(AUTH_KEY, null);
+      qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });
+    },
+  });
+}
+
+export function useUpdateTheme() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (theme_mode) => api.patch('/api/me/theme', { theme_mode }),
+    onSuccess(data) {
+      qc.setQueryData(AUTH_KEY, (prev) => (prev ? { ...prev, theme_mode: data.user.theme_mode } : prev));
+    },
+  });
+}
+
+export function useChangePasscode() {
+  return useMutation({
+    mutationFn: (payload) => api.patch('/api/auth/passcode', payload),
+  });
+}

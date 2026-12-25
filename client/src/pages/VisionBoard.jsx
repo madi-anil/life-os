@@ -1,0 +1,432 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download, ImagePlus, Save, Smile, Trash2, Type } from 'lucide-react';
+import { toPng } from 'html-to-image';
+import { toast } from 'sonner';
+import { DEFAULT_VISION_CATEGORIES, DEFAULT_VISION_YEAR } from '@life-os/shared';
+import { api } from '../api/client.js';
+import { useSaveVision, useVision } from '../hooks/useQueries.js';
+import { ErrorState, VisionSkeleton } from '../components/states/States.jsx';
+import { WallpaperExportFrame } from '../components/widgets/WallpaperExport.jsx';
+import { Button, Input, Label, ResponsiveSheet } from '../components/ui/primitives.jsx';
+import { VISION_STICKERS } from '../lib/constants.js';
+import { cloudinaryOptimizedUrl, newUuid } from '../lib/utils.js';
+
+export default function VisionBoard() {
+  const visionQuery = useVision(DEFAULT_VISION_YEAR);
+  const saveVision = useSaveVision();
+
+  const [anchorQuote, setAnchorQuote] = useState('');
+  const [categories, setCategories] = useState(DEFAULT_VISION_CATEGORIES);
+  const [activeCatId, setActiveCatId] = useState(DEFAULT_VISION_CATEGORIES[0].id);
+  const [dirty, setDirty] = useState(false);
+
+  const [textOpen, setTextOpen] = useState(false);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [exporting, setExporting] = useState(null);
+
+  const fileInputRef = useRef(null);
+  const portraitRef = useRef(null);
+  const landscapeRef = useRef(null);
+
+  useEffect(() => {
+    const v = visionQuery.data?.vision;
+    if (!v) return;
+    setAnchorQuote(v.anchor_quote || '');
+    const cats =
+      Array.isArray(v.categories) && v.categories.length > 0
+        ? v.categories
+        : DEFAULT_VISION_CATEGORIES;
+    setCategories(cats);
+    if (!cats.some((c) => c.id === activeCatId)) {
+      setActiveCatId(cats[0].id);
+    }
+    setDirty(false);
+  }, [visionQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (visionQuery.isLoading) return <VisionSkeleton />;
+  if (visionQuery.isError) {
+    return (
+      <ErrorState
+        message="Could not load your vision board."
+        onRetry={() => visionQuery.refetch()}
+      />
+    );
+  }
+
+  const activeCategory = categories.find((c) => c.id === activeCatId) || categories[0];
+
+  function addItemToActive(item) {
+    setCategories((prev) =>
+      prev.map((cat) => (cat.id === activeCategory.id ? { ...cat, items: [...cat.items, item] } : cat)),
+    );
+    setDirty(true);
+  }
+
+  function removeItem(catId, itemId) {
+    setCategories((prev) =>
+      prev.map((cat) =>
+        cat.id === catId ? { ...cat, items: cat.items.filter((i) => i.id !== itemId) } : cat,
+      ),
+    );
+    setDirty(true);
+  }
+
+  function renameCategory(catId, name) {
+    setCategories((prev) => prev.map((cat) => (cat.id === catId ? { ...cat, name } : cat)));
+    setDirty(true);
+  }
+
+  async function handleSave() {
+    try {
+      await saveVision.mutateAsync({
+        year: DEFAULT_VISION_YEAR,
+        anchor_quote: anchorQuote.trim(),
+        categories,
+      });
+      setDirty(false);
+      toast.success('Vision board saved');
+    } catch (err) {
+      toast.error(err.message || 'Could not save vision board');
+    }
+  }
+
+  function handleAddText(event) {
+    event.preventDefault();
+    if (!noteText.trim()) return;
+    addItemToActive({
+      id: newUuid(),
+      type: 'text',
+      content: noteText.trim(),
+      x: 10,
+      y: 10,
+      w: 40,
+      h: 20,
+      rotate: 0,
+    });
+    setNoteText('');
+    setTextOpen(false);
+  }
+
+  function handleAddSticker(sticker) {
+    addItemToActive({
+      id: newUuid(),
+      type: 'sticker',
+      content: `${sticker.symbol} ${sticker.label}`,
+      x: 15,
+      y: 15,
+      w: 24,
+      h: 14,
+      rotate: 0,
+    });
+    setStickerOpen(false);
+  }
+
+  async function handleImagePicked(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please pick an image file');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image must be 5 MB or smaller');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const sig = await api.post('/api/vision/uploads/signature', {
+        contentType: file.type,
+        fileSize: file.size,
+      });
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('api_key', sig.apiKey);
+      formData.append('timestamp', String(sig.timestamp));
+      formData.append('signature', sig.signature);
+      formData.append('folder', sig.folder);
+      formData.append('allowed_formats', sig.allowedFormats);
+
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, {
+        method: 'POST',
+        body: formData,
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!res.ok) {
+        throw new Error('Upload to Cloudinary failed');
+      }
+      const data = await res.json();
+      addItemToActive({
+        id: newUuid(),
+        type: 'image',
+        content: data.secure_url,
+        caption: file.name.slice(0, 60),
+        x: 10,
+        y: 10,
+        w: 36,
+        h: 36,
+        rotate: 0,
+      });
+      toast.success('Image added — tap Save to persist');
+    } catch (err) {
+      toast.error(err.message || 'Could not upload image');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleExport(orientation) {
+    const node = orientation === 'portrait' ? portraitRef.current : landscapeRef.current;
+    if (!node) return;
+    setExporting(orientation);
+    try {
+      const dataUrl = await toPng(node, {
+        cacheBust: true,
+        pixelRatio: 1,
+        width: orientation === 'portrait' ? 1080 : 1920,
+        height: orientation === 'portrait' ? 1920 : 1080,
+      });
+      const link = document.createElement('a');
+      link.download =
+        orientation === 'portrait'
+          ? 'life-os-2027-phone-1080x1920.png'
+          : 'life-os-2027-laptop-1920x1080.png';
+      link.href = dataUrl;
+      link.click();
+      toast.success(`Exported ${orientation === 'portrait' ? '1080×1920' : '1920×1080'} PNG`);
+    } catch (err) {
+      toast.error(err.message || 'Could not export wallpaper');
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  const visionSnapshot = {
+    year: DEFAULT_VISION_YEAR,
+    anchor_quote: anchorQuote,
+    categories,
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold">Vision Board</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Three focus areas for 2027. Save changes and export wallpapers.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => handleExport('portrait')} disabled={Boolean(exporting)}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting === 'portrait' ? 'Exporting…' : '1080×1920'}
+          </Button>
+          <Button variant="outline" onClick={() => handleExport('landscape')} disabled={Boolean(exporting)}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting === 'landscape' ? 'Exporting…' : '1920×1080'}
+          </Button>
+          <Button onClick={handleSave} disabled={saveVision.isPending}>
+            <Save className="h-4 w-4" aria-hidden="true" />
+            {saveVision.isPending ? 'Saving…' : dirty ? 'Save board*' : 'Saved'}
+          </Button>
+        </div>
+      </div>
+
+      {/* Anchor quote */}
+      <div className="flat-panel rounded-2xl p-4">
+        <Label htmlFor="anchor-quote">Anchor quote for 2027</Label>
+        <Input
+          id="anchor-quote"
+          value={anchorQuote}
+          onChange={(e) => {
+            setAnchorQuote(e.target.value);
+            setDirty(true);
+          }}
+          maxLength={240}
+          placeholder="One calm sentence that guides your year…"
+        />
+      </div>
+
+      {/* Category tabs + tools */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Vision categories">
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={cat.id === activeCategory.id}
+              onClick={() => setActiveCatId(cat.id)}
+              className={`min-h-11 rounded-lg border px-4 text-sm font-semibold transition-colors cursor-pointer ${
+                cat.id === activeCategory.id
+                  ? 'border-[#14213D] bg-[#F2A61D] text-[#14213D]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-muted)]'
+              }`}
+            >
+              {cat.name} ({cat.items.length})
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setTextOpen(true)}>
+            <Type className="h-4 w-4" aria-hidden="true" />
+            Add text
+          </Button>
+          <Button variant="secondary" onClick={() => setStickerOpen(true)}>
+            <Smile className="h-4 w-4" aria-hidden="true" />
+            Sticker
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+          >
+            <ImagePlus className="h-4 w-4" aria-hidden="true" />
+            {uploading ? 'Uploading…' : 'Image'}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={handleImagePicked}
+            aria-label="Upload vision board image"
+          />
+        </div>
+      </div>
+
+      {/* Canvas for active category */}
+      <section className="flat-panel rounded-2xl p-5 min-h-[360px]">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <Label htmlFor="cat-rename" className="mb-0 text-xs text-[var(--text-muted)]">
+            Area name
+          </Label>
+          <Input
+            id="cat-rename"
+            value={activeCategory.name}
+            onChange={(e) => renameCategory(activeCategory.id, e.target.value)}
+            maxLength={40}
+            className="max-w-xs"
+          />
+        </div>
+
+        {activeCategory.items.length === 0 ? (
+          <div className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] px-4 text-center">
+            <p className="text-sm font-medium text-[var(--text)]">
+              This canvas is empty
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Add a short note, a sticker, or an image (up to 5 MB).
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {activeCategory.items.map((item) => (
+              <div
+                key={item.id}
+                className="relative rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3"
+              >
+                <button
+                  type="button"
+                  onClick={() => removeItem(activeCategory.id, item.id)}
+                  aria-label="Remove item"
+                  className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--surface)]/90 text-[var(--text-muted)] hover:text-[var(--rose-text)] cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+
+                {item.type === 'image' && (
+                  <div className="aspect-square w-full overflow-hidden rounded-lg bg-[var(--surface)]">
+                    <img
+                      src={cloudinaryOptimizedUrl(item.content, 600)}
+                      alt={item.caption || 'Vision board image'}
+                      loading="lazy"
+                      crossOrigin="anonymous"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
+
+                {item.type === 'sticker' && (
+                  <div className="flex min-h-[96px] items-center justify-center rounded-lg bg-[#F2A61D] px-4 py-6 font-display text-xl font-bold text-[#14213D]">
+                    {item.content}
+                  </div>
+                )}
+
+                {item.type === 'text' && (
+                  <p className="min-h-[96px] pr-8 text-sm leading-relaxed text-[var(--text)]">
+                    {item.content}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Text sheet */}
+      <ResponsiveSheet open={textOpen} onOpenChange={setTextOpen} title="Add text note">
+        <form onSubmit={handleAddText} className="space-y-4">
+          <div>
+            <Label htmlFor="vision-note">Short intention</Label>
+            <Input
+              id="vision-note"
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              placeholder="e.g. Run my first 10K in Bengaluru"
+              maxLength={240}
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setTextOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Add to canvas</Button>
+          </div>
+        </form>
+      </ResponsiveSheet>
+
+      {/* Sticker picker */}
+      <ResponsiveSheet open={stickerOpen} onOpenChange={setStickerOpen} title="Pick a sticker">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {VISION_STICKERS.map((sticker) => (
+            <button
+              key={sticker.id}
+              type="button"
+              onClick={() => handleAddSticker(sticker)}
+              className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-sm font-semibold hover:bg-[#F2A61D] hover:text-[#14213D] cursor-pointer"
+            >
+              <span className="text-xl" aria-hidden="true">
+                {sticker.symbol}
+              </span>
+              <span>{sticker.label}</span>
+            </button>
+          ))}
+        </div>
+      </ResponsiveSheet>
+
+      {/* Hidden export canvases rendered at exact output dimensions */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '-10000px',
+          top: 0,
+          pointerEvents: 'none',
+          opacity: 1,
+        }}
+      >
+        <WallpaperExportFrame ref={portraitRef} vision={visionSnapshot} orientation="portrait" />
+        <WallpaperExportFrame ref={landscapeRef} vision={visionSnapshot} orientation="landscape" />
+      </div>
+    </div>
+  );
+}

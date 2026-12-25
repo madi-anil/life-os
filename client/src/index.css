@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #14213d;
+  --color-paper: #f7f9fc;
+  --color-marigold: #f2a61d;
+  --color-marigold-hover: #df9614;
+  --color-leaf: #2f9e74;
+  --color-leaf-ink: #1d6e4f;
+  --color-rose: #d6455d;
+  --color-rose-ink: #b12e45;
+  --color-night-bg: #0e1730;
+  --color-night-surface: #152242;
+  --color-night-text: #e8edf7;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f7f9fc;
+  --surface: #ffffff;
+  --surface-muted: #edf2f8;
+  --text: #14213d;
+  --text-muted: #4a5978;
+  --border: #d8e1ee;
+  --marigold: #f2a61d;
+  --leaf: #2f9e74;
+  --leaf-text: #1d6e4f;
+  --rose: #d6455d;
+  --rose-text: #b12e45;
+  --ring: #14213d;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0e1730;
+  --surface: #152242;
+  --surface-muted: #1d2d54;
+  --text: #e8edf7;
+  --text-muted: #aebad4;
+  --border: #2a3c66;
+  --marigold: #f2a61d;
+  --leaf: #2f9e74;
+  --leaf-text: #65d4a8;
+  --rose: #e35d73;
+  --rose-text: #ff94a5;
+  --ring: #f2a61d;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--ring);
+  }
+}
+
+/* The ONE bold gradient element: the time-of-day sky. */
+.sky-dawn {
+  background: linear-gradient(180deg, #a9c4eb 0%, #f7b8a0 100%);
+  color: #14213d;
+}
+.sky-day {
+  background: linear-gradient(180deg, #7eb6f0 0%, #ddeeff 100%);
+  color: #14213d;
+}
+.sky-dusk {
+  background: linear-gradient(180deg, #5b4b8a 0%, #f28c6f 100%);
+  color: #ffffff;
+}
+.sky-night {
+  background: linear-gradient(180deg, #0f1b3d 0%, #2a3a6b 100%);
+  color: #f4f7fc;
+}
+
+.flat-panel {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.muted-panel {
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+/* Day picker calm flat overrides */
+.rdp-root {
+  --rdp-accent-color: #f2a61d;
+  --rdp-accent-background-color: rgba(242, 166, 29, 0.18);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

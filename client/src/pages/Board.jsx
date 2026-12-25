@@ -1,0 +1,296 @@
+import { useState } from 'react';
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  closestCorners,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { ArrowLeft, ArrowRight, GripVertical, Kanban, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ALLOWED_TRANSITIONS, WIP_LIMIT } from '@life-os/shared';
+import {
+  useBoard,
+  useCreateTask,
+  useDeleteTask,
+  useMoveTaskStatus,
+} from '../hooks/useQueries.js';
+import { BoardSkeleton, EmptyState, ErrorState } from '../components/states/States.jsx';
+import { Button, Input, Label, ResponsiveSheet } from '../components/ui/primitives.jsx';
+import { STATUS_LABELS } from '../lib/constants.js';
+import { cn, newUuid } from '../lib/utils.js';
+
+const COLUMNS = ['TODO', 'IN_PROGRESS', 'DONE'];
+
+function BoardCard({ card, onMove, onDelete }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: card.id,
+    data: { status: card.status },
+  });
+
+  const style = transform
+    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
+    : undefined;
+
+  const allowed = ALLOWED_TRANSITIONS[card.status] || [];
+
+  return (
+    <article
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        'rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 transition-opacity',
+        isDragging && 'z-20 opacity-80 ring-2 ring-[#F2A61D]',
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag "${card.title}"`}
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-grab active:cursor-grabbing touch-none"
+        >
+          <GripVertical className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[var(--text)]">{card.title}</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {card.energy_level} energy · {card.duration_min}m
+            {card.ick_id ? ' · Goal link' : ''}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          aria-label={`Delete "${card.title}"`}
+          onClick={() => onDelete(card.id)}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--rose-text)] cursor-pointer"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Show ONLY allowed transition buttons from shared ALLOWED_TRANSITIONS map */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {allowed.map((nextStatus) => {
+          const isBack = card.status === 'DONE' && nextStatus === 'IN_PROGRESS';
+          return (
+            <Button
+              key={nextStatus}
+              size="sm"
+              variant={nextStatus === 'DONE' ? 'leaf' : 'outline'}
+              onClick={() => onMove(card.id, nextStatus)}
+            >
+              {isBack && <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+              Move to {STATUS_LABELS[nextStatus]}
+              {!isBack && <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+            </Button>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+function BoardColumn({ status, cards, count, hasMoreDone, onMove, onDelete }) {
+  const { setNodeRef, isOver } = useDroppable({ id: status });
+  const wipFull = status === 'IN_PROGRESS' && count >= WIP_LIMIT;
+
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={`${STATUS_LABELS[status]} column`}
+      className={cn(
+        'w-[86vw] max-w-[340px] shrink-0 snap-center rounded-2xl border bg-[var(--surface-muted)] p-4 transition-colors lg:w-auto lg:max-w-none lg:min-w-0',
+        isOver ? 'border-[#F2A61D] ring-2 ring-[#F2A61D]/40' : 'border-[var(--border)]',
+      )}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="font-display text-lg font-semibold text-[var(--text)]">
+          {STATUS_LABELS[status]}
+        </h2>
+        <span
+          className={cn(
+            'rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
+            wipFull
+              ? 'bg-[#D6455D] text-white'
+              : 'bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]',
+          )}
+        >
+          {status === 'IN_PROGRESS' ? `${count} / ${WIP_LIMIT}` : count}
+        </span>
+      </div>
+
+      <div className="space-y-3 min-h-[140px]">
+        {cards.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-8 text-center text-xs text-[var(--text-muted)]">
+            No cards in {STATUS_LABELS[status]}
+          </p>
+        ) : (
+          cards.map((card) => (
+            <BoardCard key={card.id} card={card} onMove={onMove} onDelete={onDelete} />
+          ))
+        )}
+        {hasMoreDone && (
+          <p className="pt-1 text-center text-xs text-[var(--text-muted)]">
+            Showing latest 20 of {count} done cards
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function Board() {
+  const boardQuery = useBoard();
+  const createTask = useCreateTask();
+  const moveStatus = useMoveTaskStatus();
+  const deleteTask = useDeleteTask();
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [draftId, setDraftId] = useState(newUuid);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
+  );
+
+  if (boardQuery.isLoading) return <BoardSkeleton />;
+  if (boardQuery.isError) {
+    return (
+      <ErrorState
+        message="Could not load the Kanban board."
+        onRetry={() => boardQuery.refetch()}
+      />
+    );
+  }
+
+  const { columns, counts, hasMoreDone } = boardQuery.data;
+  const totalCards = counts.TODO + counts.IN_PROGRESS + counts.DONE;
+
+  function handleMove(id, nextStatus) {
+    moveStatus.mutate({ id, status: nextStatus });
+  }
+
+  function handleDelete(id) {
+    deleteTask.mutate(id, {
+      onError: (err) => toast.error(err.message || 'Could not delete card'),
+    });
+  }
+
+  function handleDragEnd(event) {
+    const { active, over } = event;
+    if (!over) return;
+    const toStatus = over.id;
+    const fromStatus = active.data.current?.status;
+    if (!toStatus || toStatus === fromStatus) return;
+    handleMove(active.id, toStatus);
+  }
+
+  async function handleAddCard(event) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    try {
+      await createTask.mutateAsync({
+        id: draftId,
+        title: title.trim(),
+        on_board: true,
+        duration_min: 30,
+        energy_level: 'medium',
+      });
+      setTitle('');
+      setDraftId(newUuid());
+      setSheetOpen(false);
+      toast.success('Card added to To Do');
+    } catch (err) {
+      toast.error(err.message || 'Could not add card');
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold">Board</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Swipe columns on phones. At most {WIP_LIMIT} cards in progress at once.
+          </p>
+        </div>
+        <Button
+          onClick={() => {
+            setDraftId(newUuid());
+            setTitle('');
+            setSheetOpen(true);
+          }}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add card
+        </Button>
+      </div>
+
+      {totalCards === 0 ? (
+        <EmptyState
+          icon={Kanban}
+          title="Your board is clear"
+          description="Add a focused goal card or send a counter-goal from your Ick List."
+          actionLabel="Add first card"
+          onAction={() => setSheetOpen(true)}
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0">
+            {COLUMNS.map((status) => (
+              <BoardColumn
+                key={status}
+                status={status}
+                cards={columns[status]}
+                count={counts[status]}
+                hasMoreDone={status === 'DONE' && hasMoreDone}
+                onMove={handleMove}
+                onDelete={handleDelete}
+              />
+            ))}
+          </div>
+        </DndContext>
+      )}
+
+      <ResponsiveSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title="New board card"
+        description="Starts in To Do. Move to In Progress when you are actively working on it."
+      >
+        <form onSubmit={handleAddCard} className="space-y-4">
+          <div>
+            <Label htmlFor="board-title">Card title</Label>
+            <Input
+              id="board-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Ship week 1 habit streak"
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createTask.isPending}>
+              {createTask.isPending ? 'Adding…' : 'Add to To Do'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveSheet>
+    </div>
+  );
+}

@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs
+client/dist/
+dist/
+coverage/
+
+# Test artifacts
+playwright-report/
+test-results/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Backups / temporary dumps
+*.sql.gpg
+*.dump
+backups/

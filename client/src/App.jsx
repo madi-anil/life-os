@@ -1,0 +1,101 @@
+import { Suspense, lazy, useEffect } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
+import { useMe } from './hooks/useAuth.js';
+import { applyThemeMode } from './lib/utils.js';
+import { AppShell } from './components/AppShell.jsx';
+import { ListPageSkeleton } from './components/states/States.jsx';
+
+const Welcome = lazy(() => import('./pages/Welcome.jsx'));
+const Auth = lazy(() => import('./pages/Auth.jsx'));
+const Today = lazy(() => import('./pages/Today.jsx'));
+const Tasks = lazy(() => import('./pages/Tasks.jsx'));
+const Board = lazy(() => import('./pages/Board.jsx'));
+const VisionBoard = lazy(() => import('./pages/VisionBoard.jsx'));
+const IckList = lazy(() => import('./pages/IckList.jsx'));
+const Money = lazy(() => import('./pages/Money.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
+
+function Protected({ user, loading, children }) {
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl p-6">
+        <ListPageSkeleton />
+      </div>
+    );
+  }
+  if (!user) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
+function AdminOnly({ user, loading, children }) {
+  if (loading) return <ListPageSkeleton />;
+  if (!user) return <Navigate to="/auth" replace />;
+  if (user.role !== 'admin') return <Navigate to="/today" replace />;
+  return children;
+}
+
+function RouteFallback() {
+  return (
+    <div className="mx-auto max-w-5xl p-6">
+      <ListPageSkeleton />
+    </div>
+  );
+}
+
+export default function App() {
+  const { data: user, isLoading } = useMe();
+
+  useEffect(() => {
+    const mode = user?.theme_mode || localStorage.getItem('life-os-theme') || 'system';
+    applyThemeMode(mode);
+    if (user?.theme_mode) {
+      localStorage.setItem('life-os-theme', user.theme_mode);
+    }
+
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq || mode !== 'system') return undefined;
+    const handler = () => applyThemeMode('system');
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, [user?.theme_mode]);
+
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/" element={<Welcome user={user} />} />
+        <Route path="/auth" element={<Auth user={user} mode="login" />} />
+        <Route path="/login" element={<Auth user={user} mode="login" />} />
+        <Route path="/join" element={<Auth user={user} mode="join" />} />
+
+        <Route
+          element={
+            <Protected user={user} loading={isLoading}>
+              <AppShell user={user} />
+            </Protected>
+          }
+        >
+          <Route path="/today" element={<Today user={user} />} />
+          <Route path="/tasks" element={<Tasks />} />
+          <Route path="/board" element={<Board />} />
+          <Route path="/vision" element={<VisionBoard />} />
+          <Route path="/icks" element={<IckList />} />
+          <Route path="/money" element={<Money />} />
+          <Route path="/settings" element={<Settings user={user} />} />
+          <Route
+            path="/admin"
+            element={
+              <AdminOnly user={user} loading={isLoading}>
+                <Admin user={user} />
+              </AdminOnly>
+            }
+          />
+        </Route>
+
+        <Route path="*" element={<Navigate to={user ? '/today' : '/'} replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

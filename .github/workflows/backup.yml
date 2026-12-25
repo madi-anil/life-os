@@ -1,0 +1,43 @@
+name: Nightly Database Backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 IST daily
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+
+    steps:
+      - name: Check secrets
+        run: |
+          if [ -z "$DATABASE_URL_DIRECT" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "DATABASE_URL_DIRECT and BACKUP_PASSPHRASE secrets are required."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 16 client and gpg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gnupg
+
+      - name: Dump and encrypt database
+        run: |
+          STAMP=$(date -u +"%Y%m%dT%H%M%SZ")
+          pg_dump "$DATABASE_URL_DIRECT" --no-owner --no-privileges --clean --if-exists \
+            | gzip -9 \
+            | gpg --symmetric --cipher-algo AES256 --batch --yes \
+              --passphrase "$BACKUP_PASSPHRASE" \
+              --output "life-os-backup-${STAMP}.sql.gz.gpg"
+          echo "BACKUP_FILE=life-os-backup-${STAMP}.sql.gz.gpg" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup artifact (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: life-os-db-backup-${{ github.run_id }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30

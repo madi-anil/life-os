@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: life_os_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      NODE_ENV: test
+      APP_TIMEZONE: Asia/Kolkata
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/life_os_test
+      DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/life_os_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/life_os_test
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+      PASSCODE_PEPPER: ci-test-pepper-key-at-least-32-chars
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      ADMIN_USERNAME: admin
+      ADMIN_PASSCODE: '123456'
+      INITIAL_INVITE_CODE: CI-INVITE-2027
+      CLOUDINARY_CLOUD_NAME: ci-stub
+      CLOUDINARY_API_KEY: ci-stub-key
+      CLOUDINARY_API_SECRET: ci-stub-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --include=dev
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Verify (lint, unit, integration, build, smoke)
+        run: npm run verify

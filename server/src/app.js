@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import compression from 'compression';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { createHttpLogger, createLogger } from './logger.js';
+import { createMetricsCollector } from './metrics.js';
+import { createAuthMiddleware } from './middleware/auth.js';
+import { createErrorHandler } from './middleware/errors.js';
+import { createRateLimiters } from './middleware/rateLimit.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createAdminRouter } from './routes/admin.js';
+import { createIcksRouter } from './routes/icks.js';
+import { createVisionRouter } from './routes/vision.js';
+import { createTasksRouter } from './routes/tasks.js';
+import { createExpensesRouter } from './routes/expenses.js';
+import { createBudgetsRouter } from './routes/budgets.js';
+import { createLogsRouter } from './routes/logs.js';
+import { createMeRouter } from './routes/me.js';
+import { verifyDbConnection } from './db.js';
+import { createCache } from './services/cache.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLIENT_DIST = path.resolve(__dirname, '../../client/dist');
+
+export function createApp({ pool, config, logger: providedLogger, cache: providedCache }) {
+  const logger = providedLogger || createLogger(config.logLevel);
+  const cache = providedCache || createCache(config.redisUrl, logger);
+  const metrics = createMetricsCollector();
+  const { requireAuth, requireAdmin } = createAuthMiddleware(pool, config);
+  const { authLimiter, apiLimiter } = createRateLimiters(config);
+
+  const app = express();
+
+  // Render terminates TLS behind one proxy; trust it so rate limits & cookies see real client IPs.
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+          frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+          imgSrc: ["'self'", 'https://res.cloudinary.com', 'data:', 'blob:'],
+          connectSrc: [
+            "'self'",
+            'https://api.cloudinary.com',
+            'https://res.cloudinary.com',
+            'https://challenges.cloudflare.com',
+          ],
+          fontSrc: ["'self'", 'data:'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          workerSrc: ["'self'", 'blob:'],
+          manifestSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+        },
+      },
+    }),
+  );
+
+  app.use(compression());
+  app.use(createHttpLogger(logger));
+  app.use(cookieParser());
+  app.use(express.json({ limit: config.maxBodyBytes }));
+
+  // Record 15-minute request, error and p95 metrics (skip lightweight /health probe).
+  app.use((req, res, next) => {
+    if (req.path === '/health' || req.path === '/api/health') {
+      return next();
+    }
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+      const elapsedMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      metrics.record(elapsedMs, res.statusCode);
+    });
+    return next();
+  });
+
+  // /health MUST NOT query Postgres so Render probes never wake Neon.
+  const healthHandler = (_req, res) => {
+    res.json({ ok: true, uptime: Math.round(process.uptime()) });
+  };
+  const healthDbHandler = async (_req, res) => {
+    try {
+      const ok = await verifyDbConnection(pool);
+      if (!ok) {
+        return res.status(503).json({ ok: false, db: 'unreachable' });
+      }
+      return res.json({ ok: true, db: 'ok' });
+    } catch {
+      return res.status(503).json({ ok: false, db: 'error' });
+    }
+  };
+
+  app.get('/health', healthHandler);
+  app.get('/health/db', healthDbHandler);
+
+  const api = express.Router();
+  api.get('/health', healthHandler);
+  api.get('/health/db', healthDbHandler);
+  api.use(apiLimiter);
+
+  api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter }));
+  api.use('/admin', createAdminRouter({ pool, config, metrics, requireAuth, requireAdmin }));
+  api.use('/icks', createIcksRouter({ pool, requireAuth }));
+  api.use('/vision', createVisionRouter({ pool, config, cache, requireAuth }));
+  api.use('/tasks', createTasksRouter({ pool, config, requireAuth }));
+  api.use('/expenses', createExpensesRouter({ pool, config, cache, requireAuth }));
+  api.use('/budgets', createBudgetsRouter({ pool, requireAuth }));
+  api.use('/logs', createLogsRouter({ pool, config, requireAuth }));
+  api.use('/me', createMeRouter({ pool, config, requireAuth }));
+
+  // Unknown /api routes return JSON 404 before the SPA fallback.
+  api.use((_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  app.use('/api', api);
+
+  // Serve built React app from the same origin (no CORS needed).
+  if (fs.existsSync(CLIENT_DIST)) {
+    app.use(
+      express.static(CLIENT_DIST, {
+        index: false,
+        setHeaders(res, filePath) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+
+    // Express 5 wildcard syntax: bare '*' crashes.
+    app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(CLIENT_DIST, 'index.html'));
+    });
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({ ok: true, message: '2027 Life-OS API running (client build not found)' });
+    });
+  }
+
+  app.use(createErrorHandler(logger));
+
+  return { app, logger, cache, metrics };
+}
