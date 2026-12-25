@@ -109,14 +109,12 @@ describe('tasks and board integration', () => {
     expect(board.body.mountain).toEqual({ linkedDone: 1, linkedTotal: 1, percent: 100 });
 
     // Schedule overlap rejected with 409.
-    const t1 = await a
-      .post('/api/tasks')
-      .send({
-        title: 'Report alpha',
-        task_date: '2027-01-10',
-        start_time: '10:00',
-        end_time: '11:00',
-      });
+    const t1 = await a.post('/api/tasks').send({
+      title: 'Report alpha',
+      task_date: '2027-01-10',
+      start_time: '10:00',
+      end_time: '11:00',
+    });
     const t2 = await a.post('/api/tasks').send({ title: 'Report beta', task_date: '2027-01-10' });
     const overlap = await a.put('/api/tasks/schedule').send({
       updates: [
