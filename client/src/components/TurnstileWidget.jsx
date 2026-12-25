@@ -32,11 +32,14 @@ export function TurnstileWidget({ onToken, resetKey = 0 }) {
       });
     }
 
+    const handleError = () => onToken('');
     const existing = document.getElementById(SCRIPT_ID);
+    let scriptEl = existing;
     if (window.turnstile) {
       renderWidget();
     } else if (existing) {
       existing.addEventListener('load', renderWidget);
+      existing.addEventListener('error', handleError);
     } else {
       const script = document.createElement('script');
       script.id = SCRIPT_ID;
@@ -44,11 +47,17 @@ export function TurnstileWidget({ onToken, resetKey = 0 }) {
       script.async = true;
       script.defer = true;
       script.addEventListener('load', renderWidget);
+      script.addEventListener('error', handleError);
       document.head.appendChild(script);
+      scriptEl = script;
     }
 
     return () => {
       cancelled = true;
+      if (scriptEl) {
+        scriptEl.removeEventListener('load', renderWidget);
+        scriptEl.removeEventListener('error', handleError);
+      }
       if (widgetIdRef.current !== null && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);

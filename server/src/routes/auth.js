@@ -3,6 +3,7 @@ import { changePasscodeSchema, loginSchema, registerSchema } from '@life-os/shar
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
 import {
+  burnDummySecretVerify,
   clearSessionCookie,
   hashSecret,
   setSessionCookie,
@@ -23,8 +24,29 @@ function publicUser(row) {
   };
 }
 
-export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
+export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }) {
   const router = Router();
+  const limitApi = apiLimiter || ((_req, _res, next) => next());
+
+  async function recordFailedAttempt(userId) {
+    const lockUntil = new Date(Date.now() + config.lockoutDurationMs);
+    const { rows } = await pool.query(
+      `UPDATE users
+       SET failed_attempts = failed_attempts + 1,
+           locked_until = CASE
+             WHEN failed_attempts + 1 >= $1 THEN $2
+             ELSE locked_until
+           END,
+           session_version = CASE
+             WHEN failed_attempts + 1 >= $1 THEN session_version + 1
+             ELSE session_version
+           END
+       WHERE id = $3
+       RETURNING failed_attempts`,
+      [config.lockoutThreshold, lockUntil, userId],
+    );
+    return (rows[0]?.failed_attempts || 0) >= config.lockoutThreshold;
+  }
 
   router.post('/register', authLimiter, async (req, res) => {
     const body = validate(registerSchema, req.body);
@@ -100,30 +122,18 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
 
     const user = rows[0];
     if (!user || !user.is_active) {
+      await burnDummySecretVerify(body.passcode, config.passcodePepper);
       throw new AppError(401, 'Invalid username or passcode');
     }
 
     if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+      await burnDummySecretVerify(body.passcode, config.passcodePepper);
       throw new AppError(429, 'Account is locked for 15 minutes after too many failed attempts');
     }
 
     const ok = await verifySecret(user.passcode_hash, body.passcode, config.passcodePepper);
     if (!ok) {
-      const nextAttempts = user.failed_attempts + 1;
-      if (nextAttempts >= config.lockoutThreshold) {
-        const lockUntil = new Date(Date.now() + config.lockoutDurationMs);
-        await pool.query(
-          `UPDATE users
-           SET failed_attempts = $1, locked_until = $2, session_version = session_version + 1
-           WHERE id = $3`,
-          [nextAttempts, lockUntil, user.id],
-        );
-      } else {
-        await pool.query(`UPDATE users SET failed_attempts = $1 WHERE id = $2`, [
-          nextAttempts,
-          user.id,
-        ]);
-      }
+      await recordFailedAttempt(user.id);
       throw new AppError(401, 'Invalid username or passcode');
     }
 
@@ -141,16 +151,16 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
     return res.json({ user: publicUser(signedInUser) });
   });
 
-  router.post('/logout', (_req, res) => {
+  router.post('/logout', limitApi, (_req, res) => {
     clearSessionCookie(res, config);
     return res.json({ ok: true });
   });
 
-  router.get('/me', requireAuth, (req, res) => {
+  router.get('/me', requireAuth, limitApi, (req, res) => {
     return res.json({ user: publicUser(req.user) });
   });
 
-  router.patch('/passcode', requireAuth, async (req, res) => {
+  router.patch('/passcode', requireAuth, authLimiter, limitApi, async (req, res) => {
     const body = validate(changePasscodeSchema, req.body);
 
     const { rows } = await pool.query('SELECT passcode_hash FROM users WHERE id = $1', [
@@ -161,6 +171,11 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
       ? await verifySecret(currentHash, body.currentPasscode, config.passcodePepper)
       : false;
     if (!valid) {
+      const locked = await recordFailedAttempt(req.user.id);
+      if (locked) {
+        clearSessionCookie(res, config);
+        throw new AppError(429, 'Account is locked for 15 minutes after too many failed attempts');
+      }
       throw new AppError(400, 'Validation failed', {
         currentPasscode: 'Current passcode is incorrect',
       });
@@ -169,7 +184,10 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter }) {
     const newHash = await hashSecret(body.newPasscode, config.passcodePepper);
     const updated = await pool.query(
       `UPDATE users
-       SET passcode_hash = $1, session_version = session_version + 1
+       SET passcode_hash = $1,
+           failed_attempts = 0,
+           locked_until = NULL,
+           session_version = session_version + 1
        WHERE id = $2
        RETURNING id, role, session_version`,
       [newHash, req.user.id],

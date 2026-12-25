@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { CheckCircle2, Clock, Sparkles, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -30,7 +30,7 @@ export default function Today({ user }) {
   const greeting = greetingForBand(band);
 
   const boardQuery = useBoard();
-  const tasksQuery = useTasksList({ date: today, q: '' });
+  const tasksQuery = useTasksList({ date: today, q: '', limit: 50 });
   const logsQuery = useLogs({});
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
@@ -42,6 +42,13 @@ export default function Today({ user }) {
 
   const [preview, setPreview] = useState(null);
   const [undoSnapshot, setUndoSnapshot] = useState(null);
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = tasksQuery;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const todayTasks = useMemo(() => {
     const pages = tasksQuery.data?.pages || [];
@@ -64,7 +71,8 @@ export default function Today({ user }) {
 
   const isLoading =
     boardQuery.isLoading || tasksQuery.isLoading || logsQuery.isLoading || summaryQuery.isLoading;
-  const hasError = boardQuery.isError || tasksQuery.isError || logsQuery.isError;
+  const hasError =
+    boardQuery.isError || tasksQuery.isError || logsQuery.isError || summaryQuery.isError;
 
   if (isLoading) return <TodaySkeleton />;
   if (hasError) {

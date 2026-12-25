@@ -6,9 +6,19 @@ import { createApp } from './app.js';
 const config = loadConfig();
 const logger = createLogger(config.logLevel);
 
-if (config.isProd && (!config.jwtSecret || !config.passcodePepper)) {
-  logger.error('JWT_SECRET and PASSCODE_PEPPER must be set in production');
-  process.exit(1);
+if (config.isProd) {
+  if (config.jwtSecret.length < 16 || config.passcodePepper.length < 16) {
+    logger.error('JWT_SECRET and PASSCODE_PEPPER must be at least 16 characters in production');
+    process.exit(1);
+  }
+  if (!config.turnstileSecretKey) {
+    logger.warn('TURNSTILE_SECRET_KEY is not set; member registration will reject verification');
+  }
+  if (!config.cloudinaryCloudName || !config.cloudinaryApiKey || !config.cloudinaryApiSecret) {
+    logger.warn(
+      'Cloudinary environment variables are incomplete; vision image uploads are disabled',
+    );
+  }
 }
 
 let pool;

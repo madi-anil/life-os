@@ -24,7 +24,7 @@ export async function apiRequest(path, { method = 'GET', body, signal, headers }
   let slowTimer;
   let markedSlow = false;
 
-  const isHealthCheck = path.startsWith('/health');
+  const isHealthCheck = path.startsWith('/health') || path.startsWith('/api/health');
   if (!isHealthCheck) {
     slowTimer = setTimeout(() => {
       markedSlow = true;
@@ -85,7 +85,7 @@ export async function apiDownload(path, fallbackFilename) {
   link.href = url;
   link.download = fallbackFilename;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function uploadToCloudinary(sig, file) {
@@ -100,7 +100,7 @@ export async function uploadToCloudinary(sig, file) {
   const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, {
     method: 'POST',
     body: formData,
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(30000),
   });
 
   if (!res.ok) {

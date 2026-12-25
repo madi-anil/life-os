@@ -67,14 +67,15 @@ export function useBoard() {
   });
 }
 
-export function useTasksList({ date, q }) {
+export function useTasksList({ date, q, limit }) {
   return useInfiniteQuery({
-    queryKey: ['tasks', { date: date || 'all', q: q || '' }],
+    queryKey: ['tasks', { date: date || 'all', q: q || '', limit: limit || null }],
     initialPageParam: null,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams();
       if (date) params.set('date', date);
       if (q) params.set('q', q);
+      if (limit) params.set('limit', String(limit));
       if (pageParam) params.set('cursor', pageParam);
       return api.get(`/api/tasks?${params.toString()}`, { signal });
     },

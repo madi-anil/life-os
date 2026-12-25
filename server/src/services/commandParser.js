@@ -37,7 +37,7 @@ export function parseCommand(input) {
     return { type: 'unknown', error: 'Type a command like "add gym at 6 PM"' };
   }
 
-  const moveMatch = text.match(/^move\s+(.+?)\s+to\s+(.+)$/i);
+  const moveMatch = text.match(/^move\s+(.+)\s+to\s+(.+)$/i);
   if (moveMatch) {
     const query = moveMatch[1].trim();
     const time = parseTimeToken(moveMatch[2]);
@@ -47,7 +47,7 @@ export function parseCommand(input) {
     return { type: 'move', query, time };
   }
 
-  const addMatch = text.match(/^add\s+(.+?)\s+at\s+(.+)$/i);
+  const addMatch = text.match(/^add\s+(.+)\s+at\s+(.+)$/i);
   if (addMatch) {
     const title = addMatch[1].trim();
     const time = parseTimeToken(addMatch[2]);

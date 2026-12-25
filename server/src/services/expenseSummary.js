@@ -17,31 +17,25 @@ export function formatSummaryRows(rows, totalRow) {
 export async function getExpenseSummary(pool, userId, month) {
   const { start, end } = monthDateBounds(month);
 
-  const [catResult, totalResult] = await Promise.all([
-    pool.query(
-      `SELECT category,
-              ROUND(SUM(amount), 2)::text AS total,
-              COUNT(*)::int AS count
-       FROM expenses
-       WHERE user_id = $1
-         AND spent_on >= $2::date
-         AND spent_on <= $3::date
-       GROUP BY category
-       ORDER BY SUM(amount) DESC, category ASC`,
-      [userId, start, end],
-    ),
-    pool.query(
-      `SELECT COALESCE(ROUND(SUM(amount), 2), 0)::text AS total
-       FROM expenses
-       WHERE user_id = $1
-         AND spent_on >= $2::date
-         AND spent_on <= $3::date`,
-      [userId, start, end],
-    ),
-  ]);
+  const { rows } = await pool.query(
+    `SELECT category,
+            COALESCE(ROUND(SUM(amount), 2), 0)::text AS total,
+            COUNT(*)::int AS count,
+            GROUPING(category) AS is_grand_total
+     FROM expenses
+     WHERE user_id = $1
+       AND spent_on >= $2::date
+       AND spent_on <= $3::date
+     GROUP BY GROUPING SETS ((category), ())
+     ORDER BY GROUPING(category) ASC, SUM(amount) DESC NULLS LAST, category ASC`,
+    [userId, start, end],
+  );
+
+  const categoryRows = rows.filter((row) => Number(row.is_grand_total) === 0);
+  const totalRow = rows.find((row) => Number(row.is_grand_total) === 1) || { total: '0' };
 
   return {
     month,
-    ...formatSummaryRows(catResult.rows, totalResult.rows[0]),
+    ...formatSummaryRows(categoryRows, totalRow),
   };
 }

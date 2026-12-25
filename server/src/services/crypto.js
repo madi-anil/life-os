@@ -25,6 +25,15 @@ export async function verifySecret(hash, secret, pepper) {
   }
 }
 
+let dummyHashPromise;
+export async function burnDummySecretVerify(secret, pepper) {
+  if (!dummyHashPromise) {
+    dummyHashPromise = hashSecret('timing-padding-secret', 'timing-padding-pepper');
+  }
+  const dummyHash = await dummyHashPromise;
+  await verifySecret(dummyHash, secret, pepper);
+}
+
 export function signSessionToken(user, config) {
   return jwt.sign(
     {

@@ -29,10 +29,15 @@ export default function VisionBoard() {
   const fileInputRef = useRef(null);
   const portraitRef = useRef(null);
   const landscapeRef = useRef(null);
+  const dirtyRef = useRef(dirty);
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
 
   useEffect(() => {
     const v = visionQuery.data?.vision;
-    if (!v) return;
+    if (!v || dirtyRef.current) return;
     setAnchorQuote(v.anchor_quote || '');
     const cats =
       Array.isArray(v.categories) && v.categories.length > 0
@@ -130,8 +135,8 @@ export default function VisionBoard() {
     event.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please pick an image file');
+    if (!/^image\/(jpeg|jpg|png|webp|gif|avif|heic)$/i.test(file.type)) {
+      toast.error('Please pick a JPEG, PNG, WebP, GIF, AVIF, or HEIC image');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -291,7 +296,7 @@ export default function VisionBoard() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic"
             className="sr-only"
             onChange={handleImagePicked}
             aria-label="Upload vision board image"

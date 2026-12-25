@@ -49,52 +49,41 @@ export const timeStringSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, { error: 'Use HH:MM format' })
   .transform((v) => v.slice(0, 5));
 
+function parseDecimalInput(value) {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^[+-]?\d+(\.\d+)?$/.test(trimmed)) return Number.NaN;
+    return Number(trimmed);
+  }
+  return value;
+}
+
+function hasAtMostTwoDecimals(val) {
+  const str = val.toString();
+  if (/[eE]/.test(str)) return false;
+  const dec = str.split('.')[1];
+  return !dec || dec.length <= 2;
+}
+
 export const amountSchema = z.preprocess(
-  (value) => {
-    if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (trimmed === '') return Number.NaN;
-      return Number(trimmed);
-    }
-    return value;
-  },
+  parseDecimalInput,
   z
     .number({ error: 'Must be a valid number' })
     .finite({ error: 'Must be a valid number' })
     .gt(0, { error: 'Must be greater than 0' })
     .max(99999999.99, { error: 'Amount is too large' })
-    .refine(
-      (val) => {
-        const fixed = val.toString();
-        const dec = fixed.split('.')[1];
-        return !dec || dec.length <= 2;
-      },
-      { error: 'At most 2 decimal places' },
-    )
+    .refine(hasAtMostTwoDecimals, { error: 'At most 2 decimal places' })
     .transform((val) => Number(val.toFixed(2))),
 );
 
 export const monthlyLimitSchema = z.preprocess(
-  (value) => {
-    if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (trimmed === '') return Number.NaN;
-      return Number(trimmed);
-    }
-    return value;
-  },
+  parseDecimalInput,
   z
     .number({ error: 'Must be a valid number' })
     .finite({ error: 'Must be a valid number' })
     .min(0, { error: 'Must be 0 or greater' })
     .max(99999999.99, { error: 'Limit is too large' })
-    .refine(
-      (val) => {
-        const dec = val.toString().split('.')[1];
-        return !dec || dec.length <= 2;
-      },
-      { error: 'At most 2 decimal places' },
-    )
+    .refine(hasAtMostTwoDecimals, { error: 'At most 2 decimal places' })
     .transform((val) => Number(val.toFixed(2))),
 );
 

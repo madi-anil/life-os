@@ -105,20 +105,55 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
   const api = express.Router();
   api.get('/health', healthHandler);
   api.get('/health/db', healthDbHandler);
-  api.use(apiLimiter);
 
-  api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter }));
-  api.use('/admin', createAdminRouter({ pool, config, metrics, requireAuth, requireAdmin }));
-  api.use('/icks', createIcksRouter({ pool, requireAuth }));
-  api.use('/vision', createVisionRouter({ pool, config, cache, requireAuth }));
-  api.use('/tasks', createTasksRouter({ pool, config, requireAuth }));
-  api.use('/expenses', createExpensesRouter({ pool, config, cache, requireAuth }));
-  api.use('/budgets', createBudgetsRouter({ pool, requireAuth }));
-  api.use('/logs', createLogsRouter({ pool, config, requireAuth }));
-  api.use('/me', createMeRouter({ pool, config, requireAuth }));
+  // Run requireAuth before apiLimiter on protected routers so apiLimiter keys on req.user.id.
+  const passThroughAuth = (_req, _res, next) => next();
+  const protectedMiddlewares = [requireAuth, apiLimiter];
+
+  api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }));
+  api.use(
+    '/admin',
+    ...protectedMiddlewares,
+    createAdminRouter({ pool, config, metrics, requireAuth: passThroughAuth, requireAdmin }),
+  );
+  api.use(
+    '/icks',
+    ...protectedMiddlewares,
+    createIcksRouter({ pool, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/vision',
+    ...protectedMiddlewares,
+    createVisionRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/tasks',
+    ...protectedMiddlewares,
+    createTasksRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/expenses',
+    ...protectedMiddlewares,
+    createExpensesRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/budgets',
+    ...protectedMiddlewares,
+    createBudgetsRouter({ pool, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/logs',
+    ...protectedMiddlewares,
+    createLogsRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/me',
+    ...protectedMiddlewares,
+    createMeRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
 
   // Unknown /api routes return JSON 404 before the SPA fallback.
-  api.use((_req, res) => {
+  api.use(apiLimiter, (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });
 

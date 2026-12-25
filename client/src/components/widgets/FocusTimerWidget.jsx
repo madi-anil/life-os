@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/primitives.jsx';
@@ -10,24 +10,41 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   const [secondsLeft, setSecondsLeft] = useState(TOTAL_SECONDS);
   const [running, setRunning] = useState(false);
   const updateLog = useUpdateLog();
+  const mutateRef = useRef(updateLog.mutate);
+  const secondsLeftRef = useRef(secondsLeft);
+
+  useEffect(() => {
+    mutateRef.current = updateLog.mutate;
+  }, [updateLog.mutate]);
+
+  useEffect(() => {
+    secondsLeftRef.current = secondsLeft;
+  }, [secondsLeft]);
 
   useEffect(() => {
     if (!running) return undefined;
+    const targetEndMs = Date.now() + secondsLeftRef.current * 1000;
+    let completed = false;
+
     const id = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          updateLog.mutate(
-            { date, focus_delta: 25 },
-            { onSuccess: () => toast.success('Focus session complete (+25 min)') },
-          );
-          return TOTAL_SECONDS;
-        }
-        return prev - 1;
-      });
+      const remaining = Math.max(0, Math.ceil((targetEndMs - Date.now()) / 1000));
+      if (remaining <= 0) {
+        if (completed) return;
+        completed = true;
+        clearInterval(id);
+        setRunning(false);
+        setSecondsLeft(TOTAL_SECONDS);
+        mutateRef.current(
+          { date, focus_delta: 25 },
+          { onSuccess: () => toast.success('Focus session complete (+25 min)') },
+        );
+        return;
+      }
+      setSecondsLeft(remaining);
     }, 1000);
+
     return () => clearInterval(id);
-  }, [running, date, updateLog]);
+  }, [running, date]);
 
   const progress = 1 - secondsLeft / TOTAL_SECONDS;
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');

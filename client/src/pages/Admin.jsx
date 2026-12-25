@@ -66,6 +66,16 @@ export default function Admin({ user }) {
     }
   }
 
+  async function clearMemberLockout(member) {
+    try {
+      await api.patch(`/api/admin/members/${member.id}`, { unlock: true });
+      toast.success(`Cleared lockout for ${member.name}`);
+      qc.invalidateQueries({ queryKey: ['admin', 'members'] });
+    } catch (err) {
+      toast.error(err.message || 'Could not clear lockout');
+    }
+  }
+
   async function handleResetPasscode(event) {
     event.preventDefault();
     if (!resetTarget) return;
@@ -235,7 +245,13 @@ export default function Admin({ user }) {
                     )}
                   </Td>
                   <Td>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {m.is_active && lockedOut && (
+                        <Button size="sm" variant="leaf" onClick={() => clearMemberLockout(m)}>
+                          <Unlock className="h-3.5 w-3.5" />
+                          Clear lockout
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"

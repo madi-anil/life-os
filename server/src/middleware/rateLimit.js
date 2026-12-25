@@ -12,8 +12,8 @@ export function createRateLimiters(config) {
     legacyHeaders: false,
     keyGenerator(req) {
       const ip = ipKeyGenerator(req.ip || '');
-      const username =
-        typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+      const rawUser = req.user?.username ?? req.body?.username;
+      const username = typeof rawUser === 'string' ? rawUser.trim().toLowerCase() : '';
       return `${ip}:${username}`;
     },
     handler: tooManyHandler,

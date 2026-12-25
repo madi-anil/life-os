@@ -80,8 +80,8 @@ export default function () {
     http.del(`${BASE_URL}/api/tasks/${taskId}`);
   }
 
-  // Add an expense and read the summary
-  const today = new Date().toISOString().slice(0, 10);
+  // Add an expense and read the summary using Asia/Kolkata (UTC+05:30) date
+  const today = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
   const expRes = http.post(
     `${BASE_URL}/api/expenses`,
     JSON.stringify({

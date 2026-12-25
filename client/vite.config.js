@@ -6,22 +6,34 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-function readRootTurnstileSiteKey() {
-  if (process.env.VITE_TURNSTILE_SITE_KEY !== undefined) {
-    return process.env.VITE_TURNSTILE_SITE_KEY;
+export function parseEnvValue(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"')) {
+    const match = trimmed.match(/^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/);
+    return match ? match[1] : trimmed.slice(1);
   }
-  const envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
+  if (trimmed.startsWith("'")) {
+    const match = trimmed.match(/^'([^']*)'\s*(?:#.*)?$/);
+    return match ? match[1] : trimmed.slice(1);
+  }
+  return trimmed.replace(/\s+#.*$/, '').trim();
+}
+
+export function readRootTurnstileSiteKey(
+  envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'),
+  processEnv = process.env,
+) {
+  if (processEnv.VITE_TURNSTILE_SITE_KEY !== undefined) {
+    return processEnv.VITE_TURNSTILE_SITE_KEY;
+  }
   if (!fs.existsSync(envPath)) return '';
+  let resolved = '';
   for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const match = line.match(/^\s*(?:export\s+)?VITE_TURNSTILE_SITE_KEY\s*=\s*(.*)\s*$/);
+    const match = line.match(/^\s*(?:export\s+)?VITE_TURNSTILE_SITE_KEY\s*=\s*(.*)$/);
     if (!match) continue;
-    const raw = match[1].trim();
-    if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
-      return raw.slice(1, -1);
-    }
-    return raw.replace(/\s+#.*$/, '').trim();
+    resolved = parseEnvValue(match[1]);
   }
-  return '';
+  return resolved;
 }
 
 export default defineConfig({

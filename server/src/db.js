@@ -5,15 +5,13 @@ const { Pool, types } = pg;
 // Return PostgreSQL DATE (OID 1082) as raw YYYY-MM-DD strings instead of JS Date objects.
 types.setTypeParser(1082, (val) => val);
 
-const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
-
 /**
  * Resolve pg Pool connection settings so Render Postgres Internal and External URLs
- * use TLS cleanly without self-signed cert failures, while local/CI Postgres stays plain.
+ * use TLS cleanly without self-signed cert failures, while local/CI and other hosts stay native.
  */
 export function resolvePoolConfig(
   connectionString,
-  nodeEnv = process.env.NODE_ENV,
+  _nodeEnv = process.env.NODE_ENV,
   pgSslMode = process.env.PGSSLMODE,
 ) {
   if (typeof connectionString !== 'string' || connectionString.startsWith('/')) {
@@ -28,7 +26,6 @@ export function resolvePoolConfig(
   }
 
   const hostname = parsed.hostname.toLowerCase();
-  const isLocalHost = LOCAL_DB_HOSTS.has(hostname);
   const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
   const sslParam = (parsed.searchParams.get('ssl') || '').toLowerCase();
   const hasRootCert = parsed.searchParams.has('sslrootcert');
@@ -48,18 +45,17 @@ export function resolvePoolConfig(
   }
 
   const isRenderHost = hostname.endsWith('.render.com') || hostname.startsWith('dpg-');
-  const isRemoteHost = hostname !== '' && !isLocalHost;
 
   // pg-connection-string >= 2.10 maps sslmode=require without uselibpqcompat=true to
   // verify-full, which rejects Render's self-signed certificates.
-  if (!isLocalHost && (sslMode === 'require' || sslMode === 'prefer')) {
+  if (isRenderHost && (sslMode === 'require' || sslMode === 'prefer')) {
     if (!parsed.searchParams.has('uselibpqcompat')) {
       parsed.searchParams.set('uselibpqcompat', 'true');
     }
     return { connectionString: parsed.toString() };
   }
 
-  if (!isLocalHost && (isRenderHost || (nodeEnv === 'production' && isRemoteHost))) {
+  if (isRenderHost) {
     if (sslParam === 'true' || sslParam === '1') {
       parsed.searchParams.delete('ssl');
       return {

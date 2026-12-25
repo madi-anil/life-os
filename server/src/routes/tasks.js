@@ -75,6 +75,22 @@ async function ensureIckOwnedByUser(queryable, userId, ickId) {
   }
 }
 
+function escapeLikePattern(text) {
+  return String(text).replace(/[\\%_]/g, '\\$&');
+}
+
+function computeAutoEndTime(startTime, durationMin, fieldPath = null) {
+  const startMins = timeToMinutes(startTime);
+  if (startMins >= 24 * 60 - 1) {
+    const msg = 'Start time must be before 23:59';
+    throw fieldPath
+      ? new AppError(400, 'Validation failed', { [fieldPath]: msg })
+      : new AppError(400, msg);
+  }
+  const endMins = startMins + (durationMin || 30);
+  return endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
+}
+
 const TASK_COLS = `id, ick_id, title, on_board, status, task_date, start_time, end_time,
                    duration_min, energy_level, created_at, updated_at`;
 
@@ -153,8 +169,8 @@ export function createTasksRouter({ pool, config, requireAuth }) {
     }
 
     if (query.q) {
-      conditions.push(`title ILIKE $${idx++}`);
-      values.push(`%${query.q}%`);
+      conditions.push(`title ILIKE $${idx++} ESCAPE '\\'`);
+      values.push(`%${escapeLikePattern(query.q)}%`);
     }
 
     if (query.cursor) {
@@ -194,8 +210,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
 
     let computedEnd = body.end_time ?? null;
     if (body.start_time && !computedEnd) {
-      const endMins = timeToMinutes(body.start_time) + (body.duration_min || 30);
-      computedEnd = endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
+      computedEnd = computeAutoEndTime(body.start_time, body.duration_min, 'start_time');
     }
 
     const params = [
@@ -244,9 +259,12 @@ export function createTasksRouter({ pool, config, requireAuth }) {
     const body = validate(taskScheduleUpdateSchema, req.body);
 
     const updated = await withTransaction(pool, async (client) => {
+      // Serialize concurrent schedule updates per user so overlap checks remain atomic.
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+
       const ids = body.updates.map((u) => u.id);
       const existingRes = await client.query(
-        `SELECT id, title, task_date, start_time, end_time
+        `SELECT id, title, status, task_date, start_time, end_time
          FROM tasks
          WHERE user_id = $1 AND id = ANY($2::uuid[])`,
         [req.user.id, ids],
@@ -255,9 +273,11 @@ export function createTasksRouter({ pool, config, requireAuth }) {
         throw new AppError(404, 'One or more tasks were not found');
       }
 
+      const existingById = new Map(existingRes.rows.map((r) => [r.id, r]));
       const updatesById = new Map(body.updates.map((u) => [u.id, u]));
       const affectedDates = new Set();
       for (const row of existingRes.rows) {
+        if (row.status === 'DONE') continue;
         if (row.task_date) affectedDates.add(row.task_date);
         const upd = updatesById.get(row.id);
         if (upd?.task_date) affectedDates.add(upd.task_date);
@@ -295,8 +315,14 @@ export function createTasksRouter({ pool, config, requireAuth }) {
           );
         }
         for (const upd of body.updates) {
-          if (!seen.has(upd.id) && upd.task_date && upd.start_time && upd.end_time) {
-            const existing = existingRes.rows.find((r) => r.id === upd.id);
+          const existing = existingById.get(upd.id);
+          if (
+            !seen.has(upd.id) &&
+            existing?.status !== 'DONE' &&
+            upd.task_date &&
+            upd.start_time &&
+            upd.end_time
+          ) {
             mergedBlocks.push({
               id: upd.id,
               title: existing?.title || upd.id,
@@ -307,11 +333,36 @@ export function createTasksRouter({ pool, config, requireAuth }) {
           }
         }
 
-        const overlaps = findScheduleOverlaps(mergedBlocks);
-        if (overlaps.length > 0) {
+        const updatedIds = new Set(
+          body.updates
+            .filter(
+              (u) =>
+                existingById.get(u.id)?.status !== 'DONE' &&
+                u.task_date &&
+                u.start_time &&
+                u.end_time,
+            )
+            .map((u) => u.id),
+        );
+        const updatedBlocks = mergedBlocks.filter((b) => updatedIds.has(b.id));
+        const otherBlocks = mergedBlocks.filter((b) => !updatedIds.has(b.id));
+
+        let conflict = findScheduleOverlaps(updatedBlocks)[0] || null;
+        if (!conflict) {
+          for (const updBlock of updatedBlocks) {
+            const matched = otherBlocks.find(
+              (other) => findScheduleOverlaps([other, updBlock]).length > 0,
+            );
+            if (matched) {
+              conflict = findScheduleOverlaps([matched, updBlock])[0];
+              break;
+            }
+          }
+        }
+        if (conflict) {
           throw new AppError(
             409,
-            `Schedule overlaps between "${overlaps[0].first}" and "${overlaps[0].second}"`,
+            `Schedule overlaps between "${conflict.first}" and "${conflict.second}"`,
           );
         }
       }
@@ -372,8 +423,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
 
     if (parsed.type === 'add') {
       const duration = 30;
-      const endMins = timeToMinutes(parsed.time) + duration;
-      const endTime = endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
+      const endTime = computeAutoEndTime(parsed.time, duration);
       const { rows } = await pool.query(
         `INSERT INTO tasks (user_id, title, on_board, task_date, start_time, end_time, duration_min)
          VALUES ($1, $2, false, $3::date, $4::time, $5::time, $6)
@@ -420,8 +470,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
 
     if (parsed.type === 'move') {
       const duration = target.duration_min || 30;
-      const endMins = timeToMinutes(parsed.time) + duration;
-      const endTime = endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
+      const endTime = computeAutoEndTime(parsed.time, duration);
       const targetDate = target.task_date || today;
       const movedTask = await withTransaction(pool, async (client) => {
         await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
@@ -433,30 +482,28 @@ export function createTasksRouter({ pool, config, requireAuth }) {
           [req.user.id, targetDate, target.id],
         );
 
-        const blocks = [
-          ...dayTasksRes.rows.map((r) => ({
+        const candidateBlock = {
+          id: target.id,
+          title: target.title,
+          task_date: targetDate,
+          start_time: parsed.time,
+          end_time: endTime,
+        };
+
+        const conflict = dayTasksRes.rows
+          .map((r) => ({
             id: r.id,
             title: r.title,
             task_date: r.task_date,
             start_time: normalizeTimeString(r.start_time),
             end_time: normalizeTimeString(r.end_time),
-          })),
-          {
-            id: target.id,
-            title: target.title,
-            task_date: targetDate,
-            start_time: parsed.time,
-            end_time: endTime,
-          },
-        ];
+          }))
+          .find((other) => findScheduleOverlaps([other, candidateBlock]).length > 0);
 
-        const overlaps = findScheduleOverlaps(blocks);
-        if (overlaps.length > 0) {
-          const conflictTitle =
-            overlaps[0].first === target.title ? overlaps[0].second : overlaps[0].first;
+        if (conflict) {
           throw new AppError(
             409,
-            `Cannot move "${target.title}" to ${parsed.time}: overlaps with "${conflictTitle}"`,
+            `Cannot move "${target.title}" to ${parsed.time}: overlaps with "${conflict.title}"`,
           );
         }
 

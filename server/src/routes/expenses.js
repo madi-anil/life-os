@@ -12,6 +12,10 @@ import { AppError, validate } from '../middleware/errors.js';
 import { expenseSummaryCacheKey } from '../services/cache.js';
 import { getExpenseSummary } from '../services/expenseSummary.js';
 
+function escapeLikePattern(text) {
+  return String(text).replace(/[\\%_]/g, '\\$&');
+}
+
 function formatExpense(row) {
   return {
     id: row.id,
@@ -78,8 +82,8 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
     let idx = 4;
 
     if (query.q) {
-      conditions.push(`(title ILIKE $${idx} OR category ILIKE $${idx})`);
-      values.push(`%${query.q}%`);
+      conditions.push(`(title ILIKE $${idx} ESCAPE '\\' OR category ILIKE $${idx} ESCAPE '\\')`);
+      values.push(`%${escapeLikePattern(query.q)}%`);
       idx += 1;
     }
 
@@ -150,7 +154,7 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
       row = inserted.rows[0];
     }
 
-    const month = body.spent_on.slice(0, 7);
+    const month = row.spent_on.slice(0, 7);
     await cache.del(expenseSummaryCacheKey(req.user.id, month));
 
     return res.status(201).json({ expense: formatExpense(row) });

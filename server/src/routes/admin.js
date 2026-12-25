@@ -71,7 +71,8 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
        SET ${fields.join(', ')}
        WHERE id = $${idx}
        RETURNING id, username, name, role, is_active, failed_attempts,
-                 locked_until, last_login_at, theme_mode, created_at`,
+                 locked_until, (locked_until IS NOT NULL AND locked_until > now()) AS is_locked,
+                 last_login_at, theme_mode, created_at`,
       values,
     );
 
