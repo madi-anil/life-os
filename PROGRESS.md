@@ -46,7 +46,7 @@
 - **Phase 8 — Verification, Load Script & Docs (local verification complete)**
   - `npm run verify` passes: ESLint (`0` errors), unit (`20/20`), integration (`11/11` on real Postgres 16), production build + PWA, Playwright smoke (`iphone-390` + `laptop-1440`, zero console errors & zero failed requests).
   - Visual screenshot audit verified across all screens at `390×844` and `1440×900` (light & dark), zero horizontal overflow (`overflow=false` on every screen).
-  - `e2e/smoke-live.mjs`, `load/k6-life-os.js`, and complete `README.md` (setup, Render/Neon deploy, backup restore steps, load test guide).
+  - `e2e/smoke-live.mjs`, `load/k6-life-os.js`, and complete `README.md` (setup, Render Blueprint & Render Postgres deploy, backup/restore & 30-day free-tier precautions, load test guide).
 
 ## Verification Notes
 
@@ -66,17 +66,22 @@
   - Added `server/tests/unit/seasons.test.js` covering all 12 months and every IST midnight boundary (including leap-year Feb 29). No existing test changed.
   - Verified all 4 seasons at `390×844` and `1440×900` in light and dark mode (plus night sky dark mode), reduced motion (`anim=none`), Settings persistence across reload, and full `npm run verify` (`23/23` unit, `13/13` integration, `2/2` smoke).
 
+- **Database Hosting Migration — Neon Postgres -> Render Postgres (Singapore)**
+  - Updated `render.yaml` to provision `life-os-db` (`plan: free`, `region: singapore`, `postgresMajorVersion: '16'`) and wire `DATABASE_URL` and `DATABASE_URL_DIRECT` via `fromDatabase` (`connectionString`, Render Internal URL).
+  - Updated `server/src/db.js` (`resolvePoolConfig`) to handle TLS cleanly for Render Internal (`dpg-*`) and External (`*.render.com`, with or without `?sslmode=require`) URLs while keeping local/CI Postgres non-SSL and preserving `max: 5`, timeouts, `pool.on('error')`, and `DATE` OID 1082 parsing. Added unit tests in `server/tests/unit/db.test.js`.
+  - Documented Render Internal vs External URLs, `PASSCODE_PEPPER` matching between `.env` and Render Environment prior to `npm run seed:admin`, and free-tier 30-day expiration / nightly backup + `/api/me/export` precautions across `.env.example`, `.github/workflows/backup.yml`, `README.md`, and `BUILD.md`.
+
 ## Next (Owner Action Required — External Services & Live Checks)
 
-1. Create a GitHub repository, push `main`, and verify `.github/workflows/ci.yml` passes.
-2. Create Neon Postgres (Singapore) and Render Web Service (Singapore) using `render.yaml`; set all `sync: false` env vars (including real Cloudflare Turnstile and Cloudinary keys).
-3. Run `npm run migrate` and `npm run seed:admin` against `DATABASE_URL_DIRECT`.
-4. Verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and iPhone Safari wallpaper export on the deployed Render URL.
+1. Ensure GitHub Actions CI passes on `main`.
+2. Obtain real Cloudflare Turnstile and Cloudinary credentials, then deploy via Render Blueprint (`render.yaml`, creating `life-os-2027` + `life-os-db` in Singapore).
+3. Match `PASSCODE_PEPPER` between Render Environment and `.env`, put `life-os-db`'s External Database URL into `.env` as `DATABASE_URL_DIRECT`, and run `npm run migrate` and `npm run seed:admin`.
+4. Add your `onrender.com` hostname to Turnstile, then verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and iPhone Safari wallpaper export.
 5. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
-6. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT`, `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and test restore per `README.md`.
+6. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT` set to the External Database URL + `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and verify a restore drill before day 30.
 7. Run `k6` load test (`load/k6-life-os.js`) locally and once on Render (without Redis, then with optional Render Key Value), deleting the 20 test users afterward.
 
 ## Skipped / Deferred
 
-- **Not run in this environment (requires owner accounts/tools):** live Render/Neon deploy, real Cloudflare Turnstile verification against prod keys, real Cloudinary upload against live credentials, Redis cache benchmark against live Redis, `k6` load test (`k6` CLI not installed), `gpg` backup restore drill (`gpg` not installed), WebKit/iPhone Safari real-device export test, `npm run smoke:live`.
+- **Not run in this environment (requires owner accounts/tools):** live Render web service + Render Postgres deploy, real Cloudflare Turnstile verification against prod keys, real Cloudinary upload against live credentials, Redis cache benchmark against live Redis, `k6` load test (`k6` CLI not installed), `gpg` backup restore drill (`gpg` not installed), WebKit/iPhone Safari real-device export test, `npm run smoke:live`.
 - **Per Section 13 (do not build in v1):** load balancer / extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student/Athlete/Traveler modules, savings jar, chore wheel, Redis-backed rate limit counters.

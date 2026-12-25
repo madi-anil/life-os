@@ -36,9 +36,9 @@ JavaScript (ES modules), current Node LTS, npm workspaces `client`, `server`, `s
 
 **Backend:** Express 5, `pg` with parameterized SQL (no ORM), zod, argon2, jsonwebtoken, cookie-parser, helmet, express-rate-limit, compression, pino, pino-http, ioredis.
 
-**Services:** Neon Postgres, one Render web service, Render Key Value (Redis), Cloudinary (images), Cloudflare Turnstile (CAPTCHA). Put Render and Neon in the same region (Singapore).
+**Services:** Render Postgres, one Render web service, Render Key Value (Redis), Cloudinary (images), Cloudflare Turnstile (CAPTCHA). Put the Render web service and Render Postgres in the same region (Singapore).
 
-**Environment variables:** `DATABASE_URL` (pooled), `DATABASE_URL_DIRECT`, `TEST_DATABASE_URL`, `REDIS_URL` (optional), `JWT_SECRET`, `PASSCODE_PEPPER`, `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APP_TIMEZONE=Asia/Kolkata`, `ADMIN_USERNAME`, `ADMIN_PASSCODE`, `PORT`. Secrets stay on the server; only `VITE_` values reach the browser.
+**Environment variables:** `DATABASE_URL` (Render Internal URL via `fromDatabase` in production), `DATABASE_URL_DIRECT` (Render Internal URL on Render; Render External URL for local migrations/seed and external backups), `TEST_DATABASE_URL`, `REDIS_URL` (optional), `JWT_SECRET`, `PASSCODE_PEPPER`, `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APP_TIMEZONE=Asia/Kolkata`, `ADMIN_USERNAME`, `ADMIN_PASSCODE`, `PORT`. Secrets stay on the server; only `VITE_` values reach the browser.
 
 ## 4. Folder structure
 
@@ -188,11 +188,11 @@ Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0
 
 ### Staying up
 
-- `pg` pool: max 5, 5 second connect and query timeouts. Add `pool.on('error')`: Neon drops idle connections when it sleeps, and without a handler Node crashes.
+- `pg` pool: max 5, 5 second connect and query timeouts, automatic SSL support for Render Internal and External URLs (with plain connections for local/CI Postgres). Add `pool.on('error')`: managed Postgres drops idle connections on restarts or maintenance, and without a handler Node crashes.
 - 5 second timeouts on Turnstile and Cloudinary calls. Body limit 100 KB. On SIGTERM finish requests and close the pool. One central error handler.
 - The client sends the UUID for each new task and expense, so a double tap or retry makes one row.
 - No sessions in server memory, so a second instance can be added later.
-- `/health` must not query the database. Render calls it every few seconds, which would keep Neon awake and use up its free hours. Instead, check the database once at startup and exit if it fails, so a broken deploy never goes live.
+- `/health` must not query the database. Render calls it every few seconds, so keeping `/health` process-only ensures probes stay instant and resilient; check the database once at startup (`verifyDbConnection`) and exit if it fails, so a broken deploy never goes live.
 - In `render.yaml` set `healthCheckPath: /health` and `autoDeployTrigger: checksPass`.
 - The PWA caches app files only, never `/api`. Show “Waking the server…” when the first request is slow.
 
@@ -200,7 +200,7 @@ Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0
 
 - pino logs with a request id. Redact cookies and passcodes.
 - Admin health card: uptime, memory, requests, errors and p95 latency for the last 15 minutes.
-- A nightly GitHub Action runs `pg_dump` (direct URL), encrypts the file and keeps it 30 days. Write restore steps in the README and test them once. Neon’s free plan keeps only 6 hours of history.
+- A nightly GitHub Action runs `pg_dump` (Render External URL in `DATABASE_URL_DIRECT`), encrypts the file and keeps it 30 days. Write restore steps in the README and test them once. Render’s free Postgres plan has no built-in automated backups and expires 30 days after creation (with a 14-day grace period to upgrade), so combine nightly encrypted backups with member `/api/me/export` JSON exports.
 
 ## 11. Testing
 

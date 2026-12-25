@@ -83,7 +83,7 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
     return next();
   });
 
-  // /health MUST NOT query Postgres so Render probes never wake Neon.
+  // /health MUST NOT query Postgres so Render health probes stay fast and resilient.
   const healthHandler = (_req, res) => {
     res.json({ ok: true, uptime: Math.round(process.uptime()) });
   };

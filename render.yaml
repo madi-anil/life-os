@@ -1,3 +1,20 @@
+# Render Blueprint for 2027 Life-OS (Singapore web service + Render Postgres)
+# Notes:
+# - DATABASE_URL and DATABASE_URL_DIRECT auto-wire to the Internal URL inside Render.
+# - Outside Render (local migrate/seed and GitHub backup.yml), use the DB External URL.
+# - PASSCODE_PEPPER uses generateValue: true; copy Render's Environment value into .env
+#   (or set both to the same secret) before running npm run seed:admin.
+# - Free Render Postgres expires 30 days after creation (+14-day grace period), so keep
+#   nightly backup.yml and user exports active.
+
+databases:
+  - name: life-os-db
+    databaseName: life_os
+    user: life_os_user
+    plan: free
+    region: singapore
+    postgresMajorVersion: '16'
+
 services:
   - type: web
     name: life-os-2027
@@ -14,9 +31,13 @@ services:
       - key: APP_TIMEZONE
         value: Asia/Kolkata
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: life-os-db
+          property: connectionString
       - key: DATABASE_URL_DIRECT
-        sync: false
+        fromDatabase:
+          name: life-os-db
+          property: connectionString
       - key: REDIS_URL
         sync: false
       - key: JWT_SECRET
