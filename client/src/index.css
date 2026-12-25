@@ -113,6 +113,108 @@
   font-size: 0.9rem;
 }
 
+/* Seasonal sky-hero effects (CSS/SVG only, GPU transform/opacity, off under reduced motion) */
+@keyframes season-snow-fall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  50% {
+    transform: translate3d(10px, 140px, 0);
+  }
+  100% {
+    transform: translate3d(-6px, 310px, 0);
+  }
+}
+
+@keyframes season-sun-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.96;
+  }
+}
+
+@keyframes season-rain-fall {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(16deg);
+  }
+  100% {
+    transform: translate3d(-44px, 340px, 0) rotate(16deg);
+  }
+}
+
+@keyframes season-ripple {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes season-leaf-drift {
+  0% {
+    transform: translate3d(0, -20px, 0) rotate(-18deg);
+  }
+  50% {
+    transform: translate3d(18px, 150px, 0) rotate(32deg);
+  }
+  100% {
+    transform: translate3d(-12px, 320px, 0) rotate(88deg);
+  }
+}
+
+.season-snow {
+  will-change: transform;
+}
+.season-sun-glow {
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.season-rain {
+  will-change: transform;
+}
+.season-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.season-leaf {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .season-snow {
+    animation-name: season-snow-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .season-sun-glow {
+    animation: season-sun-pulse 6s ease-in-out infinite;
+  }
+  .season-rain {
+    animation-name: season-rain-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .season-ripple {
+    animation-name: season-ripple;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+  }
+  .season-leaf {
+    animation-name: season-leaf-drift;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

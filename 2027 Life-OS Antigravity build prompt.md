@@ -77,6 +77,7 @@ e2e/  load/  .github/workflows/  render.yaml  .env.example
 - Type: Bricolage Grotesque for headings, Figtree for text.
 - Avoid: grids of identical shadowed cards, gradients outside the sky, all-caps labels, decorative entrance animations.
 - All text passes WCAG AA contrast in both themes and on all four skies.
+- Automatic seasonal effects (approved addition): computed by date in `APP_TIMEZONE` — winter Dec–Feb (snow), summer Mar–May (sun glow), monsoon Jun–Sep (rain and water ripples), autumn Oct–Nov (leaves). CSS/SVG only, no new library, strictly inside the sky hero without blocking taps or covering text, paused under reduced motion, with an on/off toggle in Settings remembered on the device.
 
 ### Navigation and screen sizes
 
@@ -97,7 +98,7 @@ e2e/  load/  .github/workflows/  render.yaml  .env.example
 | Vision Board | 3 categories, canvas, anchor quote, text and sticker tools, export |
 | Ick List | Icks, counter-goals, Add to board |
 | Money | Add form, month picker, search, expense list, total, category bars, budgets |
-| Settings | Theme, change passcode, export my data |
+| Settings | Theme, seasonal effects toggle, change passcode, export my data |
 | Admin | Members, group settings, server health |
 
 Every screen needs a skeleton that matches its layout, an empty state with one next action, and an error state with Retry. Reserve space for images and widgets so nothing jumps. Page transitions take under 200 ms and respect reduced motion. Ticks, card moves and water taps update instantly and roll back with a toast if the server refuses.

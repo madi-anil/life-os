@@ -78,6 +78,18 @@ export function getSkyBand(date = new Date(), timeZone = DEFAULT_TIMEZONE) {
   return 'night';
 }
 
+/**
+ * Returns the season for the given instant in timeZone (defaults to Asia/Kolkata).
+ * Winter: Dec-Feb, Summer: Mar-May, Monsoon: Jun-Sep, Autumn: Oct-Nov.
+ */
+export function getSeason(date = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  const month = Number(getPartsInTz(date, timeZone).month);
+  if (month === 12 || month === 1 || month === 2) return 'winter';
+  if (month >= 3 && month <= 5) return 'summer';
+  if (month >= 6 && month <= 9) return 'monsoon';
+  return 'autumn';
+}
+
 export function isValidDateString(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;

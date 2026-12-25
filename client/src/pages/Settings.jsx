@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { Download, KeyRound, Palette } from 'lucide-react';
+import { Download, KeyRound, Palette, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { THEME_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
-import { Button, Input, Label } from '../components/ui/primitives.jsx';
-import { applyThemeMode } from '../lib/utils.js';
+import { Button, Input, Label, Switch } from '../components/ui/primitives.jsx';
+import {
+  applyThemeMode,
+  getSeasonalEffectsEnabled,
+  setSeasonalEffectsEnabled,
+} from '../lib/utils.js';
 
 export default function Settings({ user }) {
   const updateTheme = useUpdateTheme();
@@ -14,6 +18,13 @@ export default function Settings({ user }) {
   const [currentPasscode, setCurrentPasscode] = useState('');
   const [newPasscode, setNewPasscode] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [seasonalEnabled, setSeasonalEnabled] = useState(getSeasonalEffectsEnabled);
+
+  function handleSeasonalToggle(checked) {
+    setSeasonalEnabled(checked);
+    setSeasonalEffectsEnabled(checked);
+    toast.success(checked ? 'Seasonal effects enabled' : 'Seasonal effects turned off');
+  }
 
   async function handleTheme(mode) {
     applyThemeMode(mode);
@@ -78,6 +89,27 @@ export default function Settings({ user }) {
               </Button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Seasonal sky effects (remembered on this device) */}
+      <section className="flat-panel rounded-2xl p-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">Seasonal effects</h2>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Gentle snow, sun glow, rain, or leaves inside the sky hero. Remembered on this device.
+            </p>
+          </div>
+          <Switch
+            id="seasonal-effects-switch"
+            checked={seasonalEnabled}
+            onCheckedChange={handleSeasonalToggle}
+            aria-label="Seasonal effects"
+          />
         </div>
       </section>
 

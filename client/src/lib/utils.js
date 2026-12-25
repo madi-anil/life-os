@@ -46,6 +46,28 @@ export function applyThemeMode(mode) {
   root.classList.toggle('dark', shouldDark);
 }
 
+export const SEASONAL_EFFECTS_KEY = 'life-os-seasonal-effects';
+export const SEASONAL_EFFECTS_EVENT = 'life-os-seasonal-change';
+
+export function getSeasonalEffectsEnabled() {
+  if (typeof window === 'undefined') return true;
+  try {
+    return localStorage.getItem(SEASONAL_EFFECTS_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setSeasonalEffectsEnabled(enabled) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(SEASONAL_EFFECTS_KEY, enabled ? 'true' : 'false');
+    window.dispatchEvent(new Event(SEASONAL_EFFECTS_EVENT));
+  } catch {
+    // Ignore storage errors (private browsing).
+  }
+}
+
 export function formatReadableDate(dateStr) {
   if (!dateStr) return 'Inbox';
   const [y, m, d] = dateStr.split('-').map(Number);

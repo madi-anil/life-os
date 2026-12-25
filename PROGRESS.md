@@ -57,6 +57,14 @@
   - Fixed server-clock `is_locked` boolean in `GET /api/admin/members` to satisfy React purity lint.
   - Updated Playwright strict-mode locator specificity in newly authored `e2e/smoke.spec.js` and aligned its `/api/auth/me` 401 console filter with its existing `failedRequests` exemption.
 
+- **Approved Addition — Automatic Seasonal Effects**
+  - Recorded approved spec in `BUILD.md` Section 6 (and Settings table row).
+  - Added `getSeason(date, timeZone)` in `shared/dates.js` (winter Dec–Feb, summer Mar–May, monsoon Jun–Sep, autumn Oct–Nov in `APP_TIMEZONE`).
+  - Added lightweight GPU-only CSS/SVG overlays inside `Sky.jsx` (`pointer-events: none`, `z-[1]` behind hero text, water ripples in horizon SVG for monsoon, zero new libraries, paused under `prefers-reduced-motion`).
+  - Added device-remembered `Seasonal effects` on/off switch in `Settings.jsx` (`localStorage`).
+  - Added `server/tests/unit/seasons.test.js` covering all 12 months and every IST midnight boundary (including leap-year Feb 29). No existing test changed.
+  - Verified all 4 seasons at `390×844` and `1440×900` in light and dark mode (plus night sky dark mode), reduced motion (`anim=none`), Settings persistence across reload, and full `npm run verify` (`23/23` unit, `13/13` integration, `2/2` smoke).
+
 ## Next (Owner Action Required — External Services & Live Checks)
 
 1. Create a GitHub repository, push `main`, and verify `.github/workflows/ci.yml` passes.
