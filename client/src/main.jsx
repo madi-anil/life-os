@@ -13,7 +13,24 @@ import { BrowserRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
+import { useIsDesktop } from './hooks/useMediaQuery.js';
 import App from './App.jsx';
+
+function ResponsiveToaster() {
+  const isDesktop = useIsDesktop();
+  return (
+    <Toaster
+      position={isDesktop ? 'bottom-right' : 'top-center'}
+      toastOptions={{
+        style: {
+          background: 'var(--surface)',
+          color: 'var(--text)',
+          border: '1px solid var(--border)',
+        },
+      }}
+    />
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,16 +48,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
           <App />
-          <Toaster
-            position="top-center"
-            toastOptions={{
-              style: {
-                background: 'var(--surface)',
-                color: 'var(--text)',
-                border: '1px solid var(--border)',
-              },
-            }}
-          />
+          <ResponsiveToaster />
         </BrowserRouter>
       </MotionConfig>
     </QueryClientProvider>

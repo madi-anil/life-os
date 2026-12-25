@@ -423,18 +423,58 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       const endMins = timeToMinutes(parsed.time) + duration;
       const endTime = endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
       const targetDate = target.task_date || today;
-      const { rows } = await pool.query(
-        `UPDATE tasks
-         SET task_date = $1::date, start_time = $2::time, end_time = $3::time, updated_at = now()
-         WHERE id = $4 AND user_id = $5
-         RETURNING ${TASK_COLS}`,
-        [targetDate, parsed.time, endTime, target.id, req.user.id],
-      );
+      const movedTask = await withTransaction(pool, async (client) => {
+        await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+
+        const dayTasksRes = await client.query(
+          `SELECT id, title, task_date, start_time, end_time
+           FROM tasks
+           WHERE user_id = $1 AND task_date = $2::date AND status <> 'DONE' AND id <> $3`,
+          [req.user.id, targetDate, target.id],
+        );
+
+        const blocks = [
+          ...dayTasksRes.rows.map((r) => ({
+            id: r.id,
+            title: r.title,
+            task_date: r.task_date,
+            start_time: normalizeTimeString(r.start_time),
+            end_time: normalizeTimeString(r.end_time),
+          })),
+          {
+            id: target.id,
+            title: target.title,
+            task_date: targetDate,
+            start_time: parsed.time,
+            end_time: endTime,
+          },
+        ];
+
+        const overlaps = findScheduleOverlaps(blocks);
+        if (overlaps.length > 0) {
+          const conflictTitle =
+            overlaps[0].first === target.title ? overlaps[0].second : overlaps[0].first;
+          throw new AppError(
+            409,
+            `Cannot move "${target.title}" to ${parsed.time}: overlaps with "${conflictTitle}"`,
+          );
+        }
+
+        const { rows } = await client.query(
+          `UPDATE tasks
+           SET task_date = $1::date, start_time = $2::time, end_time = $3::time, updated_at = now()
+           WHERE id = $4 AND user_id = $5
+           RETURNING ${TASK_COLS}`,
+          [targetDate, parsed.time, endTime, target.id, req.user.id],
+        );
+        return formatTask(rows[0]);
+      });
+
       return res.json({
         status: 'applied',
         action: 'move',
-        task: formatTask(rows[0]),
-        message: `Moved "${rows[0].title}" to ${parsed.time}`,
+        task: movedTask,
+        message: `Moved "${movedTask.title}" to ${parsed.time}`,
       });
     }
 

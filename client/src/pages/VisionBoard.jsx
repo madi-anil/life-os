@@ -324,7 +324,7 @@ export default function VisionBoard() {
                   type="button"
                   onClick={() => removeItem(activeCategory.id, item.id)}
                   aria-label="Remove item"
-                  className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--surface)]/90 text-[var(--text-muted)] hover:text-[var(--rose-text)] cursor-pointer"
+                  className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--surface)]/90 text-[var(--text-muted)] hover:text-[var(--rose-text)] cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

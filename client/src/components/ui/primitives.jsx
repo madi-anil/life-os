@@ -93,9 +93,14 @@ export function Switch({ checked, onCheckedChange, disabled, id, 'aria-label': a
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] transition-colors data-[state=checked]:bg-[#2F9E74] focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="group relative inline-flex min-h-11 min-w-12 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
     >
-      <SwitchPrimitive.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-white transition-transform data-[state=checked]:translate-x-6" />
+      <span
+        aria-hidden="true"
+        className="flex h-7 w-12 items-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-1 transition-colors group-data-[state=checked]:bg-[#2F9E74]"
+      >
+        <SwitchPrimitive.Thumb className="block h-5 w-5 rounded-full bg-white transition-transform data-[state=checked]:translate-x-5" />
+      </span>
     </SwitchPrimitive.Root>
   );
 }
@@ -159,7 +164,7 @@ export function TabsTrigger({ className, ...props }) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex min-h-10 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium text-[var(--text-muted)] transition-colors data-[state=active]:bg-[var(--surface)] data-[state=active]:text-[var(--text)] cursor-pointer',
+        'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium text-[var(--text-muted)] transition-colors data-[state=active]:bg-[var(--surface)] data-[state=active]:text-[var(--text)] cursor-pointer',
         className,
       )}
       {...props}

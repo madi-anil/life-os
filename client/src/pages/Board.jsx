@@ -52,7 +52,7 @@ function BoardCard({ card, onMove, onDelete }) {
           {...attributes}
           {...listeners}
           aria-label={`Drag "${card.title}"`}
-          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-grab active:cursor-grabbing touch-none"
+          className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-grab active:cursor-grabbing touch-none"
         >
           <GripVertical className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -69,7 +69,7 @@ function BoardCard({ card, onMove, onDelete }) {
           type="button"
           aria-label={`Delete "${card.title}"`}
           onClick={() => onDelete(card.id)}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--rose-text)] cursor-pointer"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--rose-text)] cursor-pointer"
         >
           <Trash2 className="h-4 w-4" aria-hidden="true" />
         </button>
