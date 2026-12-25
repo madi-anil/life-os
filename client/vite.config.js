@@ -1,9 +1,33 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function readRootTurnstileSiteKey() {
+  if (process.env.VITE_TURNSTILE_SITE_KEY !== undefined) {
+    return process.env.VITE_TURNSTILE_SITE_KEY;
+  }
+  const envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
+  if (!fs.existsSync(envPath)) return '';
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:export\s+)?VITE_TURNSTILE_SITE_KEY\s*=\s*(.*)\s*$/);
+    if (!match) continue;
+    const raw = match[1].trim();
+    if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+      return raw.slice(1, -1);
+    }
+    return raw.replace(/\s+#.*$/, '').trim();
+  }
+  return '';
+}
+
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_TURNSTILE_SITE_KEY': JSON.stringify(readRootTurnstileSiteKey()),
+  },
   plugins: [
     react(),
     tailwindcss(),
