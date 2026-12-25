@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, KeyRound, Palette } from 'lucide-react';
 import { toast } from 'sonner';
 import { THEME_MODES } from '@life-os/shared';
+import { api } from '../api/client.js';
 import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
 import { Button, Input, Label } from '../components/ui/primitives.jsx';
 import { applyThemeMode } from '../lib/utils.js';
@@ -40,15 +41,7 @@ export default function Settings({ user }) {
   async function handleExport() {
     setExporting(true);
     try {
-      const res = await fetch('/api/me/export', { credentials: 'include' });
-      if (!res.ok) throw new Error('Export failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'life-os-my-data.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      await api.download('/api/me/export', 'life-os-my-data.json');
       toast.success('Export downloaded');
     } catch (err) {
       toast.error(err.message || 'Could not export data');

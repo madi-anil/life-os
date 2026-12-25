@@ -144,28 +144,15 @@ export default function VisionBoard() {
         fileSize: file.size,
       });
 
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('api_key', sig.apiKey);
-      formData.append('timestamp', String(sig.timestamp));
-      formData.append('signature', sig.signature);
-      formData.append('folder', sig.folder);
-      formData.append('allowed_formats', sig.allowedFormats);
-
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, {
-        method: 'POST',
-        body: formData,
-        signal: AbortSignal.timeout(5000),
+      const data = await api.uploadToCloudinary(sig, file);
+      const verified = await api.post('/api/vision/uploads/verify', {
+        public_id: data.public_id,
       });
 
-      if (!res.ok) {
-        throw new Error('Upload to Cloudinary failed');
-      }
-      const data = await res.json();
       addItemToActive({
         id: newUuid(),
         type: 'image',
-        content: data.secure_url,
+        content: verified.asset.secure_url,
         caption: file.name.slice(0, 60),
         x: 10,
         y: 10,

@@ -100,3 +100,85 @@ export function signCloudinaryParams(params, apiSecret) {
     .join('&');
   return crypto.createHash('sha1').update(`${serialized}${apiSecret}`).digest('hex');
 }
+
+/**
+ * Fetches real uploaded asset metadata (bytes, format) from Cloudinary Admin API.
+ * Uses HTTP Basic auth (API key : API secret) with a 5-second timeout.
+ */
+export async function getCloudinaryImageResource(publicId, config) {
+  const encodedId = publicId
+    .split('/')
+    .map((part) => encodeURIComponent(part))
+    .join('/');
+  const auth = Buffer.from(`${config.cloudinaryApiKey}:${config.cloudinaryApiSecret}`).toString(
+    'base64',
+  );
+  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudinaryCloudName)}/resources/image/upload/${encodedId}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Basic ${auth}` },
+    signal: AbortSignal.timeout(config.externalTimeoutMs),
+  });
+  if (res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new Error(`Cloudinary metadata check failed (${res.status})`);
+  }
+  return res.json();
+}
+
+/**
+ * Deletes an image asset from Cloudinary via the signed Upload API destroy endpoint.
+ */
+export async function destroyCloudinaryImage(publicId, config) {
+  const timestamp = Math.round(Date.now() / 1000);
+  const paramsToSign = {
+    invalidate: 'true',
+    public_id: publicId,
+    timestamp,
+  };
+  const signature = signCloudinaryParams(paramsToSign, config.cloudinaryApiSecret);
+  const form = new URLSearchParams();
+  form.set('public_id', publicId);
+  form.set('invalidate', 'true');
+  form.set('timestamp', String(timestamp));
+  form.set('api_key', config.cloudinaryApiKey);
+  form.set('signature', signature);
+
+  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudinaryCloudName)}/image/destroy`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+    signal: AbortSignal.timeout(config.externalTimeoutMs),
+  });
+  if (!res.ok) {
+    throw new Error(`Cloudinary destroy failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export function extractCloudinaryPublicId(rawUrl, cloudName) {
+  if (typeof rawUrl !== 'string' || !cloudName) return null;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {
+    return null;
+  }
+  const prefix = `/${cloudName}/image/upload/`;
+  if (!parsed.pathname.startsWith(prefix)) return null;
+  const rest = parsed.pathname.slice(prefix.length);
+  if (rest.includes('..') || rest.includes('\\')) return null;
+  const versionSplit = rest.split(/\/v\d+\//);
+  const assetPath =
+    versionSplit.length > 1
+      ? versionSplit[versionSplit.length - 1]
+      : rest.replace(/^v\d+\//, '');
+  const publicId = assetPath.replace(/\.[a-zA-Z0-9]+$/, '');
+  return publicId || null;
+}

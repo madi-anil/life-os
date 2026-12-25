@@ -46,8 +46,17 @@ export default function Tasks() {
 
   const tasks = useMemo(() => {
     const pages = tasksQuery.data?.pages || [];
-    return pages.flatMap((p) => p.tasks);
-  }, [tasksQuery.data]);
+    const list = pages.flatMap((p) => p.tasks);
+    if (tab !== today) return list;
+    return [...list].sort((a, b) => {
+      const aHas = Boolean(a.start_time);
+      const bHas = Boolean(b.start_time);
+      if (aHas && bHas) return a.start_time.localeCompare(b.start_time);
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return 0;
+    });
+  }, [tasksQuery.data, tab, today]);
 
   function openNewTask() {
     setDraftId(newUuid());

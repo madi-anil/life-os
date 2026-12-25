@@ -1,13 +1,80 @@
 import { Router } from 'express';
 import {
+  ALLOWED_IMAGE_FORMATS,
   DEFAULT_VISION_CATEGORIES,
   DEFAULT_VISION_YEAR,
+  MAX_IMAGE_BYTES,
   visionUpdateSchema,
   visionUploadSignatureSchema,
+  visionUploadVerifySchema,
 } from '@life-os/shared';
 import { AppError, validate } from '../middleware/errors.js';
 import { visionBoardCacheKey } from '../services/cache.js';
-import { signCloudinaryParams } from '../services/crypto.js';
+import {
+  destroyCloudinaryImage,
+  extractCloudinaryPublicId,
+  getCloudinaryImageResource,
+  signCloudinaryParams,
+} from '../services/crypto.js';
+
+function assertCloudinaryConfigured(config) {
+  if (!config.cloudinaryCloudName || !config.cloudinaryApiKey || !config.cloudinaryApiSecret) {
+    throw new AppError(503, 'Image uploads are not configured yet');
+  }
+}
+
+async function verifyUploadedAssetOrDelete(publicId, userId, config) {
+  const requiredPrefix = `life-os/${userId}/`;
+  if (!publicId || !publicId.startsWith(requiredPrefix) || publicId.includes('..')) {
+    throw new AppError(403, 'Image does not belong to your account');
+  }
+
+  let resource;
+  try {
+    resource = await getCloudinaryImageResource(publicId, config);
+  } catch {
+    throw new AppError(502, 'Could not verify uploaded image right now');
+  }
+  if (!resource) {
+    throw new AppError(404, 'Uploaded image was not found');
+  }
+
+  const format = String(resource.format || '').toLowerCase();
+  const bytes = Number(resource.bytes);
+  const validFormat = ALLOWED_IMAGE_FORMATS.includes(format);
+  const validSize = Number.isFinite(bytes) && bytes > 0 && bytes <= MAX_IMAGE_BYTES;
+
+  if (!validFormat || !validSize) {
+    try {
+      await destroyCloudinaryImage(publicId, config);
+    } catch {
+      // Still reject even if remote cleanup needs retry.
+    }
+    if (!validFormat) {
+      throw new AppError(400, 'Only image files are allowed');
+    }
+    throw new AppError(400, 'Image exceeds 5 MB limit and was removed');
+  }
+
+  return {
+    public_id: resource.public_id,
+    secure_url: resource.secure_url,
+    bytes,
+    format,
+  };
+}
+
+function collectImageUrls(categories) {
+  const urls = [];
+  for (const cat of categories || []) {
+    for (const item of cat.items || []) {
+      if (item.type === 'image') {
+        urls.push(item.content);
+      }
+    }
+  }
+  return urls;
+}
 
 export function createVisionRouter({ pool, config, cache, requireAuth }) {
   const router = Router();
@@ -44,6 +111,28 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
   router.put('/', async (req, res) => {
     const body = validate(visionUpdateSchema, req.body);
 
+    const incomingImages = collectImageUrls(body.categories);
+    if (incomingImages.length > 0) {
+      assertCloudinaryConfigured(config);
+      const existingRes = await pool.query(
+        'SELECT categories FROM vision_boards WHERE user_id = $1 AND year = $2',
+        [req.user.id, body.year],
+      );
+      const alreadySavedUrls = new Set(collectImageUrls(existingRes.rows[0]?.categories || []));
+      const checkedPublicIds = new Set();
+
+      for (const imgUrl of incomingImages) {
+        if (alreadySavedUrls.has(imgUrl)) continue;
+        const publicId = extractCloudinaryPublicId(imgUrl, config.cloudinaryCloudName);
+        if (!publicId) {
+          throw new AppError(400, 'Images must be uploaded through Life-OS');
+        }
+        if (checkedPublicIds.has(publicId)) continue;
+        checkedPublicIds.add(publicId);
+        await verifyUploadedAssetOrDelete(publicId, req.user.id, config);
+      }
+    }
+
     const { rows } = await pool.query(
       `INSERT INTO vision_boards (user_id, year, anchor_quote, categories, updated_at)
        VALUES ($1, $2, $3, $4::jsonb, now())
@@ -62,14 +151,11 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
 
   router.post('/uploads/signature', (req, res) => {
     validate(visionUploadSignatureSchema, req.body || {});
-
-    if (!config.cloudinaryCloudName || !config.cloudinaryApiKey || !config.cloudinaryApiSecret) {
-      throw new AppError(503, 'Image uploads are not configured yet');
-    }
+    assertCloudinaryConfigured(config);
 
     const timestamp = Math.round(Date.now() / 1000);
     const folder = `life-os/${req.user.id}`;
-    const allowedFormats = 'jpg,jpeg,png,webp,gif,avif,heic';
+    const allowedFormats = ALLOWED_IMAGE_FORMATS.join(',');
     const paramsToSign = {
       timestamp,
       folder,
@@ -85,8 +171,15 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
       folder,
       allowedFormats,
       signature,
-      maxBytes: 5 * 1024 * 1024,
+      maxBytes: MAX_IMAGE_BYTES,
     });
+  });
+
+  router.post('/uploads/verify', async (req, res) => {
+    const body = validate(visionUploadVerifySchema, req.body);
+    assertCloudinaryConfigured(config);
+    const asset = await verifyUploadedAssetOrDelete(body.public_id, req.user.id, config);
+    return res.json({ asset });
   });
 
   return router;

@@ -99,15 +99,7 @@ export default function Admin({ user }) {
 
   async function handleBackupDownload() {
     try {
-      const res = await fetch('/api/admin/backup', { credentials: 'include' });
-      if (!res.ok) throw new Error('Backup download failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'life-os-admin-backup.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      await api.download('/api/admin/backup', 'life-os-admin-backup.json');
       toast.success('Sanitized backup downloaded');
     } catch (err) {
       toast.error(err.message || 'Could not download backup');

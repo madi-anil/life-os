@@ -74,10 +74,47 @@ export async function apiRequest(path, { method = 'GET', body, signal, headers }
   }
 }
 
+export async function apiDownload(path, fallbackFilename) {
+  const response = await fetch(path, { credentials: 'include' });
+  if (!response.ok) {
+    throw new ApiError(response.status, `Download failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fallbackFilename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function uploadToCloudinary(sig, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('api_key', sig.apiKey);
+  formData.append('timestamp', String(sig.timestamp));
+  formData.append('signature', sig.signature);
+  formData.append('folder', sig.folder);
+  formData.append('allowed_formats', sig.allowedFormats);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, {
+    method: 'POST',
+    body: formData,
+    signal: AbortSignal.timeout(5000),
+  });
+
+  if (!res.ok) {
+    throw new Error('Upload to Cloudinary failed');
+  }
+  return res.json();
+}
+
 export const api = {
   get: (path, opts) => apiRequest(path, { ...opts, method: 'GET' }),
   post: (path, body, opts) => apiRequest(path, { ...opts, method: 'POST', body }),
   put: (path, body, opts) => apiRequest(path, { ...opts, method: 'PUT', body }),
   patch: (path, body, opts) => apiRequest(path, { ...opts, method: 'PATCH', body }),
   del: (path, opts) => apiRequest(path, { ...opts, method: 'DELETE' }),
+  download: apiDownload,
+  uploadToCloudinary,
 };

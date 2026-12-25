@@ -189,17 +189,27 @@ export const visionUpdateSchema = z.object({
   categories: z.array(visionCategorySchema).min(1).max(3),
 });
 
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_IMAGE_FORMATS = Object.freeze(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic']);
+
 export const visionUploadSignatureSchema = z.object({
   contentType: z
-    .string()
-    .regex(/^image\/(jpeg|png|webp|gif|avif|heic)$/i, { error: 'Only image files are allowed' })
-    .optional(),
+    .string({ error: 'Image content type is required' })
+    .regex(/^image\/(jpeg|jpg|png|webp|gif|avif|heic)$/i, { error: 'Only image files are allowed' }),
   fileSize: z
-    .number()
-    .int()
-    .positive()
-    .max(5 * 1024 * 1024, { error: 'Image must be 5 MB or smaller' })
-    .optional(),
+    .number({ error: 'File size is required' })
+    .int({ error: 'File size must be a whole number of bytes' })
+    .positive({ error: 'File size must be greater than 0' })
+    .max(MAX_IMAGE_BYTES, { error: 'Image must be 5 MB or smaller' }),
+});
+
+export const visionUploadVerifySchema = z.object({
+  public_id: z
+    .string({ error: 'Image public ID is required' })
+    .trim()
+    .min(1)
+    .max(300)
+    .refine((v) => !v.includes('..') && !v.includes('\\'), { error: 'Invalid public ID' }),
 });
 
 // Tasks schemas
