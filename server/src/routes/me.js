@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  DEFAULT_DIARY_PREFERENCES,
   DEFAULT_TIMEZONE,
   addDaysToDateString,
   normalizeTimeString,
@@ -53,9 +54,14 @@ export function createMeRouter({ pool, config, requireAuth }) {
         ? { ...current.bathReminder, ...body.bathReminder }
         : current.bathReminder;
 
+      const nextDiary = body.diary
+        ? { ...DEFAULT_DIARY_PREFERENCES, ...(current.diary || {}), ...body.diary }
+        : current.diary;
+
       const merged = normalizeUserPreferences({
         waterReminder: nextWater,
         bathReminder: nextBath,
+        ...(nextDiary ? { diary: nextDiary } : {}),
       });
 
       const { rows } = await client.query(
@@ -154,6 +160,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       budgetsRes,
       recurringBillsRes,
       circleSharesRes,
+      diaryEntriesRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
@@ -224,6 +231,12 @@ export function createMeRouter({ pool, config, requireAuth }) {
            FROM weekly_circle_shares WHERE user_id = $1 ORDER BY week_start DESC`,
         [userId],
       ),
+      pool.query(
+        `SELECT id, entry_date, title, content, template_type, mood_emoji, tags,
+                image_url, theme_preset, font_preset, created_at, updated_at
+           FROM diary_entries WHERE user_id = $1 ORDER BY entry_date DESC, created_at DESC`,
+        [userId],
+      ),
     ]);
 
     const profile = userRes.rows[0]
@@ -251,6 +264,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       budgets: budgetsRes.rows,
       recurring_bills: recurringBillsRes.rows,
       weekly_circle_shares: circleSharesRes.rows,
+      diary_entries: diaryEntriesRes.rows,
     });
   });
 

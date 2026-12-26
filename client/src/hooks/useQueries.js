@@ -511,6 +511,56 @@ export function useCarryOver({ enabled = true } = {}) {
   });
 }
 
+// --- Diary ---
+export function useDiaryEntries({ date, month, q, limit = 20, enabled = true } = {}) {
+  return useInfiniteQuery({
+    queryKey: ['diary', { date: date || '', month: month || '', q: q || '', limit }],
+    initialPageParam: null,
+    enabled,
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams();
+      if (date) params.set('date', date);
+      else if (month) params.set('month', month);
+      if (q) params.set('q', q);
+      if (limit) params.set('limit', String(limit));
+      if (pageParam) params.set('cursor', pageParam);
+      const qs = params.toString();
+      return api.get(`/api/diary${qs ? `?${qs}` : ''}`, { signal });
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  });
+}
+
+export function useCreateDiaryEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/diary', payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['diary'] });
+    },
+  });
+}
+
+export function useUpdateDiaryEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.put(`/api/diary/${id}`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['diary'] });
+    },
+  });
+}
+
+export function useDeleteDiaryEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/api/diary/${id}`),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['diary'] });
+    },
+  });
+}
+
 // --- Daily logs ---
 export function useLogs({ from, to, enabled = true } = {}) {
   const params = new URLSearchParams();

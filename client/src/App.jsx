@@ -11,6 +11,7 @@ const Today = lazy(() => import('./pages/Today.jsx'));
 const Tasks = lazy(() => import('./pages/Tasks.jsx'));
 const Board = lazy(() => import('./pages/Board.jsx'));
 const VisionBoard = lazy(() => import('./pages/VisionBoard.jsx'));
+const Diary = lazy(() => import('./pages/Diary.jsx'));
 const IckList = lazy(() => import('./pages/IckList.jsx'));
 const Money = lazy(() => import('./pages/Money.jsx'));
 const Circle = lazy(() => import('./pages/Circle.jsx'));
@@ -82,6 +83,7 @@ export default function App() {
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/board" element={<Board />} />
           <Route path="/vision" element={<VisionBoard />} />
+          <Route path="/diary" element={<Diary user={user} />} />
           <Route path="/icks" element={<IckList />} />
           <Route path="/money" element={<Money />} />
           <Route path="/circle" element={<Circle />} />

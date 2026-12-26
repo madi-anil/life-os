@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import {
   Ban,
+  BookOpen,
   CalendarCheck,
   Kanban,
   LogOut,
@@ -28,6 +29,7 @@ const PRIMARY_LINKS = [
 ];
 
 const SECONDARY_LINKS = [
+  { to: '/diary', label: 'Diary', icon: BookOpen },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },
   { to: '/circle', label: 'Circle', icon: Users },

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import {
   ArrowRight,
   Ban,
+  BookOpen,
   CalendarArrowUp,
   Check,
   CheckCircle2,
@@ -37,6 +38,7 @@ import {
   useDeleteGoal,
   useDeleteHabit,
   useDeleteTask,
+  useDiaryEntries,
   useExpenseSummary,
   useGoals,
   useHabits,
@@ -137,6 +139,7 @@ export default function Today({ user }) {
   const goalsQuery = useGoals();
   const habitsQuery = useHabits();
   const icksQuery = useIcks();
+  const diaryTodayQuery = useDiaryEntries({ date: today, limit: 1 });
   const logsQuery = useLogs({});
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
@@ -1150,6 +1153,64 @@ export default function Today({ user }) {
           )}
         </section>
       </div>
+
+      {/* Private Diary preview card */}
+      <section aria-label="Diary" className="flat-panel rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/diary"
+            className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+          >
+            <BookOpen className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+            <span>Diary</span>
+            <ArrowRight
+              className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </Link>
+          <span className="text-xs font-medium text-[var(--text-muted)]">Private</span>
+        </div>
+        {diaryTodayQuery.isLoading ? (
+          <p className="mt-2 text-sm text-[var(--text-muted)]">Loading today’s note…</p>
+        ) : diaryTodayQuery.isError ? (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="text-sm text-[var(--rose-text)]">Could not load diary preview.</p>
+            <Button variant="outline" size="sm" onClick={() => diaryTodayQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          (() => {
+            const todayEntry = diaryTodayQuery.data?.pages?.[0]?.entries?.[0];
+            if (!todayEntry) {
+              return (
+                <p className="mt-2 text-sm text-[var(--text-muted)]">
+                  Capture a private reflection, mood, tags, or a photo for today.
+                </p>
+              );
+            }
+            return (
+              <div className="mt-2 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[var(--text)]">
+                    {todayEntry.title || 'Untitled entry'}
+                  </p>
+                  {todayEntry.content && (
+                    <p className="mt-0.5 line-clamp-2 text-sm text-[var(--text-muted)]">
+                      {todayEntry.content}
+                    </p>
+                  )}
+                </div>
+                {todayEntry.mood_emoji && (
+                  <span className="shrink-0 text-xl" aria-hidden="true">
+                    {todayEntry.mood_emoji}
+                  </span>
+                )}
+              </div>
+            );
+          })()
+        )}
+      </section>
 
       {/* Spending snapshot */}
       <SpendingWidget

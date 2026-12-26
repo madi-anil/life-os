@@ -269,6 +269,94 @@
   border-radius: 1rem;
 }
 
+/* Diary paper & font presets (high contrast in both light and dark mode) */
+.diary-theme-dark-minimal {
+  background-color: #101b36;
+  color: #edf2fb;
+  border-color: #2a3c66;
+}
+.diary-theme-dark-minimal .diary-paper-muted {
+  color: #aebad4;
+}
+.diary-theme-dark-minimal .diary-paper-input {
+  color: #edf2fb;
+}
+.diary-theme-dark-minimal .diary-paper-input::placeholder {
+  color: #8f9fbe;
+}
+.diary-theme-dark-minimal .diary-paper-outline-btn {
+  background-color: #19294d;
+  border-color: #364b7a;
+  color: #edf2fb;
+}
+.diary-theme-dark-minimal .diary-paper-outline-btn:hover {
+  background-color: #21345f;
+}
+
+.diary-theme-warm-paper {
+  background-color: #fbf6ec;
+  color: #2a2118;
+  border-color: #e4d6be;
+}
+.diary-theme-warm-paper .diary-paper-muted {
+  color: #6b5844;
+}
+.diary-theme-warm-paper .diary-paper-input {
+  color: #2a2118;
+}
+.diary-theme-warm-paper .diary-paper-input::placeholder {
+  color: #8c775f;
+}
+.diary-theme-warm-paper .diary-paper-outline-btn {
+  background-color: #f3ead8;
+  border-color: #cbb898;
+  color: #2a2118;
+}
+.diary-theme-warm-paper .diary-paper-outline-btn:hover {
+  background-color: #e9dcc2;
+}
+
+.diary-theme-lined-notebook {
+  background-color: #fffdf7;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(96, 130, 182, 0.24) 31px,
+    rgba(96, 130, 182, 0.24) 32px
+  );
+  color: #1d2942;
+  border-color: #d6c8b0;
+}
+.diary-theme-lined-notebook .diary-paper-muted {
+  color: #55627d;
+}
+.diary-theme-lined-notebook .diary-paper-input {
+  color: #1d2942;
+  line-height: 32px;
+}
+.diary-theme-lined-notebook .diary-paper-input::placeholder {
+  color: #7c8aa3;
+}
+.diary-theme-lined-notebook .diary-paper-outline-btn {
+  background-color: #f4f0e4;
+  border-color: #c2b399;
+  color: #1d2942;
+}
+.diary-theme-lined-notebook .diary-paper-outline-btn:hover {
+  background-color: #eae3d2;
+}
+
+.diary-font-sans {
+  font-family: var(--font-sans);
+}
+.diary-font-serif {
+  font-family: Georgia, Cambria, 'Times New Roman', Times, serif;
+}
+.diary-font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

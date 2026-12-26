@@ -16,6 +16,7 @@ import { createGoalsRouter } from './routes/goals.js';
 import { createHabitsRouter } from './routes/habits.js';
 import { createIcksRouter } from './routes/icks.js';
 import { createVisionRouter } from './routes/vision.js';
+import { createDiaryRouter } from './routes/diary.js';
 import { createTasksRouter } from './routes/tasks.js';
 import { createExpensesRouter } from './routes/expenses.js';
 import { createBudgetsRouter } from './routes/budgets.js';
@@ -139,6 +140,11 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
     '/vision',
     ...protectedMiddlewares,
     createVisionRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/diary',
+    ...protectedMiddlewares,
+    createDiaryRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/tasks',

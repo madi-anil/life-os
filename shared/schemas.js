@@ -16,10 +16,17 @@ export const ICK_EVENT_TYPES = ['PLEDGE', 'SLIP'];
 export const ICK_TRIGGER_TAGS = ['Bored', 'Stressed', 'Late Night', 'Social', 'Tired'];
 export const WALLPAPER_MODES = ['collage', 'dots', 'hybrid'];
 export const BUDGET_BUCKETS = ['fixed', 'non_monthly', 'flexible'];
+export const DIARY_TEMPLATES = ['blank', 'three_good_things', 'morning_night', 'custom'];
+export const DIARY_THEMES = ['dark_minimal', 'warm_paper', 'lined_notebook'];
+export const DIARY_FONTS = ['sans', 'serif', 'mono'];
 export const WIP_LIMIT = 3;
 export const PAGE_SIZE = 20;
 export const DEFAULT_VISION_YEAR = 2027;
 export const DEFAULT_WATER_TARGET = 8;
+export const DEFAULT_DIARY_PREFERENCES = Object.freeze({
+  themePreset: 'dark_minimal',
+  fontPreset: 'sans',
+});
 export const DEFAULT_USER_PREFERENCES = Object.freeze({
   waterReminder: Object.freeze({
     enabled: false,
@@ -204,7 +211,7 @@ export function normalizeUserPreferences(raw) {
       ? b.time
       : DEFAULT_USER_PREFERENCES.bathReminder.time;
 
-  return {
+  const normalized = {
     waterReminder: {
       enabled:
         typeof w.enabled === 'boolean' ? w.enabled : DEFAULT_USER_PREFERENCES.waterReminder.enabled,
@@ -219,6 +226,19 @@ export function normalizeUserPreferences(raw) {
       time: bathTime,
     },
   };
+
+  if (src.diary && typeof src.diary === 'object') {
+    normalized.diary = {
+      themePreset: DIARY_THEMES.includes(src.diary.themePreset)
+        ? src.diary.themePreset
+        : DEFAULT_DIARY_PREFERENCES.themePreset,
+      fontPreset: DIARY_FONTS.includes(src.diary.fontPreset)
+        ? src.diary.fontPreset
+        : DEFAULT_DIARY_PREFERENCES.fontPreset,
+    };
+  }
+
+  return normalized;
 }
 
 export const userPreferencesUpdateSchema = z
@@ -242,10 +262,19 @@ export const userPreferencesUpdateSchema = z
         time: hhmmStringSchema.optional(),
       })
       .optional(),
+    diary: z
+      .object({
+        themePreset: z.enum(DIARY_THEMES, { error: 'Invalid diary theme preset' }).optional(),
+        fontPreset: z.enum(DIARY_FONTS, { error: 'Invalid diary font preset' }).optional(),
+      })
+      .optional(),
   })
-  .refine((d) => d.waterReminder !== undefined || d.bathReminder !== undefined, {
-    error: 'Provide at least one preference to update',
-  });
+  .refine(
+    (d) => d.waterReminder !== undefined || d.bathReminder !== undefined || d.diary !== undefined,
+    {
+      error: 'Provide at least one preference to update',
+    },
+  );
 
 // Admin schemas
 export const adminMemberPatchSchema = z
@@ -669,6 +698,52 @@ export const circleSharePutSchema = z.object({
     .max(140, { error: 'Win note must be 140 characters or fewer' })
     .default(''),
 });
+
+// Diary schemas
+const diaryTagSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .transform((t) => (t.startsWith('#') ? t.slice(1).trim() : t).toLowerCase())
+  .refine((t) => t.length >= 1, { error: 'Invalid tag' });
+
+export const diaryQuerySchema = z.object({
+  date: dateStringSchema.optional(),
+  month: monthStringSchema.optional(),
+  q: z.string().trim().max(120).optional(),
+  cursor: z.string().max(300).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(PAGE_SIZE),
+});
+
+export const diaryCreateSchema = z.object({
+  id: uuidSchema.optional(),
+  entry_date: dateStringSchema,
+  title: z.string().trim().max(160).default(''),
+  content: z.string().max(20000).default(''),
+  template_type: z.enum(DIARY_TEMPLATES).default('blank'),
+  mood_emoji: z.string().trim().max(16).nullable().optional(),
+  tags: z.array(diaryTagSchema).max(12).default([]),
+  image_url: z.string().trim().url().max(1000).nullable().optional(),
+  theme_preset: z.enum(DIARY_THEMES).default('dark_minimal'),
+  font_preset: z.enum(DIARY_FONTS).default('sans'),
+});
+
+export const diaryUpdateSchema = z
+  .object({
+    entry_date: dateStringSchema.optional(),
+    title: z.string().trim().max(160).optional(),
+    content: z.string().max(20000).optional(),
+    template_type: z.enum(DIARY_TEMPLATES).optional(),
+    mood_emoji: z.string().trim().max(16).nullable().optional(),
+    tags: z.array(diaryTagSchema).max(12).optional(),
+    image_url: z.string().trim().url().max(1000).nullable().optional(),
+    theme_preset: z.enum(DIARY_THEMES).optional(),
+    font_preset: z.enum(DIARY_FONTS).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
 
 // Daily logs schemas
 export const logsQuerySchema = z.object({
