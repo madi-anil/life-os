@@ -368,6 +368,7 @@ export default function Diary({ user }) {
               </Label>
               <Input
                 id="diary-date"
+                name="entryDate"
                 type="date"
                 value={selectedDate}
                 onChange={(e) => {
@@ -451,6 +452,7 @@ export default function Diary({ user }) {
             </Label>
             <input
               id="diary-title"
+              name="title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -466,6 +468,7 @@ export default function Diary({ user }) {
             </Label>
             <textarea
               id="diary-content"
+              name="content"
               rows={9}
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -528,6 +531,8 @@ export default function Diary({ user }) {
             </div>
             <div className="flex gap-2">
               <Input
+                id="diary-tag-input"
+                name="tag"
                 type="text"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
@@ -556,6 +561,8 @@ export default function Diary({ user }) {
           <div className="space-y-2">
             <input
               ref={fileInputRef}
+              id="diary-photo-file"
+              name="diaryPhoto"
               type="file"
               accept="image/*"
               onChange={handleFileChange}
@@ -628,6 +635,8 @@ export default function Diary({ user }) {
                 aria-hidden="true"
               />
               <Input
+                id="diary-search"
+                name="diarySearch"
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -642,6 +651,7 @@ export default function Diary({ user }) {
                 <Label htmlFor="diary-filter-month">Month</Label>
                 <Input
                   id="diary-filter-month"
+                  name="filterMonth"
                   type="month"
                   value={filterMonth}
                   disabled={Boolean(filterDate)}
@@ -652,6 +662,7 @@ export default function Diary({ user }) {
                 <Label htmlFor="diary-filter-date">Exact date</Label>
                 <Input
                   id="diary-filter-date"
+                  name="filterDate"
                   type="date"
                   value={filterDate}
                   onChange={(e) => setFilterDate(e.target.value)}

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { isValidDateString } from './dates.js';
 
+// Skip Zod's `new Function` JIT probe so strict CSPs without 'unsafe-eval' report zero violations.
+z.config({ jitless: true });
+
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const ENERGY_LEVELS = ['high', 'medium', 'low'];
 export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];

@@ -361,6 +361,7 @@ export default function Settings({ user }) {
             <Label htmlFor="reminder-checkin-time">Evening check-in time (IST)</Label>
             <Input
               id="reminder-checkin-time"
+              name="reminderCheckInTime"
               type="time"
               value={reminderPrefs.checkInTime}
               disabled={!reminderPrefs.enabled}
@@ -466,6 +467,7 @@ export default function Settings({ user }) {
               <Label htmlFor="addon-water-target">Daily target</Label>
               <Input
                 id="addon-water-target"
+                name="waterTarget"
                 type="number"
                 min={1}
                 max={30}
@@ -477,6 +479,7 @@ export default function Settings({ user }) {
               <Label htmlFor="addon-water-start">Start (IST)</Label>
               <Input
                 id="addon-water-start"
+                name="waterStart"
                 type="time"
                 value={waterStartInput}
                 onChange={(e) => setWaterStartInput(e.target.value)}
@@ -486,6 +489,7 @@ export default function Settings({ user }) {
               <Label htmlFor="addon-water-end">End (IST)</Label>
               <Input
                 id="addon-water-end"
+                name="waterEnd"
                 type="time"
                 value={waterEndInput}
                 onChange={(e) => setWaterEndInput(e.target.value)}
@@ -554,6 +558,7 @@ export default function Settings({ user }) {
               <Label htmlFor="addon-bath-time">Reminder time (IST)</Label>
               <Input
                 id="addon-bath-time"
+                name="bathTime"
                 type="time"
                 value={bathTimeInput}
                 onChange={(e) => setBathTimeInput(e.target.value)}
@@ -583,6 +588,8 @@ export default function Settings({ user }) {
               <Label htmlFor="cur-pass">Current passcode</Label>
               <Input
                 id="cur-pass"
+                name="currentPasscode"
+                autoComplete="current-password"
                 type="password"
                 inputMode="numeric"
                 maxLength={6}
@@ -595,6 +602,8 @@ export default function Settings({ user }) {
               <Label htmlFor="new-pass">New passcode (4–6 digits)</Label>
               <Input
                 id="new-pass"
+                name="newPasscode"
+                autoComplete="new-password"
                 type="password"
                 inputMode="numeric"
                 maxLength={6}

@@ -251,11 +251,120 @@ export default function Admin({ user }) {
                     )}
                   </ul>
                 </div>
+
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Calendar ({previewQuery.data.calendar_dates.length})
+                  </h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {previewQuery.data.calendar_dates.length === 0 ? (
+                      <li className="text-[var(--text-muted)]">No scheduled task dates</li>
+                    ) : (
+                      previewQuery.data.calendar_dates.slice(0, 12).map((d) => (
+                        <li
+                          key={d.task_date}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="tabular-nums">{d.task_date}</span>
+                          <span className="font-semibold tabular-nums text-[var(--text-muted)]">
+                            {d.task_count} task{d.task_count === 1 ? '' : 's'}
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5 sm:col-span-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Vision Board{' '}
+                    {previewQuery.data.vision_board
+                      ? `(${previewQuery.data.vision_board.year})`
+                      : ''}
+                  </h3>
+                  {!previewQuery.data.vision_board ? (
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
+                      No vision board saved yet.
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-3">
+                      {previewQuery.data.vision_board.anchor_quote && (
+                        <p className="text-sm italic text-[var(--text)]">
+                          “{previewQuery.data.vision_board.anchor_quote}”
+                        </p>
+                      )}
+                      {Array.isArray(previewQuery.data.vision_board.categories) &&
+                      previewQuery.data.vision_board.categories.length > 0 ? (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          {previewQuery.data.vision_board.categories.map((cat) => (
+                            <div
+                              key={cat.id || cat.name}
+                              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3"
+                            >
+                              <p className="text-xs font-semibold text-[var(--text)]">{cat.name}</p>
+                              {!Array.isArray(cat.items) || cat.items.length === 0 ? (
+                                <p className="mt-1.5 text-xs text-[var(--text-muted)]">No items</p>
+                              ) : (
+                                <ul className="mt-2 space-y-2">
+                                  {cat.items.map((item) => (
+                                    <li
+                                      key={item.id}
+                                      className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] p-2 text-xs"
+                                    >
+                                      {item.type === 'image' ? (
+                                        <div className="space-y-1">
+                                          <img
+                                            src={item.content}
+                                            alt={item.caption || 'Vision item'}
+                                            loading="lazy"
+                                            className="h-24 w-full rounded object-cover"
+                                          />
+                                          {item.caption && (
+                                            <p className="text-[var(--text-muted)]">
+                                              {item.caption}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ) : item.type === 'sticker' ? (
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-base" aria-hidden="true">
+                                            {item.content}
+                                          </span>
+                                          {item.caption && (
+                                            <span className="text-[var(--text-muted)]">
+                                              {item.caption}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <div className="space-y-0.5">
+                                          <p className="text-[var(--text)]">{item.content}</p>
+                                          {item.caption && (
+                                            <p className="text-[var(--text-muted)]">
+                                              {item.caption}
+                                            </p>
+                                          )}
+                                        </div>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-[var(--text-muted)]">No categories saved.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
             <p className="text-xs text-[var(--text-muted)]">
-              Private diary entries, expenses, budgets, recurring bills, and icks are strictly
-              excluded from moderator previews. Every preview is recorded in the audit log.
+              Private diary entries, expenses, budgets, recurring bills, icks, reflection notes, and
+              passcode hashes are strictly excluded from moderator previews. Every preview is
+              recorded in the audit log.
             </p>
           </div>
         </section>
@@ -313,6 +422,7 @@ export default function Admin({ user }) {
             <Label htmlFor="max-members">Max members</Label>
             <Input
               id="max-members"
+              name="maxMembers"
               type="number"
               min={1}
               max={100}
@@ -324,6 +434,8 @@ export default function Admin({ user }) {
             <Label htmlFor="rotate-invite">New invite code (optional)</Label>
             <Input
               id="rotate-invite"
+              name="inviteCode"
+              autoComplete="off"
               value={newInvite}
               onChange={(e) => setNewInvite(e.target.value)}
               placeholder="Leave blank to keep current"
@@ -471,6 +583,8 @@ export default function Admin({ user }) {
             <Label htmlFor="admin-reset-pass">New passcode (4–6 digits)</Label>
             <Input
               id="admin-reset-pass"
+              name="newPasscode"
+              autoComplete="new-password"
               type="password"
               inputMode="numeric"
               maxLength={6}

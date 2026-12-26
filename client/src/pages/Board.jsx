@@ -322,6 +322,7 @@ export default function Board() {
             <Label htmlFor="board-title">Card title</Label>
             <Input
               id="board-title"
+              name="boardTitle"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Ship week 1 habit streak"

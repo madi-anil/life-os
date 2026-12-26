@@ -162,6 +162,8 @@ export default function Tasks() {
             aria-hidden="true"
           />
           <Input
+            id="tasks-search"
+            name="tasksSearch"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tasks…"
@@ -293,6 +295,7 @@ export default function Tasks() {
             <Label htmlFor="task-title">Title</Label>
             <Input
               id="task-title"
+              name="taskTitle"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Read 20 pages"
@@ -305,6 +308,7 @@ export default function Tasks() {
               <Label htmlFor="task-date">Date (blank = inbox)</Label>
               <Input
                 id="task-date"
+                name="taskDate"
                 type="date"
                 value={taskDate}
                 onChange={(e) => setTaskDate(e.target.value)}
@@ -314,6 +318,7 @@ export default function Tasks() {
               <Label htmlFor="task-time">Start time</Label>
               <Input
                 id="task-time"
+                name="taskStartTime"
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
@@ -326,6 +331,7 @@ export default function Tasks() {
               <Label htmlFor="task-duration">Minutes</Label>
               <Input
                 id="task-duration"
+                name="taskDurationMin"
                 type="number"
                 min={5}
                 max={720}

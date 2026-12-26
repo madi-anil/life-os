@@ -312,6 +312,7 @@ export default function Money() {
           </Label>
           <Input
             id="money-month"
+            name="month"
             type="month"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
@@ -325,6 +326,8 @@ export default function Money() {
             aria-hidden="true"
           />
           <Input
+            id="money-search"
+            name="expenseSearch"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search expenses…"
@@ -615,6 +618,7 @@ export default function Money() {
             <Label htmlFor="exp-title">Title</Label>
             <Input
               id="exp-title"
+              name="expenseTitle"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Filter coffee & breakfast"
@@ -630,6 +634,7 @@ export default function Money() {
               <Label htmlFor="exp-amount">Amount (₹)</Label>
               <Input
                 id="exp-amount"
+                name="expenseAmount"
                 type="number"
                 step="0.01"
                 inputMode="decimal"
@@ -657,6 +662,7 @@ export default function Money() {
             <Label htmlFor="exp-date">Date</Label>
             <Input
               id="exp-date"
+              name="expenseDate"
               type="date"
               max={today}
               value={spentOn}
@@ -694,6 +700,7 @@ export default function Money() {
               </Label>
               <Input
                 id={`budget-${cat}`}
+                name={`budget-${cat}`}
                 type="number"
                 step="0.01"
                 min="0"
@@ -733,6 +740,7 @@ export default function Money() {
               <Label htmlFor="bill-title">Bill title</Label>
               <Input
                 id="bill-title"
+                name="billTitle"
                 value={billTitle}
                 onChange={(e) => setBillTitle(e.target.value)}
                 placeholder="e.g. Broadband internet"
@@ -749,6 +757,7 @@ export default function Money() {
                 <Label htmlFor="bill-amount">Amount (₹)</Label>
                 <Input
                   id="bill-amount"
+                  name="billAmount"
                   type="number"
                   step="0.01"
                   inputMode="decimal"
@@ -774,6 +783,7 @@ export default function Money() {
                 <Label htmlFor="bill-due-day">Due day</Label>
                 <Input
                   id="bill-due-day"
+                  name="billDueDay"
                   type="number"
                   min="1"
                   max="31"

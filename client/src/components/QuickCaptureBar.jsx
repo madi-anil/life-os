@@ -63,6 +63,8 @@ export function QuickCaptureBar() {
     >
       <Zap className="h-4 w-4 shrink-0 text-[#F2A61D]" aria-hidden="true" />
       <Input
+        id="quick-capture-input"
+        name="quickCapture"
         type="text"
         value={text}
         onChange={(e) => setText(e.target.value)}

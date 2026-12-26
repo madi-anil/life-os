@@ -208,6 +208,8 @@ export function TodayCalendarCard({ today }) {
 
         <form onSubmit={handleQuickAdd} className="flex gap-2">
           <Input
+            id="calendar-quick-task"
+            name="calendarTaskTitle"
             type="text"
             value={newTaskTitle}
             onChange={(e) => setNewTaskTitle(e.target.value)}

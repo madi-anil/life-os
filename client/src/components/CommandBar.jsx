@@ -65,6 +65,8 @@ export function CommandBar({ date }) {
           />
           <Input
             ref={inputRef}
+            id="command-bar-input"
+            name="command"
             value={text}
             onChange={(e) => {
               setText(e.target.value);

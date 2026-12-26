@@ -124,4 +124,69 @@ describe('Moderator portal, read-only preview, audit logs & calendar range filte
     expect(res.status).toBe(200);
     expect(res.body.tasks.map((t) => t.title).sort()).toEqual(['Dec task 1', 'Dec task 2']);
   });
+
+  it('includes read-only vision_board and calendar_dates in moderator preview while excluding reflection_note and ick_events', async () => {
+    await createUser(pool, config, { username: 'admin', name: 'Admin', role: 'admin' });
+    const member = await createUser(pool, config, { username: 'ananya', name: 'Ananya' });
+
+    const { agent: admin } = await loginAgent(app, 'admin');
+    const { agent: ananya } = await loginAgent(app, 'ananya');
+
+    await ananya.post('/api/tasks').send({ title: 'Prep', task_date: '2026-12-26' });
+    await ananya.put('/api/logs/2026-12-26').send({
+      mood_pixel: 'good',
+      water_count: 4,
+      reflection_note: 'DO_NOT_LEAK_REFLECTION',
+    });
+    await ananya.put('/api/vision').send({
+      year: 2027,
+      anchor_quote: 'Build calmly in 2027',
+      categories: [
+        {
+          id: 'health',
+          name: 'Health & Energy',
+          items: [
+            {
+              id: 't1',
+              type: 'text',
+              content: 'Run 3x weekly',
+              caption: 'Morning loop',
+              x: 10,
+              y: 10,
+              w: 30,
+              h: 20,
+              rotate: 0,
+            },
+            {
+              id: 's1',
+              type: 'sticker',
+              content: '☀',
+              caption: 'Dawn',
+              x: 50,
+              y: 20,
+              w: 15,
+              h: 15,
+              rotate: 0,
+            },
+          ],
+        },
+      ],
+    });
+
+    const preview = await admin.get(`/api/moderator/members/${member.id}/preview`);
+    expect(preview.status).toBe(200);
+    expect(preview.body.calendar_dates).toEqual([{ task_date: '2026-12-26', task_count: 1 }]);
+    expect(preview.body.vision_board).toMatchObject({
+      year: 2027,
+      anchor_quote: 'Build calmly in 2027',
+    });
+    expect(preview.body.vision_board.categories[0].items).toHaveLength(2);
+    expect(JSON.stringify(preview.body)).not.toContain('DO_NOT_LEAK_REFLECTION');
+    expect(preview.body.mood_summary[0].reflection_note).toBeUndefined();
+    expect(preview.body.ick_events).toBeUndefined();
+
+    const auditRes = await admin.get('/api/moderator/audit-logs');
+    expect(auditRes.status).toBe(200);
+    expect(auditRes.body.logs[0].action).toBe('preview_user_dashboard');
+  });
 });

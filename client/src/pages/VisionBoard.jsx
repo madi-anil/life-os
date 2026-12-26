@@ -270,6 +270,7 @@ export default function VisionBoard() {
         <Label htmlFor="anchor-quote">Anchor quote for 2027</Label>
         <Input
           id="anchor-quote"
+          name="anchorQuote"
           value={anchorQuote}
           onChange={(e) => {
             setAnchorQuote(e.target.value);
@@ -403,6 +404,8 @@ export default function VisionBoard() {
           </Button>
           <input
             ref={fileInputRef}
+            id="vision-photo-file"
+            name="visionPhoto"
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic"
             className="sr-only"
@@ -420,6 +423,7 @@ export default function VisionBoard() {
           </Label>
           <Input
             id="cat-rename"
+            name="categoryName"
             value={activeCategory.name}
             onChange={(e) => renameCategory(activeCategory.id, e.target.value)}
             maxLength={40}
@@ -486,6 +490,7 @@ export default function VisionBoard() {
             <Label htmlFor="vision-note">Short intention</Label>
             <Input
               id="vision-note"
+              name="visionNote"
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
               placeholder="e.g. Run my first 10K in Bengaluru"

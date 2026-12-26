@@ -406,6 +406,7 @@ export default function IckList() {
             <Label htmlFor="ick-title">What to drop</Label>
             <Input
               id="ick-title"
+              name="ickTitle"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Late-night scrolling"
@@ -416,6 +417,7 @@ export default function IckList() {
             <Label htmlFor="ick-goal">Counter-goal</Label>
             <Input
               id="ick-goal"
+              name="counterGoal"
               value={counterGoal}
               onChange={(e) => setCounterGoal(e.target.value)}
               placeholder="e.g. Charge phone outside bedroom at 10:30 PM"
@@ -433,6 +435,7 @@ export default function IckList() {
             </div>
             <Input
               id="ick-reason"
+              name="reasonWhy"
               value={reasonWhy}
               onChange={(e) => setReasonWhy(e.target.value)}
               maxLength={280}
@@ -444,6 +447,7 @@ export default function IckList() {
               <Label htmlFor="ick-cost">Est. cost saved (₹)</Label>
               <Input
                 id="ick-cost"
+                name="costInr"
                 type="number"
                 inputMode="decimal"
                 min="0"
@@ -457,6 +461,7 @@ export default function IckList() {
               <Label htmlFor="ick-minutes">Minutes saved</Label>
               <Input
                 id="ick-minutes"
+                name="minutesSaved"
                 type="number"
                 inputMode="numeric"
                 min="0"

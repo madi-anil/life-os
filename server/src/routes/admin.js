@@ -173,7 +173,7 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
       [req.user.id, memberId, JSON.stringify({ path: req.originalUrl })],
     );
 
-    const [tasksRes, habitsRes, goalsRes, calendarRes, moodRes] = await Promise.all([
+    const [tasksRes, habitsRes, goalsRes, calendarRes, moodRes, visionRes] = await Promise.all([
       pool.query(
         `SELECT id, title, status, on_board, task_date, start_time, end_time, goal_id
          FROM tasks
@@ -214,6 +214,14 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
          LIMIT 30`,
         [memberId],
       ),
+      pool.query(
+        `SELECT id, year, anchor_quote, categories, updated_at
+         FROM vision_boards
+         WHERE user_id = $1
+         ORDER BY year DESC
+         LIMIT 1`,
+        [memberId],
+      ),
     ]);
 
     return res.json({
@@ -224,6 +232,7 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
       goals: goalsRes.rows,
       calendar_dates: calendarRes.rows,
       mood_summary: moodRes.rows,
+      vision_board: visionRes.rows[0] || null,
     });
   });
 

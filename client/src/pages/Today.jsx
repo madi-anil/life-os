@@ -1293,6 +1293,7 @@ export default function Today({ user }) {
               <Label htmlFor="goal-title">New goal</Label>
               <Input
                 id="goal-title"
+                name="goalTitle"
                 value={goalTitle}
                 onChange={(e) => setGoalTitle(e.target.value)}
                 maxLength={120}
@@ -1430,6 +1431,7 @@ export default function Today({ user }) {
             </div>
             <Input
               id="wrap-reflection"
+              name="reflectionNote"
               value={reflectionNote}
               onChange={(e) => setReflectionNote(e.target.value)}
               maxLength={240}
@@ -1460,6 +1462,7 @@ export default function Today({ user }) {
             <Label htmlFor="habit-title">Habit name</Label>
             <Input
               id="habit-title"
+              name="habitTitle"
               value={habitTitle}
               onChange={(e) => setHabitTitle(e.target.value)}
               maxLength={120}
@@ -1610,6 +1613,7 @@ export default function Today({ user }) {
                   </div>
                   <Input
                     id="win-of-the-week"
+                    name="winNote"
                     value={winNote}
                     onChange={(e) => setWinNote(e.target.value)}
                     maxLength={140}
