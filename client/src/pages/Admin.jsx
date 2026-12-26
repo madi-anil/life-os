@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Activity, Download, KeyRound, Lock, Shield, Unlock } from 'lucide-react';
+import { Activity, Download, Eye, KeyRound, Lock, Shield, Unlock, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.js';
-import { useAdminHealth, useAdminMembers, useAdminSettings } from '../hooks/useQueries.js';
+import {
+  useAdminHealth,
+  useAdminMembers,
+  useAdminSettings,
+  useModeratorAuditLogs,
+  useModeratorMemberPreview,
+} from '../hooks/useQueries.js';
 import { ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
 import {
   Button,
@@ -27,6 +33,10 @@ export default function Admin({ user }) {
 
   const [resetTarget, setResetTarget] = useState(null);
   const [resetPasscode, setResetPasscode] = useState('');
+  const [previewMemberId, setPreviewMemberId] = useState(null);
+
+  const previewQuery = useModeratorMemberPreview(previewMemberId);
+  const auditLogsQuery = useModeratorAuditLogs();
 
   useEffect(() => {
     if (settingsQuery.data?.max_members) {
@@ -55,7 +65,7 @@ export default function Admin({ user }) {
   async function toggleMemberLock(member) {
     try {
       const nextActive = !member.is_active;
-      await api.patch(`/api/admin/members/${member.id}`, {
+      await api.patch(`/api/moderator/members/${member.id}`, {
         is_active: nextActive,
         ...(nextActive ? { unlock: true } : {}),
       });
@@ -68,7 +78,7 @@ export default function Admin({ user }) {
 
   async function clearMemberLockout(member) {
     try {
-      await api.patch(`/api/admin/members/${member.id}`, { unlock: true });
+      await api.patch(`/api/moderator/members/${member.id}`, { unlock: true });
       toast.success(`Cleared lockout for ${member.name}`);
       qc.invalidateQueries({ queryKey: ['admin', 'members'] });
     } catch (err) {
@@ -80,7 +90,9 @@ export default function Admin({ user }) {
     event.preventDefault();
     if (!resetTarget) return;
     try {
-      await api.post(`/api/admin/members/${resetTarget.id}/passcode`, { passcode: resetPasscode });
+      await api.post(`/api/moderator/members/${resetTarget.id}/passcode`, {
+        passcode: resetPasscode,
+      });
       toast.success(`Reset passcode for ${resetTarget.name}`);
       setResetTarget(null);
       setResetPasscode('');
@@ -96,7 +108,7 @@ export default function Admin({ user }) {
     try {
       const payload = { max_members: Number(maxMembers) };
       if (newInvite.trim()) payload.invite_code = newInvite.trim();
-      await api.put('/api/admin/settings', payload);
+      await api.put('/api/moderator/settings', payload);
       setNewInvite('');
       toast.success('Group settings updated');
       qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
@@ -109,7 +121,7 @@ export default function Admin({ user }) {
 
   async function handleBackupDownload() {
     try {
-      await api.download('/api/admin/backup', 'life-os-admin-backup.json');
+      await api.download('/api/moderator/backup', 'life-os-moderator-backup.json');
       toast.success('Sanitized backup downloaded');
     } catch (err) {
       toast.error(err.message || 'Could not download backup');
@@ -120,9 +132,9 @@ export default function Admin({ user }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold">Admin</h1>
+          <h1 className="font-display text-3xl font-bold">Moderator</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Private member management, group settings, and 15-minute server health.
+            Private member management, read-only dashboard previews, group settings, and health.
           </p>
         </div>
         <Button variant="secondary" onClick={handleBackupDownload}>
@@ -130,6 +142,124 @@ export default function Admin({ user }) {
           Download metadata backup
         </Button>
       </div>
+
+      {/* Read-only member preview panel */}
+      {previewMemberId && (
+        <section
+          aria-label="Member read-only preview"
+          className="flat-panel overflow-hidden rounded-2xl border-[#F2A61D]/60"
+        >
+          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-[#F2A61D] px-4 py-2.5 text-[#14213D]">
+            <p className="text-sm font-bold">
+              Viewing {previewQuery.data?.member?.name || 'member'} (Read-only)
+            </p>
+            <button
+              type="button"
+              onClick={() => setPreviewMemberId(null)}
+              aria-label="Close read-only preview"
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#14213D]/12 px-2.5 text-xs font-semibold hover:bg-[#14213D]/20 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              Close
+            </button>
+          </div>
+          <div className="space-y-4 p-5">
+            {previewQuery.isLoading ? (
+              <p className="text-sm text-[var(--text-muted)]">Loading read-only preview…</p>
+            ) : previewQuery.isError ? (
+              <p className="text-sm text-[var(--rose-text)]">
+                Could not load preview for this member.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Tasks ({previewQuery.data.tasks.length})
+                  </h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {previewQuery.data.tasks.length === 0 ? (
+                      <li className="text-[var(--text-muted)]">No tasks</li>
+                    ) : (
+                      previewQuery.data.tasks.slice(0, 8).map((t) => (
+                        <li key={t.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{t.title}</span>
+                          <span className="shrink-0 text-xs text-[var(--text-muted)]">
+                            {t.status}
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Habits ({previewQuery.data.habits.length})
+                  </h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {previewQuery.data.habits.length === 0 ? (
+                      <li className="text-[var(--text-muted)]">No habits</li>
+                    ) : (
+                      previewQuery.data.habits.slice(0, 8).map((h) => (
+                        <li key={h.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{h.title}</span>
+                          <span className="shrink-0 text-xs text-[var(--text-muted)]">
+                            {h.target_per_week}d/wk
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Goals ({previewQuery.data.goals.length})
+                  </h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {previewQuery.data.goals.length === 0 ? (
+                      <li className="text-[var(--text-muted)]">No goals</li>
+                    ) : (
+                      previewQuery.data.goals.map((g) => (
+                        <li key={g.id} className="truncate">
+                          {g.title}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Recent Mood &amp; Activity ({previewQuery.data.mood_summary.length})
+                  </h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {previewQuery.data.mood_summary.length === 0 ? (
+                      <li className="text-[var(--text-muted)]">No daily logs yet</li>
+                    ) : (
+                      previewQuery.data.mood_summary.slice(0, 6).map((m) => (
+                        <li
+                          key={m.log_date}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="tabular-nums">{m.log_date}</span>
+                          <span className="text-[var(--text-muted)]">
+                            {m.mood_pixel || '—'} · Water {m.water_count} · {m.focus_minutes}m
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-[var(--text-muted)]">
+              Private diary entries, expenses, budgets, recurring bills, and icks are strictly
+              excluded from moderator previews. Every preview is recorded in the audit log.
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* Server health card */}
       <section className="flat-panel rounded-2xl p-5">
@@ -246,6 +376,17 @@ export default function Admin({ user }) {
                   </Td>
                   <Td>
                     <div className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setPreviewMemberId(m.id);
+                          qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
+                        }}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Preview
+                      </Button>
                       {m.is_active && lockedOut && (
                         <Button size="sm" variant="leaf" onClick={() => clearMemberLockout(m)}>
                           <Unlock className="h-3.5 w-3.5" />
@@ -289,6 +430,32 @@ export default function Admin({ user }) {
             })}
           </tbody>
         </Table>
+      </section>
+
+      {/* Audit log */}
+      <section aria-label="Moderator audit log" className="flat-panel rounded-2xl p-5">
+        <h2 className="mb-3 font-display text-lg font-semibold">Recent audit log</h2>
+        {!auditLogsQuery.data || auditLogsQuery.data.logs.length === 0 ? (
+          <p className="text-sm text-[var(--text-muted)]">No preview audit entries yet.</p>
+        ) : (
+          <ul className="divide-y divide-[var(--border)] text-sm">
+            {auditLogsQuery.data.logs.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <p>
+                  <strong className="text-[var(--text)]">{entry.admin_name}</strong>{' '}
+                  <span className="text-[var(--text-muted)]">viewed</span>{' '}
+                  <strong className="text-[var(--text)]">{entry.target_name}</strong>
+                </p>
+                <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                  {new Date(entry.created_at).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <ResponsiveSheet

@@ -518,6 +518,8 @@ function parseBooleanQueryParam(value) {
 
 export const taskQuerySchema = z.object({
   date: z.union([dateStringSchema, z.literal('inbox'), z.literal('all')]).optional(),
+  from: dateStringSchema.optional(),
+  to: dateStringSchema.optional(),
   before: dateStringSchema.optional(),
   openOnly: z.preprocess(
     parseBooleanQueryParam,

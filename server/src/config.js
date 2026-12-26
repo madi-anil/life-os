@@ -7,6 +7,14 @@ function readInt(name, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function readPortalPath(raw) {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return '/moderator';
+  const withSlash = cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+  const trimmed = withSlash.replace(/\/+$/, '');
+  return /^\/[A-Za-z0-9/_-]+$/.test(trimmed) && trimmed !== '/' ? trimmed : '/moderator';
+}
+
 export function loadConfig() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const isProd = nodeEnv === 'production';
@@ -17,6 +25,7 @@ export function loadConfig() {
     isTest: nodeEnv === 'test',
     port: readInt('PORT', 3000),
     timeZone: process.env.APP_TIMEZONE || DEFAULT_TIMEZONE,
+    adminPortalPath: readPortalPath(process.env.ADMIN_PORTAL_PATH),
     logLevel: process.env.LOG_LEVEL || (nodeEnv === 'test' ? 'silent' : 'info'),
     databaseUrl: process.env.DATABASE_URL || '',
     databaseUrlDirect: process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL || '',

@@ -60,6 +60,7 @@ import { WaterWidget } from '../components/widgets/WaterWidget.jsx';
 import { MoodWidget } from '../components/widgets/MoodWidget.jsx';
 import { FocusTimerWidget } from '../components/widgets/FocusTimerWidget.jsx';
 import { SpendingWidget } from '../components/widgets/SpendingWidget.jsx';
+import { TodayCalendarCard } from '../components/widgets/TodayCalendarCard.jsx';
 import { ErrorState, TodaySkeleton } from '../components/states/States.jsx';
 import {
   Button,
@@ -1211,6 +1212,9 @@ export default function Today({ user }) {
           })()
         )}
       </section>
+
+      {/* Compact Today Calendar with .ics export */}
+      <TodayCalendarCard today={today} />
 
       {/* Spending snapshot */}
       <SpendingWidget

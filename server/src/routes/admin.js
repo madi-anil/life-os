@@ -150,6 +150,112 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
     return res.json(metrics.snapshot());
   });
 
+  // Read-only dashboard preview for moderators.
+  // Strictly allow-listed: NEVER returns diary_entries, expenses, budgets,
+  // recurring_bills, ick_items, or credential hashes. Always writes an audit log.
+  router.get('/members/:id/preview', async (req, res) => {
+    const memberId = validate(uuidSchema, req.params.id);
+
+    const memberRes = await pool.query(
+      `SELECT id, username, name, role, is_active, theme_mode, last_login_at, created_at
+       FROM users
+       WHERE id = $1`,
+      [memberId],
+    );
+    const member = memberRes.rows[0];
+    if (!member) {
+      throw new AppError(404, 'Member not found');
+    }
+
+    await pool.query(
+      `INSERT INTO admin_audit_logs (admin_id, target_user_id, action, details)
+       VALUES ($1, $2, 'preview_user_dashboard', $3::jsonb)`,
+      [req.user.id, memberId, JSON.stringify({ path: req.originalUrl })],
+    );
+
+    const [tasksRes, habitsRes, goalsRes, calendarRes, moodRes] = await Promise.all([
+      pool.query(
+        `SELECT id, title, status, on_board, task_date, start_time, end_time, goal_id
+         FROM tasks
+         WHERE user_id = $1
+         ORDER BY task_date DESC NULLS LAST, updated_at DESC
+         LIMIT 50`,
+        [memberId],
+      ),
+      pool.query(
+        `SELECT id, title, target_per_week, is_active, goal_id, created_at
+         FROM habits
+         WHERE user_id = $1
+         ORDER BY created_at ASC
+         LIMIT 50`,
+        [memberId],
+      ),
+      pool.query(
+        `SELECT id, title, color_token, created_at
+         FROM goals
+         WHERE user_id = $1
+         ORDER BY created_at ASC`,
+        [memberId],
+      ),
+      pool.query(
+        `SELECT task_date, COUNT(*)::int AS task_count
+         FROM tasks
+         WHERE user_id = $1 AND task_date IS NOT NULL
+         GROUP BY task_date
+         ORDER BY task_date DESC
+         LIMIT 60`,
+        [memberId],
+      ),
+      pool.query(
+        `SELECT log_date, mood_pixel, water_count, focus_minutes
+         FROM daily_logs
+         WHERE user_id = $1
+         ORDER BY log_date DESC
+         LIMIT 30`,
+        [memberId],
+      ),
+    ]);
+
+    return res.json({
+      read_only: true,
+      member,
+      tasks: tasksRes.rows,
+      habits: habitsRes.rows,
+      goals: goalsRes.rows,
+      calendar_dates: calendarRes.rows,
+      mood_summary: moodRes.rows,
+    });
+  });
+
+  router.get('/audit-logs', async (req, res) => {
+    const rawLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 100 ? rawLimit : 20;
+    const rawOffset = Number.parseInt(req.query.offset, 10);
+    const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+
+    const [logsRes, countRes] = await Promise.all([
+      pool.query(
+        `SELECT a.id, a.admin_id, adm.name AS admin_name,
+                a.target_user_id, tgt.name AS target_name,
+                a.action, a.details, a.created_at
+         FROM admin_audit_logs a
+         JOIN users adm ON adm.id = a.admin_id
+         JOIN users tgt ON tgt.id = a.target_user_id
+         ORDER BY a.created_at DESC
+         LIMIT $1 OFFSET $2`,
+        [limit, offset],
+      ),
+      pool.query('SELECT COUNT(*)::int AS total FROM admin_audit_logs'),
+    ]);
+
+    const total = countRes.rows[0]?.total || 0;
+    return res.json({
+      logs: logsRes.rows,
+      total,
+      hasMore: offset + logsRes.rows.length < total,
+    });
+  });
+
   // Never includes members' icks, expenses, or any passcode/invite hashes.
   router.get('/backup', async (_req, res) => {
     const [usersRes, settingsRes, countsRes] = await Promise.all([

@@ -49,6 +49,8 @@ services:
         sync: false
       - key: INITIAL_INVITE_CODE
         sync: false
+      - key: ADMIN_PORTAL_PATH
+        value: /moderator
       - key: AUTH_RATE_LIMIT_MAX
         value: '10'
       - key: AUTH_RATE_LIMIT_WINDOW_MS

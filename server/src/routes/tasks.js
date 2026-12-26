@@ -178,6 +178,15 @@ export function createTasksRouter({ pool, config, requireAuth }) {
     } else if (query.date && query.date !== 'all') {
       conditions.push(`task_date = $${idx++}::date`);
       values.push(query.date);
+    } else {
+      if (query.from) {
+        conditions.push(`task_date >= $${idx++}::date`);
+        values.push(query.from);
+      }
+      if (query.to) {
+        conditions.push(`task_date <= $${idx++}::date`);
+        values.push(query.to);
+      }
     }
 
     if (query.before) {

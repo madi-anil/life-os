@@ -72,9 +72,10 @@ export function Nav({ user }) {
     setCollapsed((prev) => setNavCollapsed(!prev));
   }
 
+  const moderatorPath = user?.admin_portal_path || '/moderator';
   const secondary =
     user?.role === 'admin'
-      ? [...SECONDARY_LINKS, { to: '/admin', label: 'Admin', icon: Shield }]
+      ? [...SECONDARY_LINKS, { to: moderatorPath, label: 'Moderator', icon: Shield }]
       : SECONDARY_LINKS;
 
   function handleLogout() {

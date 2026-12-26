@@ -17,8 +17,8 @@ import {
   verifyTurnstileToken,
 } from '../services/crypto.js';
 
-function publicUser(row) {
-  return {
+function publicUser(row, config) {
+  const base = {
     id: row.id,
     username: row.username,
     name: row.name,
@@ -28,6 +28,10 @@ function publicUser(row) {
     last_login_at: row.last_login_at,
     created_at: row.created_at,
   };
+  if (row.role === 'admin') {
+    base.admin_portal_path = config?.adminPortalPath || '/moderator';
+  }
+  return base;
 }
 
 export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }) {
@@ -112,7 +116,7 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLi
 
     const token = signSessionToken(user, config);
     setSessionCookie(res, token, config);
-    return res.status(201).json({ user: publicUser(user) });
+    return res.status(201).json({ user: publicUser(user, config) });
   });
 
   router.post('/login', authLimiter, async (req, res) => {
@@ -154,7 +158,7 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLi
     const signedInUser = updated.rows[0];
     const token = signSessionToken(signedInUser, config);
     setSessionCookie(res, token, config);
-    return res.json({ user: publicUser(signedInUser) });
+    return res.json({ user: publicUser(signedInUser, config) });
   });
 
   router.post('/logout', limitApi, (_req, res) => {
@@ -163,7 +167,7 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLi
   });
 
   router.get('/me', requireAuth, limitApi, (req, res) => {
-    return res.json({ user: publicUser(req.user) });
+    return res.json({ user: publicUser(req.user, config) });
   });
 
   router.patch('/passcode', requireAuth, authLimiter, limitApi, async (req, res) => {

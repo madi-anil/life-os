@@ -192,14 +192,19 @@ export function useReplanTasks(beforeDate) {
   });
 }
 
-export function useTasksList({ date, q, limit, enabled = true }) {
+export function useTasksList({ date, from, to, q, limit, enabled = true }) {
   return useInfiniteQuery({
-    queryKey: ['tasks', { date: date || 'all', q: q || '', limit: limit || null }],
+    queryKey: [
+      'tasks',
+      { date: date || 'all', from: from || '', to: to || '', q: q || '', limit: limit || null },
+    ],
     initialPageParam: null,
     enabled,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams();
       if (date) params.set('date', date);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
       if (q) params.set('q', q);
       if (limit) params.set('limit', String(limit));
       if (pageParam) params.set('cursor', pageParam);
@@ -639,25 +644,40 @@ export function useUpdateLog() {
   });
 }
 
-// --- Admin ---
+// --- Moderator (Admin) ---
 export function useAdminMembers() {
   return useQuery({
     queryKey: ['admin', 'members'],
-    queryFn: () => api.get('/api/admin/members'),
+    queryFn: () => api.get('/api/moderator/members'),
   });
 }
 
 export function useAdminSettings() {
   return useQuery({
     queryKey: ['admin', 'settings'],
-    queryFn: () => api.get('/api/admin/settings'),
+    queryFn: () => api.get('/api/moderator/settings'),
   });
 }
 
 export function useAdminHealth() {
   return useQuery({
     queryKey: ['admin', 'health'],
-    queryFn: () => api.get('/api/admin/health'),
+    queryFn: () => api.get('/api/moderator/health'),
     refetchInterval: 30_000,
+  });
+}
+
+export function useModeratorMemberPreview(memberId) {
+  return useQuery({
+    queryKey: ['admin', 'preview', memberId],
+    enabled: Boolean(memberId),
+    queryFn: () => api.get(`/api/moderator/members/${memberId}/preview`),
+  });
+}
+
+export function useModeratorAuditLogs() {
+  return useQuery({
+    queryKey: ['admin', 'audit-logs'],
+    queryFn: () => api.get('/api/moderator/audit-logs?limit=20'),
   });
 }

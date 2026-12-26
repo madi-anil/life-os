@@ -89,13 +89,24 @@ export default function App() {
           <Route path="/circle" element={<Circle />} />
           <Route path="/settings" element={<Settings user={user} />} />
           <Route
-            path="/admin"
+            path={user?.admin_portal_path || '/moderator'}
             element={
               <AdminOnly user={user} loading={isLoading}>
                 <Admin user={user} />
               </AdminOnly>
             }
           />
+          {user?.admin_portal_path && user.admin_portal_path !== '/moderator' && (
+            <Route
+              path="/moderator"
+              element={
+                <AdminOnly user={user} loading={isLoading}>
+                  <Admin user={user} />
+                </AdminOnly>
+              }
+            />
+          )}
+          <Route path="/admin" element={<Navigate to="/today" replace />} />
         </Route>
 
         <Route path="*" element={<Navigate to={user ? '/today' : '/'} replace />} />

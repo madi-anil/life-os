@@ -116,11 +116,15 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
   const protectedMiddlewares = [requireAuth, apiLimiter];
 
   api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }));
-  api.use(
-    '/admin',
-    ...protectedMiddlewares,
-    createAdminRouter({ pool, config, metrics, requireAuth: passThroughAuth, requireAdmin }),
-  );
+  const adminRouter = createAdminRouter({
+    pool,
+    config,
+    metrics,
+    requireAuth: passThroughAuth,
+    requireAdmin,
+  });
+  api.use('/moderator', ...protectedMiddlewares, adminRouter);
+  api.use('/admin', ...protectedMiddlewares, adminRouter);
   api.use(
     '/goals',
     ...protectedMiddlewares,

@@ -131,17 +131,21 @@
   - **Cold-Start Friendly UX (`client/src/api/client.js`, `client/src/components/AppShell.jsx`):** Updated wake-up banner to `"Warming up your circle..."` with bounded automatic retries for `GET` requests hitting `502`/`503` or transient network errors (honoring `AbortSignal`, never retrying `401` or `/api/health`).
   - **Personal Data Export — JSON & Markdown (`server/src/services/exportMarkdown.js`, `server/src/routes/me.js`, `client/src/pages/Settings.jsx`):** Extended `GET /api/me/export` to support `?format=md` alongside default `?format=json` (rejecting invalid formats with `400`), and added **Download Markdown** beside **Download JSON** in `Settings.jsx`.
   - **Opt-In Weekly Circle Recap (`server/src/routes/circle.js`, `client/src/hooks/useQueries.js`, `client/src/pages/Circle.jsx`):** Added aggregate-only `GET /api/circle/recap` strictly reading `weekly_circle_shares` (opted-in count, avg task %, avg habit %, group streak weeks, and popular shared `#tags` from `win_note`, zero `diary_entries` or unshared user leakage) while preserving the exact 8 keys in `/api/circle` `shares[]`.
+- **3 Scoped Updates (`007_moderator_audit_and_circle.sql`):**
+  - **Migration `007_moderator_audit_and_circle.sql`:** Added `admin_audit_logs` (`id`, `admin_id`, `target_user_id`, `action`, `details JSONB`, `created_at`) and index `admin_audit_logs_target_created_idx (target_user_id, created_at DESC)`.
+  - **Custom Moderator Portal Path (`/moderator`):** Added `ADMIN_PORTAL_PATH` (default `/moderator`) to `server/src/config.js`, `.env.example`, and `render.yaml`; exposed `admin_portal_path` on `GET /api/auth/me` only for `role === 'admin'`; mounted `/api/moderator` (keeping `/api/admin` as a role-guarded alias for existing tests); updated `App.jsx` and `Nav.jsx` to route `/moderator`, label it **Moderator**, remove `/admin` links, and redirect `/admin` to `/today`.
+  - **Moderator Read-Only User Dashboard Preview:** Added `GET /api/moderator/members/:id/preview` (writing a mandatory `admin_audit_logs` row and returning only allow-listed metadata, tasks, habits, goals, calendar dates, and mood summary — strictly excluding `diary_entries`, `expenses`, `budgets`, `recurring_bills`, `ick_items`, and hashes) and paginated `GET /api/moderator/audit-logs`. Updated `Admin.jsx` with a sticky `Viewing <name> (Read-only)` preview banner and audit log list.
+  - **Compact Today Calendar + `.ics` Export:** Added optional `from`/`to` date-range filters to `GET /api/tasks` (`shared/schemas.js`, `server/src/routes/tasks.js`), pure RFC 5545 `.ics` generator (`client/src/lib/icsExport.js`, `TZID=Asia/Kolkata`), and `TodayCalendarCard.jsx` inside `Today.jsx` with month navigation, task count dots, inline quick task add for selected date, and per-event `.ics` download.
 
-## Next (Awaiting Owner Review of Phase 4 Before Starting Scoped Updates)
+## Next (Ready for Owner Review & Push)
 
-1. Review Phase 4 (Quick Capture Bar, Cold-Start UX, JSON/Markdown export, and Weekly Circle Recap), then confirm starting the **3 Scoped Updates** (`007_moderator_audit_and_circle.sql`: Custom `/moderator` portal path, Moderator read-only user dashboard view, and Compact Today Calendar).
-2. Push `main` when ready and ensure GitHub Actions CI passes.
-3. Create a Neon Free Postgres project in AWS Singapore (`ap-southeast-1`) and obtain real Cloudflare Turnstile and Cloudinary credentials, then deploy via Render Blueprint (`render.yaml`, creating `life-os-2027`).
-4. Set `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL) in Render Environment, match `PASSCODE_PEPPER` between Render Environment and `.env`, and run `npm run migrate` and `npm run seed:admin`.
-5. Add your `onrender.com` hostname to Turnstile, then verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and real iPhone Safari (WebKit) wallpaper export.
-6. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
-7. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT` set to Neon direct URL + `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and verify a restore drill against a fresh Neon branch/DB (Neon free tier keeps 6 hours of PITR history).
-8. Run `load/k6-life-os.js` once against the live Render deployment (without Redis, then with optional Render Key Value) after a warm-up request, deleting the 20 test users afterward.
+1. Push `main` when ready and ensure GitHub Actions CI passes.
+2. Create a Neon Free Postgres project in AWS Singapore (`ap-southeast-1`) and obtain real Cloudflare Turnstile and Cloudinary credentials, then deploy via Render Blueprint (`render.yaml`, creating `life-os-2027`).
+3. Set `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL) in Render Environment, match `PASSCODE_PEPPER` between Render Environment and `.env`, and run `npm run migrate` and `npm run seed:admin`.
+4. Add your `onrender.com` hostname to Turnstile, then verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and real iPhone Safari (WebKit) wallpaper export.
+5. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
+6. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT` set to Neon direct URL + `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and verify a restore drill against a fresh Neon branch/DB (Neon free tier keeps 6 hours of PITR history).
+7. Run `load/k6-life-os.js` once against the live Render deployment (without Redis, then with optional Render Key Value) after a warm-up request, deleting the 20 test users afterward.
 
 ## Skipped / Deferred
 
