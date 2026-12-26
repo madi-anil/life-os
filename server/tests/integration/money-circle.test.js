@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDaysToDateString, isoWeekBoundsInTz, monthInTz, todayInTz } from '@life-os/shared';
 import { createApp } from '../../src/app.js';
 import {
@@ -246,6 +246,53 @@ describe('Wave 3 Flex Money, recurring bills, Circle, and export integration', (
     expect(patched.body.bill.is_active).toBe(false);
 
     expect((await a.delete(`/api/recurring-bills/${billFar.body.bill.id}`)).status).toBe(204);
+  });
+
+  it('keeps upcoming reminders visible across month boundaries (Jan 31 -> Feb 2) and honors early Mark Paid', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-01-31T06:00:00.000Z')); // 2027-01-31 11:30 IST
+      await createUser(ctx.pool, ctx.config, { username: 'bill_cross', name: 'Cross Month' });
+      const { agent } = await loginAgent(ctx.app, 'bill_cross');
+
+      const created = await agent.post('/api/recurring-bills').send({
+        title: 'Rent Cycle',
+        amount: 15000,
+        category: 'Bills',
+        due_day: 2,
+      });
+      expect(created.status).toBe(201);
+      const billId = created.body.bill.id;
+
+      // Pay January's cycle back on 2027-01-02
+      const janPay = await agent
+        .post(`/api/recurring-bills/${billId}/pay`)
+        .send({ spent_on: '2027-01-02' });
+      expect(janPay.status).toBe(201);
+
+      // On 2027-01-31, Feb 2 is 2 days away -> must appear in upcoming with paid_this_cycle=false
+      const listJan31 = await agent.get('/api/recurring-bills');
+      expect(listJan31.status).toBe(200);
+      expect(listJan31.body.upcoming.map((b) => b.id)).toContain(billId);
+      expect(listJan31.body.upcoming.find((b) => b.id === billId)).toMatchObject({
+        next_due_date: '2027-02-02',
+        days_until_due: 2,
+        paid_this_cycle: false,
+      });
+
+      // Early-pay Feb's cycle on 2027-01-31 -> cleared on 2027-01-31 AND stays cleared on 2027-02-01
+      const febEarlyPay = await agent.post(`/api/recurring-bills/${billId}/pay`).send({});
+      expect(febEarlyPay.status).toBe(201);
+      expect(febEarlyPay.body.bill.paid_this_cycle).toBe(true);
+
+      vi.setSystemTime(new Date('2027-02-01T06:00:00.000Z'));
+      const listFeb1 = await agent.get('/api/recurring-bills');
+      expect(listFeb1.status).toBe(200);
+      expect(listFeb1.body.bills.find((b) => b.id === billId)?.paid_this_cycle).toBe(true);
+      expect(listFeb1.body.upcoming.map((b) => b.id)).not.toContain(billId);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('enforces Circle privacy (zero leakage of private tables), computes review metrics server-side, and exports Wave 3 tables', async () => {

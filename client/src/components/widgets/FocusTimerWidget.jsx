@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
+import { getReminderPrefs, playAlarmChime, showBrowserNotification } from '../../lib/reminders.js';
 
 const TOTAL_SECONDS = 25 * 60;
 
@@ -47,6 +48,19 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
           setStartedAtMs(null);
           setAccumulatedMs(0);
           setElapsedSeconds(0);
+          const prefs = getReminderPrefs();
+          if (prefs.enabled && prefs.focusEnabled) {
+            if (prefs.soundEnabled) {
+              playAlarmChime();
+            }
+            if (prefs.browserNotifications) {
+              showBrowserNotification({
+                title: 'Focus sprint complete',
+                body: 'Nice work — 25 minutes logged to Today.',
+                tag: 'life-os-focus',
+              });
+            }
+          }
           mutateRef.current(
             { date, focus_delta: 25 },
             { onSuccess: () => toast.success('Focus session complete (+25 min)') },

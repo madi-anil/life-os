@@ -1,15 +1,34 @@
 import { useState } from 'react';
-import { Download, KeyRound, Palette, Smartphone, Sparkles, X } from 'lucide-react';
+import { Bell, Download, KeyRound, Palette, Smartphone, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { THEME_MODES } from '@life-os/shared';
+import { REMINDER_LEAD_OPTIONS, THEME_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
-import { Button, Input, Label, Switch } from '../components/ui/primitives.jsx';
+import { dispatchTestReminder } from '../components/ReminderManager.jsx';
+import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
+import {
+  getNotificationPermissionState,
+  getReminderPrefs,
+  requestBrowserNotificationPermission,
+  saveReminderPrefs,
+} from '../lib/reminders.js';
 import {
   applyThemeMode,
   getSeasonalEffectsEnabled,
   setSeasonalEffectsEnabled,
 } from '../lib/utils.js';
+
+const LEAD_TIME_OPTIONS = REMINDER_LEAD_OPTIONS.map((mins) => ({
+  value: String(mins),
+  label: mins === 0 ? 'At start time (0 min)' : `${mins} min before`,
+}));
+
+function permissionLabel(state) {
+  if (state === 'granted') return 'Allowed in this browser';
+  if (state === 'denied') return 'Blocked in browser site settings';
+  if (state === 'unsupported') return 'Browser notifications not supported here';
+  return 'Browser will ask permission when turned on';
+}
 
 const A2HS_DISMISSED_KEY = 'life-os-ios-a2hs-dismissed';
 
@@ -31,6 +50,34 @@ export default function Settings({ user }) {
   const [exporting, setExporting] = useState(false);
   const [seasonalEnabled, setSeasonalEnabled] = useState(getSeasonalEffectsEnabled);
   const [a2hsDismissed, setA2hsDismissed] = useState(getA2hsDismissed);
+  const [reminderPrefs, setReminderPrefs] = useState(getReminderPrefs);
+  const [notifPermission, setNotifPermission] = useState(getNotificationPermissionState);
+
+  function updateReminderSetting(patch) {
+    const next = saveReminderPrefs({ ...reminderPrefs, ...patch });
+    setReminderPrefs(next);
+  }
+
+  async function handleBrowserNotifToggle(checked) {
+    if (!checked) {
+      updateReminderSetting({ browserNotifications: false });
+      toast.success('Browser notifications turned off');
+      return;
+    }
+
+    const perm = await requestBrowserNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      updateReminderSetting({ browserNotifications: true });
+      toast.success('Browser notification alerts enabled');
+    } else if (perm === 'denied') {
+      updateReminderSetting({ browserNotifications: false });
+      toast.error('Notifications are blocked in your browser; in-app alerts & chime stay active');
+    } else {
+      updateReminderSetting({ browserNotifications: false });
+      toast.info('Browser notifications unavailable; in-app alerts & chime stay active');
+    }
+  }
 
   function handleDismissA2hs() {
     setA2hsDismissed(true);
@@ -131,6 +178,140 @@ export default function Settings({ user }) {
             onCheckedChange={handleSeasonalToggle}
             aria-label="Seasonal effects"
           />
+        </div>
+      </section>
+
+      {/* Reminders & alarms (remembered on this device) */}
+      <section aria-label="Reminders and alarms" className="flat-panel rounded-2xl p-5 space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Bell className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">Reminders &amp; alarms</h2>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Chimes, in-app banners, and browser alerts while Life-OS is open on this device.
+            </p>
+          </div>
+          <Switch
+            id="reminders-master-switch"
+            checked={reminderPrefs.enabled}
+            onCheckedChange={(checked) => {
+              updateReminderSetting({ enabled: checked });
+              toast.success(checked ? 'Reminders enabled' : 'Reminders paused on this device');
+            }}
+            aria-label="Enable reminders and alarms"
+          />
+        </div>
+
+        <div className="space-y-3 border-t border-[var(--border)] pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <Label htmlFor="reminder-sound-switch" className="mb-0 cursor-pointer">
+                Alarm chime sound
+              </Label>
+              <p className="text-xs text-[var(--text-muted)]">
+                Plays a soft two-tone chime when an alarm or timer fires.
+              </p>
+            </div>
+            <Switch
+              id="reminder-sound-switch"
+              checked={reminderPrefs.soundEnabled}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={(checked) => updateReminderSetting({ soundEnabled: checked })}
+              aria-label="Alarm chime sound"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <Label htmlFor="reminder-browser-switch" className="mb-0 cursor-pointer">
+                Browser notification alerts
+              </Label>
+              <p className="text-xs text-[var(--text-muted)]">{permissionLabel(notifPermission)}</p>
+            </div>
+            <Switch
+              id="reminder-browser-switch"
+              checked={reminderPrefs.browserNotifications && notifPermission === 'granted'}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={handleBrowserNotifToggle}
+              aria-label="Browser notification alerts"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="reminder-lead-select">Notify before scheduled task</Label>
+            <Select
+              value={String(reminderPrefs.taskLeadMin)}
+              onValueChange={(val) => updateReminderSetting({ taskLeadMin: Number(val) })}
+              disabled={!reminderPrefs.enabled}
+              aria-label="Notify before scheduled task"
+              options={LEAD_TIME_OPTIONS}
+            />
+          </div>
+          <div>
+            <Label htmlFor="reminder-checkin-time">Evening check-in time (IST)</Label>
+            <Input
+              id="reminder-checkin-time"
+              type="time"
+              value={reminderPrefs.checkInTime}
+              disabled={!reminderPrefs.enabled}
+              onChange={(e) => {
+                if (e.target.value) updateReminderSetting({ checkInTime: e.target.value });
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-2.5 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2">
+            <span className="text-sm font-medium">Scheduled tasks</span>
+            <Switch
+              checked={reminderPrefs.tasksEnabled}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={(checked) => updateReminderSetting({ tasksEnabled: checked })}
+              aria-label="Scheduled task reminders"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2">
+            <span className="text-sm font-medium">Focus timer alarm</span>
+            <Switch
+              checked={reminderPrefs.focusEnabled}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={(checked) => updateReminderSetting({ focusEnabled: checked })}
+              aria-label="Focus timer alarm"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2">
+            <span className="text-sm font-medium">Habits, water &amp; wrap-up</span>
+            <Switch
+              checked={reminderPrefs.dailyCheckInEnabled}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={(checked) => updateReminderSetting({ dailyCheckInEnabled: checked })}
+              aria-label="Daily habits, water, and wrap-up reminder"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2">
+            <span className="text-sm font-medium">Upcoming recurring bills</span>
+            <Switch
+              checked={reminderPrefs.billsEnabled}
+              disabled={!reminderPrefs.enabled}
+              onCheckedChange={(checked) => updateReminderSetting({ billsEnabled: checked })}
+              aria-label="Upcoming recurring bill reminders"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-[var(--text-muted)]">
+            Saved on this device only. Keep the app tab or PWA open to hear chimes.
+          </p>
+          <Button variant="outline" onClick={dispatchTestReminder}>
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            Test chime &amp; alert
+          </Button>
         </div>
       </section>
 

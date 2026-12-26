@@ -135,7 +135,6 @@ export default function Today({ user }) {
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
   const budgetsQuery = useBudgets();
-  const weeklyReviewQuery = useWeeklyReviewSummary();
 
   const moveStatus = useMoveTaskStatus();
   const updateTask = useUpdateTask();
@@ -169,6 +168,8 @@ export default function Today({ user }) {
   const [reviewStep, setReviewStep] = useState(1);
   const [shareToCircle, setShareToCircle] = useState(false);
   const [winNote, setWinNote] = useState('');
+
+  const weeklyReviewQuery = useWeeklyReviewSummary({ enabled: reviewSheetOpen });
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = tasksQuery;
   useEffect(() => {
@@ -324,7 +325,6 @@ export default function Today({ user }) {
     setShareToCircle(false);
     setWinNote('');
     setReviewSheetOpen(true);
-    weeklyReviewQuery.refetch();
   }
 
   async function handleFinishWeeklyReview() {

@@ -6,7 +6,8 @@
   "exports": {
     ".": "./index.js",
     "./schemas": "./schemas.js",
-    "./dates": "./dates.js"
+    "./dates": "./dates.js",
+    "./reminders": "./reminders.js"
   },
   "dependencies": {
     "zod": "^4.6.7"

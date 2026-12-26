@@ -3,6 +3,7 @@ import {
   BUDGET_BUCKETS,
   budgetItemSchema,
   circleSharePutSchema,
+  isRecurringBillPaidForCycle,
   nextDueDateInTz,
   recurringBillCreateSchema,
   recurringBillUpdateSchema,
@@ -52,6 +53,24 @@ describe('Wave 3 shared helpers and schemas', () => {
         dueDate: '2028-01-15',
         daysUntil: 26,
       });
+    });
+  });
+
+  describe('isRecurringBillPaidForCycle', () => {
+    it('does not treat prior-month payment as paid for upcoming early-month bills (e.g. Jan 31 -> Feb 2)', () => {
+      // Paid Jan's bill on Jan 2; on Jan 31, Feb 2 is upcoming in 2 days -> NOT paid for Feb cycle
+      expect(isRecurringBillPaidForCycle(2, '2027-01-02', '2027-01-31')).toBe(false);
+      // Still paid earlier in Jan before the 3-day Feb window
+      expect(isRecurringBillPaidForCycle(2, '2027-01-02', '2027-01-15')).toBe(true);
+      // Early payment on Jan 31 for Feb 2 counts as paid on Jan 31, Feb 1, Feb 2, and Feb 10
+      expect(isRecurringBillPaidForCycle(2, '2027-01-31', '2027-01-31')).toBe(true);
+      expect(isRecurringBillPaidForCycle(2, '2027-01-31', '2027-02-01')).toBe(true);
+      expect(isRecurringBillPaidForCycle(2, '2027-01-31', '2027-02-02')).toBe(true);
+      expect(isRecurringBillPaidForCycle(2, '2027-01-31', '2027-02-10')).toBe(true);
+      // Same-month payment before due day stays paid
+      expect(isRecurringBillPaidForCycle(15, '2027-05-10', '2027-05-13')).toBe(true);
+      // Month-end due_day=31 paid Jan 31 is NOT paid for Feb 28
+      expect(isRecurringBillPaidForCycle(31, '2027-01-31', '2027-02-27')).toBe(false);
     });
   });
 

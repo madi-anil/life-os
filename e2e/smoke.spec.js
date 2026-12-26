@@ -157,6 +157,19 @@ test('end-to-end smoke: join, log in, ick -> board, move, expense, summary, wall
   await page.getByRole('button', { name: 'Remove my share' }).click();
   await expect(page.getByText('No shares yet this week')).toBeVisible();
 
+  // 7c. Settings -> Reminders & alarms test chime & alert banner + dismiss
+  if (isMobile) {
+    await page.getByRole('button', { name: 'More navigation' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
+  } else {
+    await page.getByRole('link', { name: 'Settings' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Reminders & alarms' })).toBeVisible();
+  await page.getByRole('button', { name: 'Test chime & alert' }).click();
+  await expect(page.getByText('Test alarm & reminder')).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss Test alarm & reminder' }).click();
+  await expect(page.getByText('Test alarm & reminder')).toBeHidden();
+
   // 8. Check no horizontal overflow on logged-in page & log out
   const overflowAfter = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,

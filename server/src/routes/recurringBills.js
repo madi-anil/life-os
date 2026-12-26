@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   DEFAULT_TIMEZONE,
   isFutureDateInTz,
+  isRecurringBillPaidForCycle,
   nextDueDateInTz,
   recurringBillCreateSchema,
   recurringBillPaySchema,
@@ -14,9 +15,8 @@ import { AppError, validate } from '../middleware/errors.js';
 import { expenseSummaryCacheKey, getBudgetVersion } from '../services/cache.js';
 
 function formatBill(row, today, timeZone) {
-  const currentMonth = today.slice(0, 7);
   const lastPaidOn = row.last_paid_on ?? null;
-  const paidThisCycle = Boolean(lastPaidOn && String(lastPaidOn).slice(0, 7) === currentMonth);
+  const paidThisCycle = isRecurringBillPaidForCycle(row.due_day, lastPaidOn, today, timeZone);
   const { dueDate, daysUntil } = nextDueDateInTz(row.due_day, today, timeZone);
 
   return {

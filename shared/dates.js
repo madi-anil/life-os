@@ -235,3 +235,47 @@ export function nextDueDateInTz(dueDay, todayInput = new Date(), timeZone = DEFA
   const daysUntil = Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ty, tm - 1, td)) / 86400000);
   return { dueDate, daysUntil };
 }
+
+function dateDiffDays(aStr, bStr) {
+  const [ay, am, ad] = aStr.split('-').map(Number);
+  const [by, bm, bd] = bStr.split('-').map(Number);
+  return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86400000);
+}
+
+/**
+ * Determines whether a recurring bill has already been paid for the active billing cycle.
+ * Judges cross-month upcoming bills (0..3 days away) against next_due_date's month or a
+ * 3-day early payment window before dueDate so Jan 31 does not treat a Jan 2 payment as Feb's.
+ */
+export function isRecurringBillPaidForCycle(
+  dueDay,
+  lastPaidOn,
+  todayInput = new Date(),
+  timeZone = DEFAULT_TIMEZONE,
+) {
+  if (!lastPaidOn) return false;
+
+  const todayStr = isValidDateString(todayInput)
+    ? todayInput
+    : todayInTz(todayInput instanceof Date ? todayInput : new Date(todayInput), timeZone);
+  const paidStr = String(lastPaidOn).slice(0, 10);
+  if (!isValidDateString(paidStr) || paidStr > todayStr) return false;
+
+  const { dueDate, daysUntil } = nextDueDateInTz(dueDay, todayStr, timeZone);
+
+  if (daysUntil <= 3) {
+    const daysBeforeDue = dateDiffDays(dueDate, paidStr);
+    return (
+      paidStr.slice(0, 7) === dueDate.slice(0, 7) || (daysBeforeDue >= 0 && daysBeforeDue <= 3)
+    );
+  }
+
+  const currentMonth = todayStr.slice(0, 7);
+  if (paidStr.slice(0, 7) === currentMonth) return true;
+
+  const [ty, tm] = todayStr.split('-').map(Number);
+  const monthStart = `${ty}-${String(tm).padStart(2, '0')}-01`;
+  const thisMonthDue = nextDueDateInTz(dueDay, monthStart, timeZone).dueDate;
+  const daysBeforeThisMonthDue = dateDiffDays(thisMonthDue, paidStr);
+  return daysBeforeThisMonthDue >= 0 && daysBeforeThisMonthDue <= 3;
+}

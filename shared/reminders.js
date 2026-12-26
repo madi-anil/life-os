@@ -1,0 +1,203 @@
+import {
+  DEFAULT_TIMEZONE,
+  minutesNowInTz,
+  normalizeTimeString,
+  timeToMinutes,
+  todayInTz,
+} from './dates.js';
+import { DEFAULT_WATER_TARGET } from './schemas.js';
+
+export const REMINDER_LEAD_OPTIONS = Object.freeze([0, 5, 10, 15, 30]);
+
+export const DEFAULT_REMINDER_PREFS = Object.freeze({
+  enabled: true,
+  soundEnabled: true,
+  browserNotifications: false,
+  taskLeadMin: 10,
+  checkInTime: '20:30',
+  tasksEnabled: true,
+  focusEnabled: true,
+  dailyCheckInEnabled: true,
+  billsEnabled: true,
+});
+
+function formatInrSimple(amount) {
+  const num = Number(amount ?? 0);
+  if (!Number.isFinite(num)) return '₹0.00';
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+}
+
+/**
+ * Coerces device-stored reminder preferences to valid safe defaults.
+ */
+export function normalizeReminderPrefs(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_REMINDER_PREFS };
+  }
+
+  const parsedLead = Number(raw.taskLeadMin);
+  const taskLeadMin = REMINDER_LEAD_OPTIONS.includes(parsedLead)
+    ? parsedLead
+    : DEFAULT_REMINDER_PREFS.taskLeadMin;
+
+  const checkInMatch =
+    typeof raw.checkInTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.checkInTime.trim());
+  const checkInTime = checkInMatch ? raw.checkInTime.trim() : DEFAULT_REMINDER_PREFS.checkInTime;
+
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_REMINDER_PREFS.enabled,
+    soundEnabled:
+      typeof raw.soundEnabled === 'boolean'
+        ? raw.soundEnabled
+        : DEFAULT_REMINDER_PREFS.soundEnabled,
+    browserNotifications:
+      typeof raw.browserNotifications === 'boolean'
+        ? raw.browserNotifications
+        : DEFAULT_REMINDER_PREFS.browserNotifications,
+    taskLeadMin,
+    checkInTime,
+    tasksEnabled:
+      typeof raw.tasksEnabled === 'boolean'
+        ? raw.tasksEnabled
+        : DEFAULT_REMINDER_PREFS.tasksEnabled,
+    focusEnabled:
+      typeof raw.focusEnabled === 'boolean'
+        ? raw.focusEnabled
+        : DEFAULT_REMINDER_PREFS.focusEnabled,
+    dailyCheckInEnabled:
+      typeof raw.dailyCheckInEnabled === 'boolean'
+        ? raw.dailyCheckInEnabled
+        : DEFAULT_REMINDER_PREFS.dailyCheckInEnabled,
+    billsEnabled:
+      typeof raw.billsEnabled === 'boolean'
+        ? raw.billsEnabled
+        : DEFAULT_REMINDER_PREFS.billsEnabled,
+  };
+}
+
+/**
+ * Evaluates which due alarms/reminders should trigger right now in timeZone
+ * without repeating any key already recorded in firedKeys.
+ */
+export function collectDueReminders({
+  now = new Date(),
+  timeZone = DEFAULT_TIMEZONE,
+  prefs = DEFAULT_REMINDER_PREFS,
+  tasks = [],
+  habits = [],
+  todayLog = null,
+  upcomingBills = [],
+  firedKeys = [],
+} = {}) {
+  const safePrefs = normalizeReminderPrefs(prefs);
+  if (!safePrefs.enabled) {
+    return [];
+  }
+
+  const seen = firedKeys instanceof Set ? firedKeys : new Set(firedKeys || []);
+  const todayStr = todayInTz(now, timeZone);
+  const nowMins = minutesNowInTz(now, timeZone);
+  const due = [];
+
+  if (safePrefs.tasksEnabled && Array.isArray(tasks)) {
+    const leadMin = safePrefs.taskLeadMin;
+    for (const task of tasks) {
+      if (!task || task.status === 'DONE' || task.task_date !== todayStr || !task.start_time) {
+        continue;
+      }
+      const startLabel = normalizeTimeString(task.start_time);
+      const startMins = timeToMinutes(startLabel);
+      if (startMins === null) continue;
+
+      const triggerMins = Math.max(0, startMins - leadMin);
+      const staleAfterMins = Math.min(24 * 60, startMins + 15);
+      if (nowMins < triggerMins || nowMins >= staleAfterMins) continue;
+
+      const key = `task:${todayStr}:${task.id}:${leadMin}`;
+      if (seen.has(key)) continue;
+
+      const minsUntil = startMins - nowMins;
+      due.push({
+        key,
+        kind: 'task',
+        title: minsUntil <= 0 ? 'Task starting now' : 'Upcoming task',
+        body:
+          minsUntil > 0
+            ? `${task.title} at ${startLabel} (in ${minsUntil} min)`
+            : `${task.title} (${startLabel})`,
+        route: '/tasks',
+        ctaLabel: 'Open Tasks',
+      });
+    }
+  }
+
+  if (safePrefs.dailyCheckInEnabled) {
+    const checkInMins = timeToMinutes(safePrefs.checkInTime) ?? 20 * 60 + 30;
+    const key = `checkin:${todayStr}`;
+    if (nowMins >= checkInMins && !seen.has(key)) {
+      const openHabits = (habits || []).filter(
+        (h) => h && h.is_active !== false && !h.today_status,
+      ).length;
+      const waterCount = Number(todayLog?.water_count || 0);
+      const waterPending = waterCount < DEFAULT_WATER_TARGET;
+      const wrapPending = !todayLog?.wrapped_up_at;
+
+      const parts = [];
+      if (openHabits > 0) {
+        parts.push(`${openHabits} habit${openHabits === 1 ? '' : 's'} remaining`);
+      }
+      if (waterPending) {
+        parts.push(`Water ${waterCount}/${DEFAULT_WATER_TARGET}`);
+      }
+      if (wrapPending) {
+        parts.push('Wrap Up Day pending');
+      }
+
+      if (parts.length > 0) {
+        due.push({
+          key,
+          kind: 'checkin',
+          title: 'Evening check-in',
+          body: parts.join(' · '),
+          route: '/today',
+          ctaLabel: 'Open Today',
+        });
+      }
+    }
+  }
+
+  if (safePrefs.billsEnabled && Array.isArray(upcomingBills)) {
+    for (const bill of upcomingBills) {
+      if (!bill || bill.is_active === false || bill.paid_this_cycle) continue;
+      if (
+        typeof bill.days_until_due !== 'number' ||
+        bill.days_until_due < 0 ||
+        bill.days_until_due > 3
+      ) {
+        continue;
+      }
+      const key = `bill:${todayStr}:${bill.id}`;
+      if (seen.has(key)) continue;
+
+      const dueText =
+        bill.days_until_due === 0
+          ? 'due today'
+          : `due in ${bill.days_until_due} day${bill.days_until_due === 1 ? '' : 's'}`;
+      due.push({
+        key,
+        kind: 'bill',
+        title: 'Upcoming bill reminder',
+        body: `${bill.title} (${formatInrSimple(bill.amount)}) is ${dueText}`,
+        route: '/money',
+        ctaLabel: 'Open Money',
+      });
+    }
+  }
+
+  return due;
+}

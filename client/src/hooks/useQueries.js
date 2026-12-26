@@ -65,9 +65,10 @@ export function useDeleteIckPledge() {
 }
 
 // --- Habits ---
-export function useHabits() {
+export function useHabits({ enabled = true } = {}) {
   return useQuery({
     queryKey: ['habits'],
+    enabled,
     queryFn: () => api.get('/api/habits'),
   });
 }
@@ -191,10 +192,11 @@ export function useReplanTasks(beforeDate) {
   });
 }
 
-export function useTasksList({ date, q, limit }) {
+export function useTasksList({ date, q, limit, enabled = true }) {
   return useInfiniteQuery({
     queryKey: ['tasks', { date: date || 'all', q: q || '', limit: limit || null }],
     initialPageParam: null,
+    enabled,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams();
       if (date) params.set('date', date);
@@ -408,9 +410,10 @@ export function useSaveBudgets() {
 }
 
 // --- Recurring bills ---
-export function useRecurringBills() {
+export function useRecurringBills({ enabled = true } = {}) {
   return useQuery({
     queryKey: ['recurring-bills'],
+    enabled,
     queryFn: () => api.get('/api/recurring-bills'),
   });
 }
@@ -466,9 +469,11 @@ export function useCircle(weekStart) {
   });
 }
 
-export function useWeeklyReviewSummary() {
+export function useWeeklyReviewSummary({ enabled = true } = {}) {
   return useQuery({
     queryKey: ['circle', 'review-summary'],
+    enabled,
+    staleTime: 0,
     queryFn: () => api.get('/api/circle/review-summary'),
   });
 }
@@ -497,13 +502,14 @@ export function useDeleteMyCircleShare() {
 }
 
 // --- Daily logs ---
-export function useLogs({ from, to } = {}) {
+export function useLogs({ from, to, enabled = true } = {}) {
   const params = new URLSearchParams();
   if (from) params.set('from', from);
   if (to) params.set('to', to);
   const qs = params.toString();
   return useQuery({
     queryKey: ['logs', { from: from || '', to: to || '' }],
+    enabled,
     queryFn: () => api.get(`/api/logs${qs ? `?${qs}` : ''}`),
   });
 }

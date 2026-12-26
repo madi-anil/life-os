@@ -112,13 +112,15 @@ export function Select({
   placeholder = 'Select…',
   'aria-label': ariaLabel,
   className,
+  disabled = false,
 }) {
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
+    <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
         aria-label={ariaLabel}
+        disabled={disabled}
         className={cn(
-          'flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] focus-visible:outline-2',
+          'flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] focus-visible:outline-2 disabled:opacity-50 disabled:cursor-not-allowed',
           className,
         )}
       >
