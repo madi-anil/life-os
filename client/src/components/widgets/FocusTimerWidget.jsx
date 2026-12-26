@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { Link } from 'react-router';
+import { ArrowRight, Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
@@ -143,9 +144,21 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   const bloomScale = 0.25 + progress * 0.75;
 
   return (
-    <div className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]">
+    <div
+      id="today-focus-card"
+      className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold">Focus flower</h3>
+        <Link
+          to="/tasks"
+          className="group inline-flex min-h-11 items-center gap-2 font-display text-base font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+        >
+          <span>Focus flower</span>
+          <ArrowRight
+            className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </Link>
         <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
           {focusMinutes} min today
         </span>

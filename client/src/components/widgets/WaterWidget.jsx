@@ -1,4 +1,5 @@
-import { Droplets, Minus, Plus } from 'lucide-react';
+import { Link } from 'react-router';
+import { ArrowRight, Droplets, Minus, Plus } from 'lucide-react';
 import { DEFAULT_WATER_TARGET } from '@life-os/shared';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
@@ -13,12 +14,22 @@ export function WaterWidget({ date, count = 0 }) {
   }
 
   return (
-    <div className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+    <div
+      id="today-water-card"
+      className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          to="/settings"
+          className="group inline-flex min-h-11 items-center gap-2 font-display text-base font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+        >
           <Droplets className="h-5 w-5 text-[#3B82D6]" aria-hidden="true" />
-          <h3 className="font-display text-base font-semibold">Water</h3>
-        </div>
+          <span>Water</span>
+          <ArrowRight
+            className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </Link>
         <span className="text-xs font-medium text-[var(--text-muted)]">
           Goal {DEFAULT_WATER_TARGET}
         </span>

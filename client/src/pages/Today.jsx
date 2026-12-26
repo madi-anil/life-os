@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import {
+  ArrowRight,
+  Ban,
   CalendarArrowUp,
   Check,
   CheckCircle2,
@@ -37,6 +39,7 @@ import {
   useExpenseSummary,
   useGoals,
   useHabits,
+  useIcks,
   useLogHabit,
   useLogs,
   useMoveTaskStatus,
@@ -121,6 +124,7 @@ function GoalPill({ goal }) {
 }
 
 export default function Today({ user }) {
+  const navigate = useNavigate();
   const today = todayInTz(new Date(), 'Asia/Kolkata');
   const month = monthInTz(new Date(), 'Asia/Kolkata');
   const band = getSkyBand(new Date(), 'Asia/Kolkata');
@@ -131,6 +135,7 @@ export default function Today({ user }) {
   const replanQuery = useReplanTasks(today);
   const goalsQuery = useGoals();
   const habitsQuery = useHabits();
+  const icksQuery = useIcks();
   const logsQuery = useLogs({});
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
@@ -204,6 +209,19 @@ export default function Today({ user }) {
     wrapped_up_at: null,
   };
   const anchorQuote = visionQuery.data?.vision?.anchor_quote || '';
+  const visionCategories = visionQuery.data?.vision?.categories || [];
+  const visionItemCount = visionCategories.reduce(
+    (sum, category) => sum + (category.items?.length || 0),
+    0,
+  );
+  const icks = icksQuery.data?.icks || [];
+  const activeIcks = icks.filter((item) => item.is_active);
+  const pledgedTodayCount = activeIcks.filter((item) => item.pledged_today).length;
+  const savings2027 = icksQuery.data?.savings_2027 || {
+    total_inr_saved: 0,
+    total_minutes_saved: 0,
+    clean_pledge_days: 0,
+  };
 
   const isLoading =
     boardQuery.isLoading || tasksQuery.isLoading || logsQuery.isLoading || summaryQuery.isLoading;
@@ -446,98 +464,161 @@ export default function Today({ user }) {
 
   return (
     <div className="space-y-6">
-      <Sky
-        band={band}
-        progress={mountain.percent}
-        linkedDone={mountain.linkedDone}
-        linkedTotal={mountain.linkedTotal}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-medium opacity-85">{formatReadableDate(today)}</p>
-            <h1 className="mt-1 font-display text-3xl font-bold sm:text-4xl">
-              {greeting}, {user?.name?.split(' ')[0] || user?.username}
-            </h1>
-            {anchorQuote && (
-              <p className="mt-2 max-w-xl text-sm font-medium opacity-90 sm:text-base">
-                “{anchorQuote}”
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={handleOpenPlan} disabled={planDay.isPending}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              {planDay.isPending ? 'Planning…' : 'Plan my day'}
-            </Button>
-            <Button
-              variant="secondary"
-              className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
-              onClick={handleOpenWrapUp}
-            >
-              <MoonStar className="h-4 w-4" aria-hidden="true" />
-              {todayLog.wrapped_up_at ? 'Wrapped up' : 'Wrap Up Day'}
-            </Button>
-            <Button
-              variant="secondary"
-              className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
-              onClick={handleOpenWeeklyReview}
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              Weekly Review
-            </Button>
-            {undoSnapshot && (
+      <div data-tour-step="sky-hero">
+        <Sky
+          band={band}
+          progress={mountain.percent}
+          linkedDone={mountain.linkedDone}
+          linkedTotal={mountain.linkedTotal}
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-sm font-medium opacity-85">{formatReadableDate(today)}</p>
+              <h1 className="mt-1 font-display text-3xl font-bold sm:text-4xl">
+                {greeting}, {user?.name?.split(' ')[0] || user?.username}
+              </h1>
+              {anchorQuote && (
+                <Link
+                  to="/vision"
+                  className="mt-2 inline-flex max-w-xl items-center gap-1.5 text-sm font-medium opacity-90 underline-offset-4 hover:underline sm:text-base"
+                >
+                  <span>“{anchorQuote}”</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={handleOpenPlan} disabled={planDay.isPending}>
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {planDay.isPending ? 'Planning…' : 'Plan my day'}
+              </Button>
               <Button
                 variant="secondary"
                 className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
-                onClick={handleUndoPlan}
-                disabled={applySchedule.isPending}
+                onClick={handleOpenWrapUp}
               >
-                <Undo2 className="h-4 w-4" aria-hidden="true" />
-                Undo plan
+                <MoonStar className="h-4 w-4" aria-hidden="true" />
+                {todayLog.wrapped_up_at ? 'Wrapped up' : 'Wrap Up Day'}
               </Button>
-            )}
+              <Button
+                variant="secondary"
+                className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
+                onClick={handleOpenWeeklyReview}
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                Weekly Review
+              </Button>
+              {undoSnapshot && (
+                <Button
+                  variant="secondary"
+                  className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
+                  onClick={handleUndoPlan}
+                  disabled={applySchedule.isPending}
+                >
+                  <Undo2 className="h-4 w-4" aria-hidden="true" />
+                  Undo plan
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Frosted-glass Today summary strip over the Seasonal Sky hero */}
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
-              Today’s tasks
-            </p>
-            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
-              {doneTodayCount} / {todayTasks.length}
-            </p>
+          {/* Frosted-glass Today summary strip over the Seasonal Sky hero */}
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => navigate('/tasks')}
+              className="sky-glass-card group min-w-0 rounded-xl px-3.5 py-2.5 text-left transition-opacity hover:opacity-95 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  Today’s tasks
+                </p>
+                <ArrowRight
+                  className="h-3.5 w-3.5 opacity-70 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+                {doneTodayCount} / {todayTasks.length}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/board')}
+              className="sky-glass-card group min-w-0 rounded-xl px-3.5 py-2.5 text-left transition-opacity hover:opacity-95 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  Doing now
+                </p>
+                <ArrowRight
+                  className="h-3.5 w-3.5 opacity-70 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+                {doingNow.length} / 3
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('today-water-card')?.scrollIntoView({ block: 'nearest' })
+              }
+              className="sky-glass-card group min-w-0 rounded-xl px-3.5 py-2.5 text-left transition-opacity hover:opacity-95 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  Water
+                </p>
+                <ArrowRight
+                  className="h-3.5 w-3.5 opacity-70 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+                {todayLog.water_count} / {DEFAULT_WATER_TARGET}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('today-focus-card')?.scrollIntoView({ block: 'nearest' })
+              }
+              className="sky-glass-card group min-w-0 rounded-xl px-3.5 py-2.5 text-left transition-opacity hover:opacity-95 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  Focus
+                </p>
+                <ArrowRight
+                  className="h-3.5 w-3.5 opacity-70 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+                {todayLog.focus_minutes}m
+              </p>
+            </button>
           </div>
-          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
-              Doing now
-            </p>
-            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
-              {doingNow.length} / 3
-            </p>
-          </div>
-          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Water</p>
-            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
-              {todayLog.water_count} / {DEFAULT_WATER_TARGET}
-            </p>
-          </div>
-          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Focus</p>
-            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
-              {todayLog.focus_minutes}m
-            </p>
-          </div>
-        </div>
-      </Sky>
+        </Sky>
+      </div>
 
       {/* 2027 Goals progress bar strip */}
       <section aria-label="2027 Goals" className="flat-panel rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Target className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
-            <h2 className="font-display text-lg font-semibold">2027 Goals</h2>
+            <Link
+              to="/tasks"
+              className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+            >
+              <Target className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+              <span>2027 Goals</span>
+              <ArrowRight
+                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
             <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
               {goals.length} / {MAX_GOALS_PER_USER}
             </span>
@@ -665,16 +746,22 @@ export default function Today({ user }) {
       )}
 
       {/* Main layout: Timeline + Doing now (max 3) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div data-tour-step="today-work" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="flat-panel min-w-0 rounded-2xl p-5 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold">Timeline</h2>
             <Link
               to="/tasks"
-              className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+              className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
             >
-              Manage tasks
+              <span>Timeline</span>
+              <ArrowRight
+                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </Link>
+            <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+              {scheduledTasks.length} scheduled
+            </span>
           </div>
 
           {scheduledTasks.length === 0 ? (
@@ -730,7 +817,16 @@ export default function Today({ user }) {
 
         <section className="flat-panel min-w-0 rounded-2xl p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold">Doing now</h2>
+            <Link
+              to="/board"
+              className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+            >
+              <span>Doing now</span>
+              <ArrowRight
+                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
             <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
               {doingNow.length} / 3
             </span>
@@ -792,12 +888,27 @@ export default function Today({ user }) {
       </section>
 
       {/* Anti-Fragile Habits check-in card */}
-      <section aria-label="Habits" className="flat-panel rounded-2xl p-5">
+      <section
+        id="today-habits-card"
+        data-tour-step="today-habits"
+        aria-label="Habits"
+        className="flat-panel rounded-2xl p-5"
+      >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Flame className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+          <div className="flex items-start gap-2">
+            <Flame className="mt-1.5 h-5 w-5 shrink-0 text-[#F2A61D]" aria-hidden="true" />
             <div>
-              <h2 className="font-display text-lg font-semibold">Habits</h2>
+              <button
+                type="button"
+                onClick={() => navigate('/circle')}
+                className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+              >
+                <span>Habits</span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </button>
               <p className="text-xs text-[var(--text-muted)]">
                 Gentle strength % · miss a day without resetting, or freeze 1 day per week.
               </p>
@@ -929,6 +1040,83 @@ export default function Today({ user }) {
           </ul>
         )}
       </section>
+
+      {/* Vision Board & Ick List quick-jump cards */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section aria-label="Vision Board summary" className="flat-panel min-w-0 rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              to="/vision"
+              className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+            >
+              <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+              <span>Vision Board</span>
+              <ArrowRight
+                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
+            <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
+              {visionItemCount} item{visionItemCount === 1 ? '' : 's'}
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
+            {anchorQuote
+              ? `“${anchorQuote}”`
+              : 'Set your 2027 anchor quote, pin inspiration, and export a 365-dot lockscreen wallpaper.'}
+          </p>
+          <p className="mt-3 text-xs font-medium tabular-nums text-[var(--text-muted)]">
+            Mountain climb: {mountain.linkedDone} / {mountain.linkedTotal} linked tasks done (
+            {mountain.percent}%)
+          </p>
+        </section>
+
+        <section aria-label="Ick List summary" className="flat-panel min-w-0 rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/icks')}
+              className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+            >
+              <Ban className="h-5 w-5 text-[var(--rose-text)]" aria-hidden="true" />
+              <span>Ick List</span>
+              <ArrowRight
+                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </button>
+            <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
+              {activeIcks.length} active
+            </span>
+          </div>
+          {icksQuery.isLoading ? (
+            <p className="mt-2 text-sm text-[var(--text-muted)]">Loading icks…</p>
+          ) : icksQuery.isError ? (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="text-sm text-[var(--rose-text)]">Could not load ick summary.</p>
+              <Button variant="outline" size="sm" onClick={() => icksQuery.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : activeIcks.length === 0 ? (
+            <p className="mt-2 text-sm text-[var(--text-muted)]">
+              Name habits to drop, build counter-goals, and track rupees &amp; minutes saved in
+              2027.
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-display text-2xl font-bold tabular-nums text-[var(--leaf-text)]">
+                {formatINR(savings2027.total_inr_saved)}
+              </p>
+              <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                {pledgedTodayCount}/{activeIcks.length} pledged today ·{' '}
+                {savings2027.clean_pledge_days} clean day
+                {savings2027.clean_pledge_days === 1 ? '' : 's'}
+              </p>
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Spending snapshot */}
       <SpendingWidget

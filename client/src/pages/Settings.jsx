@@ -1,10 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Bell, Download, KeyRound, Laptop, Palette, Smartphone, Sparkles, X } from 'lucide-react';
+import {
+  Bell,
+  Compass,
+  Download,
+  KeyRound,
+  Laptop,
+  Palette,
+  Smartphone,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { REMINDER_LEAD_OPTIONS, THEME_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
 import { dispatchTestReminder } from '../components/ReminderManager.jsx';
+import { dispatchReplayTour } from '../lib/tour.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
 import {
   INSTALL_DISMISSED_KEY,
@@ -419,6 +430,25 @@ export default function Settings({ user }) {
           </div>
         </section>
       )}
+
+      {/* Quick Guided Tour */}
+      <section aria-label="Guided tour" className="flat-panel rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Compass className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">App tour</h2>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Walk through Today’s dashboard, quick links, habits, and Settings tips anytime.
+            </p>
+          </div>
+          <Button variant="outline" onClick={dispatchReplayTour}>
+            <Compass className="h-4 w-4" aria-hidden="true" />
+            Replay Tour
+          </Button>
+        </div>
+      </section>
 
       {/* Export data */}
       <section className="flat-panel rounded-2xl p-5">

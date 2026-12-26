@@ -10,21 +10,20 @@ export function SpendingWidget({ month, summary, budgets = [] }) {
   const maxVal = Math.max(1, ...byCategory.map((c) => c.total));
 
   return (
-    <div className="flat-panel rounded-2xl p-5">
+    <div data-tour-step="today-spending" className="flat-panel rounded-2xl p-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Wallet className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
-          <h3 className="font-display text-base font-semibold">
-            {formatMonthLabel(month)} spending
-          </h3>
-        </div>
         <Link
           to="/money"
-          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-[var(--text)] underline-offset-4 hover:underline"
+          className="group inline-flex min-h-11 items-center gap-2 font-display text-base font-semibold text-[var(--text)] underline-offset-4 hover:underline"
         >
-          Open
-          <ArrowRight className="h-4 w-4" />
+          <Wallet className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
+          <span>{formatMonthLabel(month)} spending</span>
+          <ArrowRight
+            className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
         </Link>
+        <span className="text-xs font-medium text-[var(--text-muted)]">Money</span>
       </div>
 
       <p className="mt-1 font-display text-3xl font-bold tabular-nums">{formatINR(total)}</p>

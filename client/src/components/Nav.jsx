@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { NavLink } from 'react-router';
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router';
 import {
   Ban,
   CalendarCheck,
   Kanban,
   LogOut,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Shield,
   Sparkles,
@@ -14,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Drawer } from './ui/primitives.jsx';
+import { getNavCollapsed, setNavCollapsed } from '../lib/navPrefs.js';
 import { cn } from '../lib/utils.js';
 import { useLogout } from '../hooks/useAuth.js';
 
@@ -31,13 +34,16 @@ const SECONDARY_LINKS = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
-function SidebarItem({ to, label, icon: Icon }) {
+function SidebarItem({ to, label, icon: Icon, collapsed = false }) {
   return (
     <NavLink
       to={to}
+      title={collapsed ? label : undefined}
+      aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         cn(
-          'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
+          'flex min-h-11 items-center rounded-lg py-2 text-sm font-medium transition-colors duration-150',
+          collapsed ? 'justify-center px-2' : 'gap-3 px-3',
           isActive
             ? 'bg-[#F2A61D] text-[#14213D]'
             : 'text-[var(--text)] hover:bg-[var(--surface-muted)]',
@@ -45,14 +51,24 @@ function SidebarItem({ to, label, icon: Icon }) {
       }
     >
       <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
+      {!collapsed && <span className="truncate">{label}</span>}
     </NavLink>
   );
 }
 
 export function Nav({ user }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => getNavCollapsed());
+  const location = useLocation();
   const logout = useLogout();
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location.pathname]);
+
+  function handleToggleCollapsed() {
+    setCollapsed((prev) => setNavCollapsed(!prev));
+  }
 
   const secondary =
     user?.role === 'admin'
@@ -67,41 +83,81 @@ export function Nav({ user }) {
   return (
     <>
       {/* Desktop sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:pr-4 lg:pt-[max(1rem,env(safe-area-inset-top))] lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:pl-[max(1rem,env(safe-area-inset-left))] lg:sticky lg:top-0 lg:h-screen">
-        <div className="mb-6 flex items-center gap-2.5 px-2 pt-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14213D] text-[#F2A61D] font-display font-bold text-sm">
-            27
+      <aside
+        data-tour-step="main-nav"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        className={cn(
+          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:pt-[max(1rem,env(safe-area-inset-top))] lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:sticky lg:top-0 lg:h-screen transition-[width] duration-150',
+          collapsed
+            ? 'lg:w-20 lg:px-2.5 lg:pl-[max(0.625rem,env(safe-area-inset-left))]'
+            : 'lg:w-60 lg:pr-4 lg:pl-[max(1rem,env(safe-area-inset-left))]',
+        )}
+      >
+        <div
+          className={cn(
+            'mb-6 flex items-center pt-1',
+            collapsed ? 'flex-col gap-2' : 'justify-between gap-2 px-1',
+          )}
+        >
+          <div className={cn('flex items-center gap-2.5', collapsed && 'justify-center')}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14213D] text-[#F2A61D] font-display font-bold text-sm">
+              27
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold leading-tight text-[var(--text)]">
+                  Life-OS
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">2027 planner</p>
+              </div>
+            )}
           </div>
-          <div>
-            <p className="font-display text-base font-bold leading-tight text-[var(--text)]">
-              Life-OS
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">2027 planner</p>
-          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleCollapsed}
+            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand menu' : 'Collapse menu'}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-1">
           {PRIMARY_LINKS.map((item) => (
-            <SidebarItem key={item.to} {...item} />
+            <SidebarItem key={item.to} {...item} collapsed={collapsed} />
           ))}
           <div className="my-3 border-t border-[var(--border)]" />
           {secondary.map((item) => (
-            <SidebarItem key={item.to} {...item} />
+            <SidebarItem key={item.to} {...item} collapsed={collapsed} />
           ))}
         </nav>
 
         <div className="mt-4 border-t border-[var(--border)] pt-3">
-          <div className="mb-2 px-2">
-            <p className="truncate text-sm font-semibold text-[var(--text)]">{user?.name}</p>
-            <p className="truncate text-xs text-[var(--text-muted)]">@{user?.username}</p>
-          </div>
+          {!collapsed && (
+            <div className="mb-2 px-2">
+              <p className="truncate text-sm font-semibold text-[var(--text)]">{user?.name}</p>
+              <p className="truncate text-xs text-[var(--text-muted)]">@{user?.username}</p>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleLogout}
-            className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
+            title={collapsed ? 'Log out' : undefined}
+            aria-label={collapsed ? 'Log out' : undefined}
+            className={cn(
+              'flex min-h-11 w-full items-center rounded-lg text-sm font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer',
+              collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+            )}
           >
-            <LogOut className="h-5 w-5" aria-hidden="true" />
-            <span>Log out</span>
+            <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {!collapsed && <span>Log out</span>}
           </button>
         </div>
       </aside>

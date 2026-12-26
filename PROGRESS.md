@@ -110,16 +110,24 @@
 - **Device-aware install banner & standalone auto-hide (`client/src/lib/installBanner.js`, `client/src/main.jsx`, `client/src/pages/Settings.jsx`, `BUILD.md`):**
   - Replaced the iPhone-only Settings tip with `resolveInstallBanner` and `isStandaloneMode` so iPhone/iPad Safari, Android Chrome/Edge (with an inline `Install` button when `beforeinstallprompt` is captured via `initInstallPromptCapture()` at startup), Desktop Chrome/Edge, and Mac Safari each see tailored instructions, while already-installed standalone sessions (`(display-mode: standalone)` or `navigator.standalone === true`) hide the banner automatically.
   - Kept the existing `flat-panel` card styling, `Smartphone` / `Laptop` icon badge, and `localStorage`-persisted dismiss (`×`) button; added `server/tests/unit/installBanner.test.js` and verified all variants, dismissal, standalone hiding, and `390×844` / `1440×900` light & dark layouts in Playwright.
+- **Upgrade Cycle Plan & Phase 1 — Core UX, Navigation & Onboarding (`BUILD.md`, `Nav.jsx`, `Today.jsx`, `TourOverlay.jsx`, `Settings.jsx`):**
+  - Inspected the existing codebase, flagged migration/route/test conflicts, and recorded the approved upgrade cycle plan (Phases 1–4 + Custom Moderator Portal Path, Moderator Read-Only Dashboard View, and Compact Today Calendar) in `BUILD.md`.
+  - **1.1 Device-aware install banner:** Already shipped at `b5ff382` and kept intact.
+  - **1.2 Collapsible navigation menu:** Added a desktop expand/collapse rail toggle (`lg:w-60` <-> `lg:w-20` icon-only with tooltips/labels) in `client/src/components/Nav.jsx` backed by `client/src/lib/navPrefs.js` (`localStorage` key `life-os-nav-collapsed`), keeping the mobile drawer closed by default and closing on navigation.
+  - **1.3 Dynamic Today dashboard cards:** Updated `client/src/pages/Today.jsx`, `WaterWidget.jsx`, `MoodWidget.jsx`, `FocusTimerWidget.jsx`, and `SpendingWidget.jsx` so every section card header has a clickable arrow link (`2027 Goals` -> `/tasks`, `Timeline` -> `/tasks`, `Doing now` -> `/board`, `Vision Board` card & hero anchor -> `/vision`, `Ick List` card -> `/icks`, `Spending` -> `/money`, `Water` -> `/settings`, `Focus` -> `/tasks`, `Habits` -> `/circle`, `Mood pixel` -> expandable month strip), with Diary card deferred to Phase 3 when `/diary` is added.
+  - **1.4 Versioned onboarding & "What's New" tour:** Created `client/src/lib/tour.js` (`CURRENT_TOUR_VERSION = '1.0'`, `SEEN_TOUR_VERSION_KEY = 'life-os-seen-tour-version'`, `resolveTourPlan`) and `client/src/components/TourOverlay.jsx` (non-blocking spotlight card with `Next` / `Back` / `Skip` and `[data-tour-active="true"]` outline), mounted in `AppShell.jsx`, wired `"Replay Tour"` in `Settings.jsx`, added unit tests in `server/tests/unit/phase1Ux.test.js`, and verified across `1440×900` and `390×844` (light & dark) in Playwright with zero console errors or horizontal overflow.
 
-## Next (Owner Action Required — External Services & Live Checks)
+## Next (Awaiting Owner Review of Phase 1 Before Proceeding)
 
-1. Push `main` when ready and ensure GitHub Actions CI passes.
-2. Create a Neon Free Postgres project in AWS Singapore (`ap-southeast-1`) and obtain real Cloudflare Turnstile and Cloudinary credentials, then deploy via Render Blueprint (`render.yaml`, creating `life-os-2027`).
-3. Set `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL) in Render Environment, match `PASSCODE_PEPPER` between Render Environment and `.env`, and run `npm run migrate` and `npm run seed:admin`.
-4. Add your `onrender.com` hostname to Turnstile, then verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and real iPhone Safari (WebKit) wallpaper export.
-5. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
-6. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT` set to Neon direct URL + `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and verify a restore drill against a fresh Neon branch/DB (Neon free tier keeps 6 hours of PITR history).
-7. Run `load/k6-life-os.js` once against the live Render deployment (without Redis, then with optional Render Key Value) after a warm-up request, deleting the 20 test users afterward.
+1. Review Phase 1 UI/UX (`390 px` & `1440 px`, light & dark) and confirm choices for Phases 2–4 & the 3 scoped updates (`005`–`007` chronological migrations vs `005_diary.sql` ordering, keeping `/api/admin/*` alias alongside `/api/moderator/*`).
+2. Implement **Phase 2** (6 Mood Pixel emojis + `🗓️ Month` grid toggle, per-user opt-in Settings Add-ons for Water & Bath, Day-Before Carry-Over Flashcard on login), **Phase 3** (Private Daily Diary `/api/diary` + `/diary` + Today Diary preview card), **Phase 4** (Quick Capture bar, cold-start wake-up UX, JSON/Markdown export, opt-in Circle recap), and the **3 Scoped Updates** (Moderator `/moderator` portal + logged read-only preview + Compact Today Calendar with `.ics` export).
+3. Push `main` when ready and ensure GitHub Actions CI passes.
+4. Create a Neon Free Postgres project in AWS Singapore (`ap-southeast-1`) and obtain real Cloudflare Turnstile and Cloudinary credentials, then deploy via Render Blueprint (`render.yaml`, creating `life-os-2027`).
+5. Set `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL) in Render Environment, match `PASSCODE_PEPPER` between Render Environment and `.env`, and run `npm run migrate` and `npm run seed:admin`.
+6. Add your `onrender.com` hostname to Turnstile, then verify live `/health`, `/health/db`, cookies, Turnstile CAPTCHA, Cloudinary image upload, and real iPhone Safari (WebKit) wallpaper export.
+7. Run `npm run smoke:live` with a test account (`LIVE_URL`, `SMOKE_USERNAME`, `SMOKE_PASSCODE`).
+8. Configure GitHub Actions secrets (`DATABASE_URL_DIRECT` set to Neon direct URL + `BACKUP_PASSPHRASE`), run `.github/workflows/backup.yml` once, and verify a restore drill against a fresh Neon branch/DB (Neon free tier keeps 6 hours of PITR history).
+9. Run `load/k6-life-os.js` once against the live Render deployment (without Redis, then with optional Render Key Value) after a warm-up request, deleting the 20 test users afterward.
 
 ## Skipped / Deferred
 
