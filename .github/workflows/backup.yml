@@ -1,9 +1,9 @@
-# Nightly PostgreSQL backup for Render Postgres (Free tier precaution):
-# - DATABASE_URL_DIRECT secret MUST be the Render Postgres External Database URL
-#   (Internal URLs do not resolve outside Render's private network; ?sslmode=require recommended).
-# - Render free Postgres expires 30 days after creation (+14-day grace period to upgrade) and
-#   includes no automatic Render backups. Keep this workflow active, remind members to export
-#   via Settings (/api/me/export), and verify a restore into a fresh database before day 30.
+# Nightly PostgreSQL backup for Neon Free Postgres (AWS Singapore):
+# - DATABASE_URL_DIRECT secret MUST be the Neon direct (non-pooler) connection string
+#   (e.g. postgresql://user:pass@ep-....ap-southeast-1.aws.neon.tech/neondb?sslmode=require).
+# - Neon's free tier keeps only 6 hours of PITR history. Keep this nightly workflow active,
+#   remind members to export via Settings (/api/me/export), and verify a restore into a
+#   fresh database before inviting members.
 name: Nightly Database Backup
 
 on:
@@ -22,7 +22,7 @@ jobs:
       - name: Check secrets
         run: |
           if [ -z "$DATABASE_URL_DIRECT" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "DATABASE_URL_DIRECT (Render External URL) and BACKUP_PASSPHRASE secrets are required."
+            echo "DATABASE_URL_DIRECT (Neon direct URL) and BACKUP_PASSPHRASE secrets are required."
             exit 1
           fi
 

@@ -29,6 +29,7 @@ function formatTask(row) {
   return {
     id: row.id,
     ick_id: row.ick_id,
+    goal_id: row.goal_id,
     title: row.title,
     on_board: row.on_board,
     status: row.status,
@@ -75,6 +76,17 @@ async function ensureIckOwnedByUser(queryable, userId, ickId) {
   }
 }
 
+async function ensureGoalOwnedByUser(queryable, userId, goalId) {
+  if (!goalId) return;
+  const { rows } = await queryable.query('SELECT id FROM goals WHERE id = $1 AND user_id = $2', [
+    goalId,
+    userId,
+  ]);
+  if (!rows[0]) {
+    throw new AppError(404, 'Linked goal not found');
+  }
+}
+
 function escapeLikePattern(text) {
   return String(text).replace(/[\\%_]/g, '\\$&');
 }
@@ -91,7 +103,7 @@ function computeAutoEndTime(startTime, durationMin, fieldPath = null) {
   return endMins < 24 * 60 ? minutesToTime(endMins) : '23:59';
 }
 
-const TASK_COLS = `id, ick_id, title, on_board, status, task_date, start_time, end_time,
+const TASK_COLS = `id, ick_id, goal_id, title, on_board, status, task_date, start_time, end_time,
                    duration_min, energy_level, created_at, updated_at`;
 
 export function createTasksRouter({ pool, config, requireAuth }) {
@@ -168,6 +180,15 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       values.push(query.date);
     }
 
+    if (query.before) {
+      conditions.push(`task_date IS NOT NULL AND task_date < $${idx++}::date`);
+      values.push(query.before);
+    }
+
+    if (query.openOnly === true) {
+      conditions.push(`status <> 'DONE'`);
+    }
+
     if (query.q) {
       conditions.push(`title ILIKE $${idx++} ESCAPE '\\'`);
       values.push(`%${escapeLikePattern(query.q)}%`);
@@ -207,6 +228,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
   router.post('/', async (req, res) => {
     const body = validate(taskCreateSchema, req.body);
     await ensureIckOwnedByUser(pool, req.user.id, body.ick_id);
+    await ensureGoalOwnedByUser(pool, req.user.id, body.goal_id);
 
     let computedEnd = body.end_time ?? null;
     if (body.start_time && !computedEnd) {
@@ -216,6 +238,7 @@ export function createTasksRouter({ pool, config, requireAuth }) {
     const params = [
       req.user.id,
       body.ick_id ?? null,
+      body.goal_id ?? null,
       body.title,
       body.on_board,
       body.task_date ?? null,
@@ -229,8 +252,8 @@ export function createTasksRouter({ pool, config, requireAuth }) {
     if (body.id) {
       // Safe idempotent retry with client-supplied UUID.
       await pool.query(
-        `INSERT INTO tasks (id, user_id, ick_id, title, on_board, task_date, start_time, end_time, duration_min, energy_level)
-         VALUES ($10, $1, $2, $3, $4, $5::date, $6::time, $7::time, $8, $9)
+        `INSERT INTO tasks (id, user_id, ick_id, goal_id, title, on_board, task_date, start_time, end_time, duration_min, energy_level)
+         VALUES ($11, $1, $2, $3, $4, $5, $6::date, $7::time, $8::time, $9, $10)
          ON CONFLICT (id) DO NOTHING`,
         [...params, body.id],
       );
@@ -244,8 +267,8 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       row = found.rows[0];
     } else {
       const inserted = await pool.query(
-        `INSERT INTO tasks (user_id, ick_id, title, on_board, task_date, start_time, end_time, duration_min, energy_level)
-         VALUES ($1, $2, $3, $4, $5::date, $6::time, $7::time, $8, $9)
+        `INSERT INTO tasks (user_id, ick_id, goal_id, title, on_board, task_date, start_time, end_time, duration_min, energy_level)
+         VALUES ($1, $2, $3, $4, $5, $6::date, $7::time, $8::time, $9, $10)
          RETURNING ${TASK_COLS}`,
         params,
       );
@@ -607,6 +630,9 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       if (body.ick_id !== undefined && body.ick_id !== null) {
         await ensureIckOwnedByUser(client, req.user.id, body.ick_id);
       }
+      if (body.goal_id !== undefined && body.goal_id !== null) {
+        await ensureGoalOwnedByUser(client, req.user.id, body.goal_id);
+      }
 
       const nextStart =
         body.start_time !== undefined ? body.start_time : normalizeTimeString(existing.start_time);
@@ -629,6 +655,10 @@ export function createTasksRouter({ pool, config, requireAuth }) {
       if (body.ick_id !== undefined) {
         fields.push(`ick_id = $${idx++}::uuid`);
         values.push(body.ick_id);
+      }
+      if (body.goal_id !== undefined) {
+        fields.push(`goal_id = $${idx++}::uuid`);
+        values.push(body.goal_id);
       }
       if (body.on_board !== undefined) {
         fields.push(`on_board = $${idx++}`);

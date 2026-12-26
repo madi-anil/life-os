@@ -259,7 +259,7 @@ export function Sky({
     >
       {seasonalEnabled && <SeasonalOverlay season={activeSeason} band={activeBand} />}
 
-      <div className="relative z-10 p-6 sm:p-8">
+      <div className="relative z-10 py-6 pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] sm:py-8 sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))]">
         {children}
         {showProgressLabel && (
           <p className={cn('mt-4 text-sm font-medium', BAND_MUTED[activeBand])}>

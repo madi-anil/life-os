@@ -19,13 +19,13 @@ export function AppShell({ user }) {
           <div
             role="status"
             aria-live="polite"
-            className="border-b border-[var(--border)] bg-[#F2A61D] px-4 py-2 text-center text-sm font-medium text-[#14213D]"
+            className="border-b border-[var(--border)] bg-[#F2A61D] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-sm font-medium text-[#14213D]"
           >
             Waking the server…
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-10 lg:pt-7">
+        <main className="mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:pt-[max(1.75rem,env(safe-area-inset-top))]">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}

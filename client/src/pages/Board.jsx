@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   DndContext,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   closestCorners,
   useDraggable,
@@ -9,28 +9,58 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { ArrowLeft, ArrowRight, GripVertical, Kanban, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ALLOWED_TRANSITIONS, WIP_LIMIT } from '@life-os/shared';
-import { useBoard, useCreateTask, useDeleteTask, useMoveTaskStatus } from '../hooks/useQueries.js';
+import {
+  useBoard,
+  useCreateTask,
+  useDeleteTask,
+  useGoals,
+  useMoveTaskStatus,
+} from '../hooks/useQueries.js';
 import { BoardSkeleton, EmptyState, ErrorState } from '../components/states/States.jsx';
-import { Button, Input, Label, ResponsiveSheet } from '../components/ui/primitives.jsx';
+import { Button, Input, Label, ResponsiveSheet, Select } from '../components/ui/primitives.jsx';
 import { STATUS_LABELS } from '../lib/constants.js';
 import { cn, newUuid } from '../lib/utils.js';
 
 const COLUMNS = ['TODO', 'IN_PROGRESS', 'DONE'];
+const NO_GOAL_VALUE = '__none__';
 
-function BoardCard({ card, onMove, onDelete }) {
+const GOAL_COLOR_STYLES = {
+  marigold: {
+    dot: '#F2A61D',
+    pill: 'bg-[#F2A61D]/18 text-[#925E04] dark:text-[#FFD27D] border-[#F2A61D]/40',
+  },
+  leaf: {
+    dot: '#2F9E74',
+    pill: 'bg-[#2F9E74]/18 text-[#1D6E4F] dark:text-[#7CE5BC] border-[#2F9E74]/40',
+  },
+  sky: {
+    dot: '#3B82D6',
+    pill: 'bg-[#3B82D6]/16 text-[#1E569E] dark:text-[#93C5FD] border-[#3B82D6]/40',
+  },
+  dusk: {
+    dot: '#6D59A8',
+    pill: 'bg-[#6D59A8]/18 text-[#48377D] dark:text-[#C4B5FD] border-[#6D59A8]/40',
+  },
+  rose: {
+    dot: '#D6455D',
+    pill: 'bg-[#D6455D]/16 text-[#A3273D] dark:text-[#FDA4AF] border-[#D6455D]/40',
+  },
+};
+
+function BoardCard({ card, goal, onMove, onDelete }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: card.id,
     data: { status: card.status },
   });
 
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-    : undefined;
+  const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined;
 
   const allowed = ALLOWED_TRANSITIONS[card.status] || [];
+  const goalStyle = goal ? GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold : null;
 
   return (
     <article
@@ -55,8 +85,23 @@ function BoardCard({ card, onMove, onDelete }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--text)]">{card.title}</p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {card.energy_level} energy · {card.duration_min}m{card.ick_id ? ' · Goal link' : ''}
+            {card.energy_level} energy · {card.duration_min}m{card.ick_id ? ' · Ick counter' : ''}
           </p>
+          {goal && goalStyle && (
+            <span
+              className={cn(
+                'mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+                goalStyle.pill,
+              )}
+            >
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: goalStyle.dot }}
+                aria-hidden="true"
+              />
+              <span className="truncate">{goal.title}</span>
+            </span>
+          )}
         </div>
 
         <button
@@ -91,7 +136,7 @@ function BoardCard({ card, onMove, onDelete }) {
   );
 }
 
-function BoardColumn({ status, cards, count, hasMoreDone, onMove, onDelete }) {
+function BoardColumn({ status, cards, count, hasMoreDone, goalsById, onMove, onDelete }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const wipFull = status === 'IN_PROGRESS' && count >= WIP_LIMIT;
 
@@ -127,7 +172,13 @@ function BoardColumn({ status, cards, count, hasMoreDone, onMove, onDelete }) {
           </p>
         ) : (
           cards.map((card) => (
-            <BoardCard key={card.id} card={card} onMove={onMove} onDelete={onDelete} />
+            <BoardCard
+              key={card.id}
+              card={card}
+              goal={card.goal_id ? goalsById.get(card.goal_id) : null}
+              onMove={onMove}
+              onDelete={onDelete}
+            />
           ))
         )}
         {hasMoreDone && (
@@ -142,17 +193,22 @@ function BoardColumn({ status, cards, count, hasMoreDone, onMove, onDelete }) {
 
 export default function Board() {
   const boardQuery = useBoard();
+  const goalsQuery = useGoals();
   const createTask = useCreateTask();
   const moveStatus = useMoveTaskStatus();
   const deleteTask = useDeleteTask();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [title, setTitle] = useState('');
+  const [goalId, setGoalId] = useState(NO_GOAL_VALUE);
   const [draftId, setDraftId] = useState(newUuid);
 
+  const goals = useMemo(() => goalsQuery.data?.goals || [], [goalsQuery.data]);
+  const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
+
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
   );
 
   if (boardQuery.isLoading) return <BoardSkeleton />;
@@ -192,10 +248,12 @@ export default function Board() {
         id: draftId,
         title: title.trim(),
         on_board: true,
+        goal_id: goalId === NO_GOAL_VALUE ? null : goalId,
         duration_min: 30,
         energy_level: 'medium',
       });
       setTitle('');
+      setGoalId(NO_GOAL_VALUE);
       setDraftId(newUuid());
       setSheetOpen(false);
       toast.success('Card added to To Do');
@@ -217,6 +275,7 @@ export default function Board() {
           onClick={() => {
             setDraftId(newUuid());
             setTitle('');
+            setGoalId(NO_GOAL_VALUE);
             setSheetOpen(true);
           }}
         >
@@ -243,6 +302,7 @@ export default function Board() {
                 cards={columns[status]}
                 count={counts[status]}
                 hasMoreDone={status === 'DONE' && hasMoreDone}
+                goalsById={goalsById}
                 onMove={handleMove}
                 onDelete={handleDelete}
               />
@@ -266,6 +326,18 @@ export default function Board() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Ship week 1 habit streak"
               required
+            />
+          </div>
+          <div>
+            <Label>2027 Goal (optional)</Label>
+            <Select
+              value={goalId}
+              onValueChange={setGoalId}
+              aria-label="2027 Goal"
+              options={[
+                { value: NO_GOAL_VALUE, label: 'None' },
+                ...goals.map((g) => ({ value: g.id, label: g.title })),
+              ]}
             />
           </div>
           <div className="flex justify-end gap-2">

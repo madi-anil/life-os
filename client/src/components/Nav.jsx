@@ -10,6 +10,7 @@ import {
   Shield,
   Sparkles,
   SunMedium,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { Drawer } from './ui/primitives.jsx';
@@ -26,6 +27,7 @@ const PRIMARY_LINKS = [
 const SECONDARY_LINKS = [
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },
+  { to: '/circle', label: 'Circle', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -65,7 +67,7 @@ export function Nav({ user }) {
   return (
     <>
       {/* Desktop sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:p-4 lg:sticky lg:top-0 lg:h-screen">
+      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:pr-4 lg:pt-[max(1rem,env(safe-area-inset-top))] lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:pl-[max(1rem,env(safe-area-inset-left))] lg:sticky lg:top-0 lg:h-screen">
         <div className="mb-6 flex items-center gap-2.5 px-2 pt-1">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14213D] text-[#F2A61D] font-display font-bold text-sm">
             27
@@ -107,7 +109,7 @@ export function Nav({ user }) {
       {/* Mobile / tablet bottom tab bar (< 1024px) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--border)] bg-[var(--surface)] px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--border)] bg-[var(--surface)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {PRIMARY_LINKS.map((item) => {
           const Icon = item.icon;
@@ -153,7 +155,7 @@ export function Nav({ user }) {
       </nav>
 
       <Drawer open={moreOpen} onOpenChange={setMoreOpen} title="More">
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 pb-[env(safe-area-inset-bottom)]">
           {secondary.map((item) => {
             const Icon = item.icon;
             return (

@@ -86,8 +86,26 @@ export function createCache(redisUrl, logger) {
   };
 }
 
-export function expenseSummaryCacheKey(userId, month) {
-  return `expense-summary:${userId}:${month}`;
+export function budgetVersionCacheKey(userId) {
+  return `budget-ver:${userId}`;
+}
+
+export async function getBudgetVersion(cache, userId) {
+  if (!cache?.getJson) return 0;
+  const rec = await cache.getJson(budgetVersionCacheKey(userId));
+  return Number(rec?.v || 0);
+}
+
+export async function bumpBudgetVersion(cache, userId) {
+  if (!cache?.setJson) return 0;
+  const cur = await getBudgetVersion(cache, userId);
+  const next = Math.max(cur + 1, Date.now());
+  await cache.setJson(budgetVersionCacheKey(userId), { v: next }, 3600);
+  return next;
+}
+
+export function expenseSummaryCacheKey(userId, month, budgetVer = 0) {
+  return `expense-summary:${userId}:${month}:b${budgetVer}`;
 }
 
 export function visionBoardCacheKey(userId, year) {

@@ -1,13 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRunCommand } from '../hooks/useQueries.js';
 import { Button, Input } from './ui/primitives.jsx';
 
+function isEditableElement(el) {
+  if (!el) return false;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(el.isContentEditable);
+}
+
 export function CommandBar({ date }) {
   const [text, setText] = useState('');
   const [matches, setMatches] = useState(null);
+  const inputRef = useRef(null);
   const runCommand = useRunCommand();
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.key?.toLowerCase() !== 'k') return;
+      if (isEditableElement(document.activeElement)) return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   async function execute(cmdText, selectedTaskId) {
     try {
@@ -43,12 +64,13 @@ export function CommandBar({ date }) {
             aria-hidden="true"
           />
           <Input
+            ref={inputRef}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
               if (matches) setMatches(null);
             }}
-            placeholder='Try "move lunch to 2 PM", "add gym at 6 PM", or "done report"'
+            placeholder='Try "move lunch to 2 PM", "add gym at 6 PM", or "done report" (Ctrl+K)'
             aria-label="Command bar"
             className="pl-9"
           />

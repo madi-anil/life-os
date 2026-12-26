@@ -13,6 +13,7 @@ const Board = lazy(() => import('./pages/Board.jsx'));
 const VisionBoard = lazy(() => import('./pages/VisionBoard.jsx'));
 const IckList = lazy(() => import('./pages/IckList.jsx'));
 const Money = lazy(() => import('./pages/Money.jsx'));
+const Circle = lazy(() => import('./pages/Circle.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="/vision" element={<VisionBoard />} />
           <Route path="/icks" element={<IckList />} />
           <Route path="/money" element={<Money />} />
+          <Route path="/circle" element={<Circle />} />
           <Route path="/settings" element={<Settings user={user} />} />
           <Route
             path="/admin"

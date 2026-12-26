@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, ImagePlus, Save, Smile, Trash2, Type } from 'lucide-react';
-import { toPng } from 'html-to-image';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, ImagePlus, Save, Smile, Sparkles, Trash2, Type } from 'lucide-react';
 import { toast } from 'sonner';
-import { DEFAULT_VISION_CATEGORIES, DEFAULT_VISION_YEAR } from '@life-os/shared';
+import { DEFAULT_VISION_CATEGORIES, DEFAULT_VISION_YEAR, WALLPAPER_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useSaveVision, useVision } from '../hooks/useQueries.js';
 import { ErrorState, VisionSkeleton } from '../components/states/States.jsx';
-import { WallpaperExportFrame } from '../components/widgets/WallpaperExport.jsx';
+import {
+  WALLPAPER_MODE_LABELS,
+  exportWallpaperPng,
+  renderWallpaperToCanvas,
+} from '../components/widgets/WallpaperExport.jsx';
 import { Button, Input, Label, ResponsiveSheet } from '../components/ui/primitives.jsx';
 import { VISION_STICKERS } from '../lib/constants.js';
 import { cloudinaryOptimizedUrl, newUuid } from '../lib/utils.js';
@@ -20,6 +23,9 @@ export default function VisionBoard() {
   const [activeCatId, setActiveCatId] = useState(DEFAULT_VISION_CATEGORIES[0].id);
   const [dirty, setDirty] = useState(false);
 
+  const [wallpaperMode, setWallpaperMode] = useState('dots');
+  const [previewOrientation, setPreviewOrientation] = useState('portrait');
+
   const [textOpen, setTextOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
@@ -27,9 +33,17 @@ export default function VisionBoard() {
   const [exporting, setExporting] = useState(null);
 
   const fileInputRef = useRef(null);
-  const portraitRef = useRef(null);
-  const landscapeRef = useRef(null);
+  const previewCanvasRef = useRef(null);
   const dirtyRef = useRef(dirty);
+
+  const visionSnapshot = useMemo(
+    () => ({
+      year: DEFAULT_VISION_YEAR,
+      anchor_quote: anchorQuote,
+      categories,
+    }),
+    [anchorQuote, categories],
+  );
 
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -49,6 +63,29 @@ export default function VisionBoard() {
     }
     setDirty(false);
   }, [visionQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return undefined;
+    let cancelled = false;
+
+    const timer = setTimeout(() => {
+      renderWallpaperToCanvas(canvas, {
+        vision: visionSnapshot,
+        orientation: previewOrientation,
+        mode: wallpaperMode,
+      }).catch(() => {
+        if (!cancelled) {
+          // Ignore preview render glitches during rapid edits
+        }
+      });
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [visionSnapshot, previewOrientation, wallpaperMode]);
 
   if (visionQuery.isLoading) return <VisionSkeleton />;
   if (visionQuery.isError) {
@@ -176,36 +213,22 @@ export default function VisionBoard() {
   }
 
   async function handleExport(orientation) {
-    const node = orientation === 'portrait' ? portraitRef.current : landscapeRef.current;
-    if (!node) return;
     setExporting(orientation);
     try {
-      const dataUrl = await toPng(node, {
-        cacheBust: true,
-        pixelRatio: 1,
-        width: orientation === 'portrait' ? 1080 : 1920,
-        height: orientation === 'portrait' ? 1920 : 1080,
+      const result = await exportWallpaperPng({
+        vision: visionSnapshot,
+        orientation,
+        mode: wallpaperMode,
       });
-      const link = document.createElement('a');
-      link.download =
-        orientation === 'portrait'
-          ? 'life-os-2027-phone-1080x1920.png'
-          : 'life-os-2027-laptop-1920x1080.png';
-      link.href = dataUrl;
-      link.click();
-      toast.success(`Exported ${orientation === 'portrait' ? '1080×1920' : '1920×1080'} PNG`);
+      if (!result.cancelled) {
+        toast.success(`Exported ${orientation === 'portrait' ? '1320×2868' : '1920×1080'} PNG`);
+      }
     } catch (err) {
       toast.error(err.message || 'Could not export wallpaper');
     } finally {
       setExporting(null);
     }
   }
-
-  const visionSnapshot = {
-    year: DEFAULT_VISION_YEAR,
-    anchor_quote: anchorQuote,
-    categories,
-  };
 
   return (
     <div className="space-y-5">
@@ -221,14 +244,16 @@ export default function VisionBoard() {
             variant="outline"
             onClick={() => handleExport('portrait')}
             disabled={Boolean(exporting)}
+            aria-label="1320×2868"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {exporting === 'portrait' ? 'Exporting…' : '1080×1920'}
+            {exporting === 'portrait' ? 'Exporting…' : '1320×2868'}
           </Button>
           <Button
             variant="outline"
             onClick={() => handleExport('landscape')}
             disabled={Boolean(exporting)}
+            aria-label="1920×1080"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting === 'landscape' ? 'Exporting…' : '1920×1080'}
@@ -254,6 +279,89 @@ export default function VisionBoard() {
           placeholder="One calm sentence that guides your year…"
         />
       </div>
+
+      {/* 3-Mode Wallpaper Studio */}
+      <section aria-label="Wallpaper Studio" className="flat-panel rounded-2xl p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+            <div>
+              <h2 className="font-display text-lg font-semibold">Wallpaper Studio</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Portrait locks inside the middle 60% safe zone (below Dynamic Island &amp; above
+                lockscreen buttons).
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Preview orientation"
+            className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={previewOrientation === 'portrait'}
+              onClick={() => setPreviewOrientation('portrait')}
+              className={`min-h-11 rounded-md px-3 text-xs font-semibold cursor-pointer ${
+                previewOrientation === 'portrait'
+                  ? 'bg-[var(--surface)] text-[var(--text)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Phone (1320×2868)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={previewOrientation === 'landscape'}
+              onClick={() => setPreviewOrientation('landscape')}
+              className={`min-h-11 rounded-md px-3 text-xs font-semibold cursor-pointer ${
+                previewOrientation === 'landscape'
+                  ? 'bg-[var(--surface)] text-[var(--text)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Desktop (1920×1080)
+            </button>
+          </div>
+        </div>
+
+        <div role="tablist" aria-label="Wallpaper mode" className="mt-4 flex flex-wrap gap-2">
+          {WALLPAPER_MODES.map((mode) => {
+            const active = wallpaperMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setWallpaperMode(mode)}
+                className={`min-h-11 rounded-lg border px-4 text-sm font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[#14213D] bg-[#F2A61D] text-[#14213D]'
+                    : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text)] hover:bg-[var(--surface)]'
+                }`}
+              >
+                {WALLPAPER_MODE_LABELS[mode]}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-4 flex justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+          <canvas
+            ref={previewCanvasRef}
+            aria-label={`${WALLPAPER_MODE_LABELS[wallpaperMode]} wallpaper preview`}
+            className={
+              previewOrientation === 'portrait'
+                ? 'h-auto max-h-[420px] w-auto max-w-full rounded-xl border border-[var(--border)]'
+                : 'h-auto max-h-[320px] w-full max-w-[560px] rounded-xl border border-[var(--border)]'
+            }
+          />
+        </div>
+      </section>
 
       {/* Category tabs + tools */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -412,21 +520,6 @@ export default function VisionBoard() {
           ))}
         </div>
       </ResponsiveSheet>
-
-      {/* Hidden export canvases rendered at exact output dimensions */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          left: '-10000px',
-          top: 0,
-          pointerEvents: 'none',
-          opacity: 1,
-        }}
-      >
-        <WallpaperExportFrame ref={portraitRef} vision={visionSnapshot} orientation="portrait" />
-        <WallpaperExportFrame ref={landscapeRef} vision={visionSnapshot} orientation="landscape" />
-      </div>
     </div>
   );
 }

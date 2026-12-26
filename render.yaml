@@ -1,19 +1,12 @@
-# Render Blueprint for 2027 Life-OS (Singapore web service + Render Postgres)
+# Render Blueprint for 2027 Life-OS (Singapore web service + Neon Free Postgres AWS Singapore)
 # Notes:
-# - DATABASE_URL and DATABASE_URL_DIRECT auto-wire to the Internal URL inside Render.
-# - Outside Render (local migrate/seed and GitHub backup.yml), use the DB External URL.
+# - Create a Neon Free Postgres project in AWS Singapore (ap-southeast-1).
+# - In Render Dashboard -> Environment, set DATABASE_URL to the Neon pooled URL
+#   (e.g. ep-...-pooler.ap-southeast-1.aws.neon.tech/...?sslmode=require) and
+#   DATABASE_URL_DIRECT to the Neon direct URL (for migrate, seed:admin, and pg_dump).
 # - PASSCODE_PEPPER uses generateValue: true; copy Render's Environment value into .env
 #   (or set both to the same secret) before running npm run seed:admin.
-# - Free Render Postgres expires 30 days after creation (+14-day grace period), so keep
-#   nightly backup.yml and user exports active.
-
-databases:
-  - name: life-os-db
-    databaseName: life_os
-    user: life_os_user
-    plan: free
-    region: singapore
-    postgresMajorVersion: '16'
+# - Neon's free tier keeps 6 hours of PITR history, so keep nightly backup.yml and user exports active.
 
 services:
   - type: web
@@ -31,13 +24,9 @@ services:
       - key: APP_TIMEZONE
         value: Asia/Kolkata
       - key: DATABASE_URL
-        fromDatabase:
-          name: life-os-db
-          property: connectionString
+        sync: false
       - key: DATABASE_URL_DIRECT
-        fromDatabase:
-          name: life-os-db
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         sync: false
       - key: JWT_SECRET

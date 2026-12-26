@@ -47,7 +47,7 @@ export const MOOD_OPTIONS = [
 export const EXPENSE_CATEGORY_COLORS = {
   Food: '#F2A61D',
   Travel: '#5B4B8A',
-  Bills: '#14213D',
+  Bills: 'var(--text)',
   Shopping: '#2F9E74',
   Other: '#6E7F9F',
 };

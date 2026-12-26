@@ -12,11 +12,15 @@ import { createErrorHandler } from './middleware/errors.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createGoalsRouter } from './routes/goals.js';
+import { createHabitsRouter } from './routes/habits.js';
 import { createIcksRouter } from './routes/icks.js';
 import { createVisionRouter } from './routes/vision.js';
 import { createTasksRouter } from './routes/tasks.js';
 import { createExpensesRouter } from './routes/expenses.js';
 import { createBudgetsRouter } from './routes/budgets.js';
+import { createRecurringBillsRouter } from './routes/recurringBills.js';
+import { createCircleRouter } from './routes/circle.js';
 import { createLogsRouter } from './routes/logs.js';
 import { createMeRouter } from './routes/me.js';
 import { verifyDbConnection } from './db.js';
@@ -117,9 +121,19 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
     createAdminRouter({ pool, config, metrics, requireAuth: passThroughAuth, requireAdmin }),
   );
   api.use(
+    '/goals',
+    ...protectedMiddlewares,
+    createGoalsRouter({ pool, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/habits',
+    ...protectedMiddlewares,
+    createHabitsRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
     '/icks',
     ...protectedMiddlewares,
-    createIcksRouter({ pool, requireAuth: passThroughAuth }),
+    createIcksRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/vision',
@@ -139,7 +153,17 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
   api.use(
     '/budgets',
     ...protectedMiddlewares,
-    createBudgetsRouter({ pool, requireAuth: passThroughAuth }),
+    createBudgetsRouter({ pool, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/recurring-bills',
+    ...protectedMiddlewares,
+    createRecurringBillsRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/circle',
+    ...protectedMiddlewares,
+    createCircleRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/logs',

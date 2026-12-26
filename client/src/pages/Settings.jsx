@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, KeyRound, Palette, Sparkles } from 'lucide-react';
+import { Download, KeyRound, Palette, Smartphone, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { THEME_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
@@ -11,6 +11,17 @@ import {
   setSeasonalEffectsEnabled,
 } from '../lib/utils.js';
 
+const A2HS_DISMISSED_KEY = 'life-os-ios-a2hs-dismissed';
+
+function getA2hsDismissed() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(A2HS_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export default function Settings({ user }) {
   const updateTheme = useUpdateTheme();
   const changePasscode = useChangePasscode();
@@ -19,6 +30,16 @@ export default function Settings({ user }) {
   const [newPasscode, setNewPasscode] = useState('');
   const [exporting, setExporting] = useState(false);
   const [seasonalEnabled, setSeasonalEnabled] = useState(getSeasonalEffectsEnabled);
+  const [a2hsDismissed, setA2hsDismissed] = useState(getA2hsDismissed);
+
+  function handleDismissA2hs() {
+    setA2hsDismissed(true);
+    try {
+      localStorage.setItem(A2HS_DISMISSED_KEY, 'true');
+    } catch {
+      // Ignore storage errors (private browsing).
+    }
+  }
 
   function handleSeasonalToggle(checked) {
     setSeasonalEnabled(checked);
@@ -151,6 +172,34 @@ export default function Settings({ user }) {
           </Button>
         </form>
       </section>
+
+      {/* Dismissible iPhone Add to Home Screen tip */}
+      {!a2hsDismissed && (
+        <section aria-label="Add to Home Screen on iPhone" className="flat-panel rounded-2xl p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--text)]">
+                <Smartphone className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-semibold">Add to Home Screen on iPhone</h2>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                  Open Life-OS in Safari, tap the Share button, then tap &ldquo;Add to Home
+                  Screen&rdquo; to launch it full-screen like an app.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleDismissA2hs}
+              aria-label="Dismiss Add to Home Screen tip"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Export data */}
       <section className="flat-panel rounded-2xl p-5">

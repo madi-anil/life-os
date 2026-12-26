@@ -59,7 +59,7 @@ export function SpendingWidget({ month, summary, budgets = [] }) {
                       width: `${widthPct}%`,
                       backgroundColor: over
                         ? '#D6455D'
-                        : EXPENSE_CATEGORY_COLORS[item.category] || '#14213D',
+                        : EXPENSE_CATEGORY_COLORS[item.category] || 'var(--text)',
                     }}
                   />
                 </div>

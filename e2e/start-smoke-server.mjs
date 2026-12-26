@@ -53,7 +53,7 @@ globalThis.fetch = async (url, init) => {
 const pool = createPool(testDbUrl);
 await runMigrations(pool);
 await pool.query(`
-  TRUNCATE TABLE budgets, expenses, daily_logs, tasks, vision_boards, ick_items, users, group_settings
+  TRUNCATE TABLE recurring_bills, weekly_circle_shares, budgets, expenses, daily_logs, habit_logs, habits, tasks, goals, vision_boards, ick_events, ick_items, users, group_settings
   RESTART IDENTITY CASCADE
 `);
 const inviteHash = await hashSecret('SMOKE-INVITE', config.passcodePepper);

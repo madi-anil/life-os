@@ -32,27 +32,29 @@ JavaScript (ES modules), current Node LTS, npm workspaces `client`, `server`, `s
 - Tailwind CSS and shadcn/ui: Button, Input, Select, Calendar, Dialog, Drawer, Sidebar, Tabs, Table, Switch, Skeleton
 - Motion (transitions), dnd-kit (drag and drop), Lucide (icons), Sonner (toasts)
 - TanStack Query (server data), React Hook Form with Zod (forms)
-- html-to-image (wallpaper export), vite-plugin-pwa (install on phone), @fontsource (self-hosted fonts)
+- Pure HTML5 Canvas 2D (wallpaper export; `html-to-image` removed), vite-plugin-pwa (install on phone), @fontsource (self-hosted fonts)
 
 **Backend:** Express 5, `pg` with parameterized SQL (no ORM), zod, argon2, jsonwebtoken, cookie-parser, helmet, express-rate-limit, compression, pino, pino-http, ioredis.
 
-**Services:** Render Postgres, one Render web service, Render Key Value (Redis), Cloudinary (images), Cloudflare Turnstile (CAPTCHA). Put the Render web service and Render Postgres in the same region (Singapore).
+**Services:** Neon Free Postgres (AWS Singapore), one Render web service, Render Key Value (Redis), Cloudinary (images), Cloudflare Turnstile (CAPTCHA). Put Render and Neon in the same region (Singapore).
 
-**Environment variables:** `DATABASE_URL` (Render Internal URL via `fromDatabase` in production), `DATABASE_URL_DIRECT` (Render Internal URL on Render; Render External URL for local migrations/seed and external backups), `TEST_DATABASE_URL`, `REDIS_URL` (optional), `JWT_SECRET`, `PASSCODE_PEPPER`, `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APP_TIMEZONE=Asia/Kolkata`, `ADMIN_USERNAME`, `ADMIN_PASSCODE`, `PORT`. Secrets stay on the server; only `VITE_` values reach the browser.
+**Environment variables:** `DATABASE_URL` (Neon pooled URL), `DATABASE_URL_DIRECT` (Neon direct URL for migrations, seed, and `pg_dump`), `TEST_DATABASE_URL`, `REDIS_URL` (optional), `JWT_SECRET`, `PASSCODE_PEPPER`, `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APP_TIMEZONE=Asia/Kolkata`, `ADMIN_USERNAME`, `ADMIN_PASSCODE`, `PORT`. Secrets stay on the server; only `VITE_` values reach the browser.
 
 ## 4. Folder structure
 
 ```
 client/src/
   pages/       Welcome, Auth, Today, Tasks, Board, VisionBoard,
-               IckList, Money, Settings, Admin
+               IckList, Money, Circle, Settings, Admin
   components/  Sky, Nav, CommandBar, widgets, states
   api/         client.js
 server/
-  migrations/  001_init.sql
+  migrations/  001_init.sql, 002_goals_and_replan.sql, 003_habits_and_icks_upgrade.sql,
+               004_flex_money_and_circle.sql
   src/
-    routes/      auth, admin, icks, vision, tasks, expenses, logs, me
-    services/    taskRules, planDay, expenseSummary, cache
+    routes/      auth, admin, goals, habits, icks, vision, tasks, expenses, budgets,
+                 recurringBills, circle, logs, me
+    services/    taskRules, planDay, expenseSummary, habitStrength, cache
     middleware/  auth, rateLimit, errors
     db.js, app.js
 shared/        schemas.js
@@ -78,45 +80,54 @@ e2e/  load/  .github/workflows/  render.yaml  .env.example
 - Avoid: grids of identical shadowed cards, gradients outside the sky, all-caps labels, decorative entrance animations.
 - All text passes WCAG AA contrast in both themes and on all four skies.
 - Automatic seasonal effects (approved addition): computed by date in `APP_TIMEZONE` — winter Dec–Feb (snow), summer Mar–May (sun glow), monsoon Jun–Sep (rain and water ripples), autumn Oct–Nov (leaves). CSS/SVG only, no new library, strictly inside the sky hero without blocking taps or covering text, paused under reduced motion, with an on/off toggle in Settings remembered on the device.
+- Wave 1 pure-CSS UI refresh (approved addition, zero new JS libraries): subtle frosted-glass elevation (`.sky-glass-card`) on Today summary cards over the Seasonal Sky hero, pure-CSS checkbox/switch/button press micro-interactions in `client/src/index.css` strictly gated behind `@media (prefers-reduced-motion: no-preference)`, and `>= 44×44` CSS px interactive targets via padding.
 
 ### Navigation and screen sizes
 
-- Under 1024 px: bottom tab bar with Today, Tasks, Board, Vision, More (Money, Ick List, Settings, Admin).
+- Use `viewport-fit=cover` in `client/index.html` with `env(safe-area-inset-*)` padding in `Sky.jsx` and `Nav.jsx`.
+- Under 1024 px: bottom tab bar with Today, Tasks, Board, Vision, More (Money, Circle, Ick List, Settings, Admin).
 - 1024 px and wider: left sidebar. Admin appears only for admins.
 - Forms open in a bottom drawer on phones and a dialog on laptops.
-- Touch targets at least 44 px, no sideways page scroll at 360 px. Board columns swipe on phones.
+- Touch targets at least 44 px, no sideways page scroll at 360 px. Board columns swipe on phones; desktop uses `MouseSensor` (`distance: 8`) and phone uses `TouchSensor` (`delay: 220`, `tolerance: 6`) with `CSS.Translate.toString`.
 
 ### Screens and sections
 
-| Screen          | Sections                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Welcome         | Hero with sky, mountain, “Make 2027 yours”, Log in and Join buttons. Then three steps: drop the icks, picture the year, do today          |
-| Join and log in | Username, passcode. Join adds name, invite code, CAPTCHA                                                                                  |
-| Today           | Hero with greeting, anchor quote, mountain, “Plan my day”. Then timeline, Doing now (max 3), water, mood and focus, this month’s spending |
-| Tasks           | Inbox to-dos, day timeline, search, command bar                                                                                           |
-| Board           | To Do, In Progress, Done, each with a count                                                                                               |
-| Vision Board    | 3 categories, canvas, anchor quote, text and sticker tools, export                                                                        |
-| Ick List        | Icks, counter-goals, Add to board                                                                                                         |
-| Money           | Add form, month picker, search, expense list, total, category bars, budgets                                                               |
-| Settings        | Theme, seasonal effects toggle, change passcode, export my data                                                                           |
-| Admin           | Members, group settings, server health                                                                                                    |
+| Screen          | Sections                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Welcome         | Hero with sky, mountain, “Make 2027 yours”, Log in and Join buttons. Then three steps: drop the icks, picture the year, do today                                                                                                                                                                                                                                                                                               |
+| Join and log in | Username, passcode. Join adds name, invite code, CAPTCHA                                                                                                                                                                                                                                                                                                                                                                       |
+| Today           | Hero with greeting, anchor quote, mountain, “Plan my day”, compact 2027 Goal progress strip (Wave 1), Replan Yesterday card for overdue tasks (Wave 1), Wrap Up Day reflection sheet (Wave 1), 3-step Sunday Weekly Review drawer (Wave 3), frosted-glass summary cards (Wave 1). Then timeline, Doing now (max 3), compact Habits check-in card (Wave 2), water, mood and focus (Pomodoro + Stopwatch), this month’s spending |
+| Tasks           | Inbox to-dos, day timeline, Goal color pills & optional Goal selector (Wave 1), search, command bar (`Ctrl+K` / `Cmd+K` quick focus outside form inputs)                                                                                                                                                                                                                                                                       |
+| Board           | To Do, In Progress, Done, each with a count, Goal color pills (Wave 1)                                                                                                                                                                                                                                                                                                                                                         |
+| Vision Board    | 3 categories, canvas, anchor quote, text and sticker tools, Pure HTML5 Canvas 2D Wallpaper Export (`1320×2868` middle 60% portrait safe zone `y: 574..2294` + `1920×1080` desktop; `html-to-image` removed) / 3-mode Studio (Wave 0 + Wave 2)                                                                                                                                                                                  |
+| Ick List        | Icks, counter-goals, Add to board, Reason Why, cost/minutes saved, daily Pledge toggle, slip Trigger tags, “Saved in 2027” counter (Wave 2)                                                                                                                                                                                                                                                                                    |
+| Money           | Add form, month picker, search, expense list, total, category bars, budgets, 3-Bucket Flex Money view (Fixed, Non-Monthly, Flexible SQL totals in `en-IN` + Safe to Spend gauge) and 3-day upcoming recurring bills with 1-tap Mark Paid (Wave 3)                                                                                                                                                                              |
+| Circle (Wave 3) | Opt-in weekly accountability feed showing only opted-in members’ `display_name`, `task_completion_pct`, `habit_strength_pct`, and 140-char `win_note`, plus “Remove my share”                                                                                                                                                                                                                                                  |
+| Settings        | Theme, seasonal effects toggle, dismissible iPhone Add to Home Screen tip card, change passcode, export my data                                                                                                                                                                                                                                                                                                                |
+| Admin           | Members, group settings, server health                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Every screen needs a skeleton that matches its layout, an empty state with one next action, and an error state with Retry. Reserve space for images and widgets so nothing jumps. Page transitions take under 200 ms and respect reduced motion. Ticks, card moves and water taps update instantly and roll back with a toast if the server refuses.
 
 ## 7. Database
 
-Write `001_init.sql` and a migration runner. All ids are UUIDs.
+Write `001_init.sql` and a migration runner (plus append-only migrations for approved post-launch/wave additions: `002_goals_and_replan.sql` in Wave 1, `003_habits_and_icks_upgrade.sql` in Wave 2 where `003` depends on `002` for `habits.goal_id REFERENCES goals(id) ON DELETE SET NULL`, and `004_flex_money_and_circle.sql` in Wave 3). All ids are UUIDs.
 
-| Table                     | Columns                                                                                                                                                                                                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| users                     | username (unique, ignoring case), name, passcode\_hash, role (admin, member), is\_active, failed\_attempts, locked\_until, session\_version, last\_login\_at, theme\_mode, created\_at                                |
-| group\_settings (one row) | invite\_code\_hash, max\_members (default 10), feature\_flags (jsonb)                                                                                                                                                 |
-| ick\_items                | user\_id, title, counter\_goal, is\_active, created\_at                                                                                                                                                               |
-| vision\_boards            | user\_id, year (default 2027), anchor\_quote, categories (jsonb), updated\_at; unique (user\_id, year)                                                                                                                |
-| tasks                     | user\_id, ick\_id (optional), title, on\_board, status (TODO, IN\_PROGRESS, DONE), task\_date (empty means inbox), start\_time, end\_time, duration\_min (default 30), energy\_level (high, medium, low), updated\_at |
-| daily\_logs               | user\_id, log\_date, water\_count, mood\_pixel, focus\_minutes, extra\_data (jsonb); unique (user\_id, log\_date)                                                                                                     |
-| expenses                  | user\_id, title, amount numeric(10,2) above 0, category (Food, Travel, Bills, Shopping, Other), spent\_on, created\_at                                                                                                |
-| budgets                   | user\_id, category, monthly\_limit; primary key (user\_id, category)                                                                                                                                                  |
+| Table                           | Columns                                                                                                                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| users                           | username (unique, ignoring case), name, passcode\_hash, role (admin, member), is\_active, failed\_attempts, locked\_until, session\_version, last\_login\_at, theme\_mode, created\_at                                                                                               |
+| group\_settings (one row)       | invite\_code\_hash, max\_members (default 10), feature\_flags (jsonb)                                                                                                                                                                                                                |
+| goals (Wave 1)                  | id, user\_id, title (1..120 chars), color\_token (`marigold`, `leaf`, `sky`, `dusk`, `rose`), created\_at                                                                                                                                                                            |
+| ick\_items                      | user\_id, title, counter\_goal, is\_active, created\_at; Wave 2 adds optional `reason_why`, `cost_inr` numeric(10,2), `minutes_saved` int                                                                                                                                            |
+| ick\_events (Wave 2)            | id, ick\_id, user\_id, event\_type (`PLEDGE`, `SLIP`), event\_date, trigger\_tag (optional), created\_at; unique partial index `ick_events_daily_pledge_uidx` on `(ick_id, event_date) WHERE event_type = 'PLEDGE'`                                                                  |
+| habits (Wave 2)                 | id, user\_id, title, target\_per\_week (1..7), goal\_id (optional UUID FK referencing `goals(id)` ON DELETE SET NULL), is\_active, created\_at                                                                                                                                       |
+| habit\_logs (Wave 2)            | habit\_id, user\_id, log\_date, status (`DONE`, `FROZEN`), created\_at; primary key (`habit_id`, `log_date`)                                                                                                                                                                         |
+| vision\_boards                  | user\_id, year (default 2027), anchor\_quote, categories (jsonb), updated\_at; unique (user\_id, year)                                                                                                                                                                               |
+| tasks                           | user\_id, ick\_id (optional), goal\_id (Wave 1, optional FK `goals(id)` ON DELETE SET NULL), title, on\_board, status (TODO, IN\_PROGRESS, DONE), task\_date (empty means inbox), start\_time, end\_time, duration\_min (default 30), energy\_level (high, medium, low), updated\_at |
+| daily\_logs                     | user\_id, log\_date, water\_count, mood\_pixel, focus\_minutes, extra\_data (jsonb), reflection\_note (Wave 1, nullable <= 240 chars), wrapped\_up\_at (Wave 1, nullable timestamptz); unique (user\_id, log\_date)                                                                  |
+| expenses                        | user\_id, title, amount numeric(10,2) above 0, category (Food, Travel, Bills, Shopping, Other), spent\_on, created\_at                                                                                                                                                               |
+| budgets                         | user\_id, category, monthly\_limit, bucket (Wave 3: `fixed`, `non_monthly`, `flexible`, default `flexible`); primary key (user\_id, category)                                                                                                                                        |
+| recurring\_bills (Wave 3)       | id, user\_id, title, amount numeric(10,2) > 0, category, due\_day (1..31), last\_paid\_on (nullable DATE), is\_active, created\_at                                                                                                                                                   |
+| weekly\_circle\_shares (Wave 3) | id, user\_id, week\_start DATE, task\_completion\_pct (0..100), habit\_strength\_pct (0..100), win\_note (<= 140 chars), created\_at; unique (user\_id, week\_start)                                                                                                                 |
 
 Add foreign keys, check constraints, and indexes on tasks (user\_id, task\_date), tasks (user\_id, status) and expenses (user\_id, spent\_on).
 
@@ -126,17 +137,21 @@ Add foreign keys, check constraints, and indexes on tasks (user\_id, task\_date)
 
 Everything is under `/api`. Validate bodies and query strings with the Zod schemas in `shared`.
 
-| Area             | Routes                                                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
-| auth             | POST register, login, logout; GET me; PATCH passcode                                                                 |
-| icks             | GET, POST, PATCH /:id, DELETE /:id                                                                                   |
-| vision           | GET, PUT; POST /uploads/signature                                                                                    |
-| tasks            | GET (date, q, cursor), GET /board, POST, PATCH /:id, DELETE /:id, PATCH /:id/status, PUT /schedule (several at once) |
-| expenses         | GET (month, q, cursor; newest first), POST (201), DELETE /:id (204), GET /summary?month=                             |
-| budgets and logs | GET and PUT budgets; GET logs, PUT /logs/:date                                                                       |
-| me               | GET /me/export                                                                                                       |
-| admin            | GET members, PATCH /members/:id (lock), POST /members/:id/passcode, GET and PUT settings, GET health, GET backup     |
-| checks           | GET /health, GET /health/db                                                                                          |
+| Area                     | Routes                                                                                                                                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| auth                     | POST register, login, logout; GET me; PATCH passcode                                                                                                                                                                                                                    |
+| goals (Wave 1)           | GET (with SQL task progress counts), POST (max 5 per user -> 409), PATCH /:id, DELETE /:id                                                                                                                                                                              |
+| icks                     | GET, POST, PATCH /:id, DELETE /:id; Wave 2 adds `POST /:id/events` (idempotent daily `PLEDGE` + `SLIP` with optional `trigger_tag`), `DELETE /:id/events/pledge`, and SQL-aggregated `savings_2027`                                                                     |
+| habits (Wave 2)          | GET, POST, PATCH /:id, DELETE /:id, PUT /:id/logs/:date (DONE / FROZEN / null; max 1 freeze per IST ISO week -> 409)                                                                                                                                                    |
+| vision                   | GET, PUT; POST /uploads/signature                                                                                                                                                                                                                                       |
+| tasks                    | GET (date, before, openOnly, q, cursor), GET /board, POST, PATCH /:id (validates goal\_id ownership -> 404), DELETE /:id, PATCH /:id/status, PUT /schedule (several at once)                                                                                            |
+| expenses                 | GET (month, q, cursor; newest first), POST (201), DELETE /:id (204), GET /summary?month= (Wave 3 adds SQL `byBucket` and `safeToSpend`)                                                                                                                                 |
+| budgets and logs         | GET and PUT budgets (Wave 3 preserves `budgets[]` shape and adds sibling `buckets` map + invalidates user budget cache version); GET logs, PUT /logs/:date (Wave 1 adds `reflection_note` & `wrapped_up`)                                                               |
+| recurring-bills (Wave 3) | GET (all + 3-day upcoming in `Asia/Kolkata`), POST (201), PATCH /:id, DELETE /:id, POST /:id/pay (creates expense inside transaction, updates `last_paid_on`, invalidates summary cache)                                                                                |
+| circle (Wave 3)          | GET (reads ONLY `weekly_circle_shares` + `users.name AS display_name`), GET /review-summary (own 3-step Sunday review snapshot), PUT /me (server-computed percentages + `win_note`), DELETE /me                                                                         |
+| me                       | GET /me/export (Wave 1 adds `goals`, `tasks.goal_id`, `daily_logs.reflection_note`, `daily_logs.wrapped_up_at`; Wave 2 adds `habits`, `habit_logs`, `ick_events`, `ick_items` savings columns; Wave 3 adds `budgets.bucket`, `recurring_bills`, `weekly_circle_shares`) |
+| admin                    | GET members, PATCH /members/:id (lock), POST /members/:id/passcode, GET and PUT settings, GET health, GET backup                                                                                                                                                        |
+| checks                   | GET /health, GET /health/db                                                                                                                                                                                                                                             |
 
 Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0"}}` for fields. Codes: 400 invalid, 401 not logged in, 403 not admin, 404 missing or not yours, 409 conflict, 422 move not allowed, 429 too many requests.
 
@@ -161,19 +176,32 @@ Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0
 - Quick to-dos (not on the board) toggle done in one tap.
 - Plan my day fills free time with unscheduled tasks using duration and energy (high energy in the morning), never overlaps, shows a preview and can be undone.
 - The command bar handles “move lunch to 2 PM”, “add gym at 6 PM” and “done report”. No AI. If two tasks match, ask which.
+- Wave 1 Goals, Replan & Daily Wrap-Up:
+  - Up to 5 Goals per member (`POST /api/goals` enforces max 5 inside a transaction locking the user's `users` row, returning `409` when full); linking or updating a task's `goal_id` verifies ownership and returns `404` for another member's goal.
+  - Replan Yesterday (`GET /api/tasks?before=<today>&openOnly=true` in `APP_TIMEZONE`) surfaces incomplete tasks with `task_date < today` for 1-tap Move to Today (clearing times), Move to Backlog (clearing date & times), or Drop.
+  - Wrap Up Day (`PUT /api/logs/:date` with `reflection_note` max 240 chars and `wrapped_up: true/false`) records `wrapped_up_at` while keeping the 4096-byte `extra_data` cap untouched.
 
 ### Money
 
 - Amount above 0 with at most 2 decimals. Date not in the future.
-- Summary returns `{total, byCategory: [{category, total, count}]}`, highest first, rounded to 2 decimals, without empty categories. The total equals all rows of the chosen month, across all pages.
+- Summary returns `{total, byCategory: [{category, total, count}]}`, highest first, rounded to 2 decimals, without empty categories, plus Wave 3 `byBucket` (`fixed`, `non_monthly`, `flexible` with `spent`, `budget`, `remaining`) and `safeToSpend` (`ROUND(flexible_budget - flexible_spent, 2)`) computed in SQL via `FULL OUTER JOIN` between monthly `expenses` and `budgets`. The total equals all rows of the chosen month, across all pages.
 - Show ₹ with 2 decimals (en-IN). Category bars are plain CSS widths. Highlight categories over budget.
+- Wave 3 Flex Money & Recurring Bills: `GET/PUT /api/budgets` preserves `budgets[]` item shape `{ category, monthly_limit }` and returns sibling `buckets: { [category]: bucket }`. `PUT /api/budgets` preserves existing `bucket` when omitted and bumps a user-scoped budget cache version so `GET /api/expenses/summary` never serves stale `byBucket` or `safeToSpend`. Recurring bills surface active unpaid bills due within 3 days (`Asia/Kolkata`) with 1-tap Mark Paid (`POST /api/recurring-bills/:id/pay` creating an expense inside a transaction, updating `last_paid_on`, and supporting safe retry via `expense_id`).
+
+### Opt-In Weekly Review & Circle (Wave 3)
+
+- 3-step Sunday Weekly Review drawer on Today (Completed Tasks %, Habit Strength %, Month Spending snapshot) includes an unchecked-by-default `"Share summary to Circle"` toggle and 140-char `"Win of the Week"` note.
+- `GET /api/circle` queries ONLY `weekly_circle_shares` joined to `users` (`u.name AS display_name`), never reading `tasks`, `expenses`, `budgets`, `recurring_bills`, `ick_items`, `ick_events`, `vision_boards`, `daily_logs`, `habits`, `habit_logs`, `users.username`, or `users.passcode_hash`. Members can delete their own share (`DELETE /api/circle/me`).
+- Explicit exclusions: NO Week/Month Calendar grid views, NO `.ics` calendar import, and NO Gamified Rarity Badges.
 
 ### Ick List, Vision Board and habits
 
 - Suggest counter-goals from an editable template list. “Add to board” creates a task with that ick\_id. Mountain progress is finished linked tasks divided by all linked tasks.
+- Wave 2 Ick List upgrade: optional “My Reason Why”, INR cost / minutes saved per occurrence, daily `PLEDGE` toggle (enforced unique per `(ick_id, event_date)` via `ick_events_daily_pledge_uidx`), 1-tap Trigger tag on slips (`Bored`, `Stressed`, `Late Night`, `Social`, `Tired`), and an `en-IN` “Saved in 2027” counter computed purely in SQL from clean pledge days (pledge dates `<= '2027-12-31'` without a `SLIP` on the same `(ick_id, event_date)`, never JS float addition).
+- Anti-fragile habits (Wave 2): 0–100% Habit Strength using exponential smoothing (`FROZEN` preserves strength without penalty; max 1 `FROZEN` day per ISO week Mon–Sun in `Asia/Kolkata`, 2nd returns `409`), compact Today Habits check-in card suggesting 3 starter habits if empty.
 - Upload images to Cloudinary with a server signature (images only, 5 MB limit). Deliver with `f_auto,q_auto` so they arrive as WebP or better, and lazy load them.
-- Export PNG at 1080×1920 and 1920×1080. Check it on iPhone Safari.
-- A 25 minute focus timer grows a flower and adds focus minutes. Water is a tap counter. Mood is one pixel per day.
+- Pure HTML5 Canvas 2D Wallpaper Export (Wave 0, replacing `html-to-image`): `1320×2868` px portrait (all content inside middle 60% vertical safe zone `y: 574..2294` clear of Dynamic Island/clock & flashlight/camera controls) and `1920×1080` px desktop, fetching cross-origin Cloudinary images via `fetch(url, { mode: 'cors' })` -> Blob -> ObjectURL (1 s revoke defer), resetting `canvas.width = 0; canvas.height = 0` right after export, using `navigator.share({ files })` when supported on direct tap with `<a download>` fallback on desktop. Wave 2 expands this into a 3-Mode Wallpaper Studio: Vision Collage, 365-Day 2027 Dot Grid over seasonal sky gradient, and Hybrid.
+- A 25 minute Pomodoro + count-up Stopwatch focus timer (Wave 2, drift-free timestamps, logging whole minutes on Stop) grows a flower and adds focus minutes. Water is a tap counter. Mood is one pixel per day. `Ctrl+K` / `Cmd+K` focuses CommandBar outside form inputs.
 
 “Today” means the date in `APP_TIMEZONE` everywhere, because servers run on UTC.
 
@@ -188,11 +216,11 @@ Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0
 
 ### Staying up
 
-- `pg` pool: max 5, 5 second connect and query timeouts, automatic SSL support for Render Internal and External URLs (with plain connections for local/CI Postgres). Add `pool.on('error')`: managed Postgres drops idle connections on restarts or maintenance, and without a handler Node crashes.
+- `pg` pool: max 5, 5 second connect and query timeouts, verified TLS (`sslmode=require` / `verify-full` without disabling `rejectUnauthorized`) for Neon Free Postgres (AWS Singapore, `*.neon.tech`), while keeping local/CI Postgres working. Add `pool.on('error')`: Neon drops idle connections when it sleeps, and without a handler Node crashes.
 - 5 second timeouts on Turnstile and Cloudinary calls. Body limit 100 KB. On SIGTERM finish requests and close the pool. One central error handler.
 - The client sends the UUID for each new task and expense, so a double tap or retry makes one row.
 - No sessions in server memory, so a second instance can be added later.
-- `/health` must not query the database. Render calls it every few seconds, so keeping `/health` process-only ensures probes stay instant and resilient; check the database once at startup (`verifyDbConnection`) and exit if it fails, so a broken deploy never goes live.
+- `/health` must not query the database. Render calls it every few seconds, which would keep Neon awake and use up its free hours. Instead, check the database once at startup (`verifyDbConnection`) and exit if it fails, so a broken deploy never goes live.
 - In `render.yaml` set `healthCheckPath: /health` and `autoDeployTrigger: checksPass`.
 - The PWA caches app files only, never `/api`. Show “Waking the server…” when the first request is slow.
 
@@ -200,7 +228,7 @@ Errors are `{"error": "..."}`, or `{"errors": {"amount": "Must be greater than 0
 
 - pino logs with a request id. Redact cookies and passcodes.
 - Admin health card: uptime, memory, requests, errors and p95 latency for the last 15 minutes.
-- A nightly GitHub Action runs `pg_dump` (Render External URL in `DATABASE_URL_DIRECT`), encrypts the file and keeps it 30 days. Write restore steps in the README and test them once. Render’s free Postgres plan has no built-in automated backups and expires 30 days after creation (with a 14-day grace period to upgrade), so combine nightly encrypted backups with member `/api/me/export` JSON exports.
+- A nightly GitHub Action runs `pg_dump` (Neon direct URL in `DATABASE_URL_DIRECT`), encrypts the file and keeps it 30 days. Write restore steps in the README and test them once. Neon’s free plan keeps only 6 hours of history.
 
 ## 11. Testing
 
@@ -229,6 +257,13 @@ Tests erase data. They use only `TEST_DATABASE_URL` and refuse to run without it
 7. Speed and safety from section 10: cache, compression, logs, health card, backups.
 8. `npm run verify`, load test, live smoke test, README. Only then invite the members.
 
+### Approved Additions — Wave 0, Wave 1, Wave 2 & Wave 3
+
+- **Wave 0 (Pre-Launch Hardening):** Switch back to Neon Free Postgres (AWS Singapore) with verified TLS (`*.neon.tech`), remove Render DB block from `render.yaml`, remove `html-to-image` and replace with pure HTML5 Canvas 2D Wallpaper Export (`1320×2868` middle 60% portrait safe zone `y: 574..2294` + `1920×1080` desktop, CORS blob URLs, canvas memory reset, `navigator.share` + `<a download>`), add iOS `viewport-fit=cover` + `env(safe-area-inset-*)` in `Sky.jsx` and `Nav.jsx`, add dismissible iPhone install tip card in `Settings.jsx`, and split Board drag sensors (`MouseSensor distance: 8`, `TouchSensor delay: 220, tolerance: 6`, `CSS.Translate.toString`).
+- **Wave 1 (Daily Flow & UI Refresh):** Add append-only migration `002_goals_and_replan.sql` (`goals`, `tasks.goal_id`, `daily_logs.reflection_note`, `daily_logs.wrapped_up_at`), `/api/goals` (`GET`, `POST` max 5/user under `FOR UPDATE` -> `409`, `PATCH /:id`, `DELETE /:id`), task `goal_id` ownership validation (`404` on cross-user `goal_id`) + `before` & `openOnly` query filters, `PUT /api/logs/:date` `reflection_note` (<= 240 chars) & `wrapped_up`, `/api/me/export` including `goals` and new columns, `Today.jsx` 2027 Goal progress strip + Goal color pills + Replan Yesterday card + Wrap Up Day sheet, and pure-CSS UI refresh (frosted-glass Today summary cards over Sky, `prefers-reduced-motion: no-preference` micro-interactions, `>= 44×44` CSS px interactive targets).
+- **Wave 2 (Retention Engine & 365-Dot Wallpaper Studio — Explicitly NO Gamified Rarity Badges):** Add `003_habits_and_icks_upgrade.sql` (depends on `002_goals_and_replan.sql` for `habits.goal_id REFERENCES goals(id) ON DELETE SET NULL`; adds `habits`, `habit_logs`, upgraded `ick_items`, `ick_events` with daily `PLEDGE` partial unique index `ick_events_daily_pledge_uidx`), anti-fragile `habitStrength.js` + `habits.js` (exponential smoothing + max 1 `FROZEN` / IST ISO week -> `409`) + Today Habits card, Ick List Reason Why / INR & minutes saved / daily Pledge & Trigger slips / SQL-aggregated `en-IN` 2027 savings counter, `/api/me/export` covering `habits`, `habit_logs`, `ick_events`, and upgraded `ick_items` columns, Pomodoro + Stopwatch focus timer + `Ctrl+K`/`Cmd+K` CommandBar shortcut, and 3-Mode Canvas 2D Wallpaper Studio (Vision Collage, 365-Day Dot Grid, Hybrid). Do **not** build Gamified Rarity Badges.
+- **Wave 3 (Flex Money, Weekly Review & Opt-In Circle — Explicitly NO Week/Month Calendar views, NO `.ics` import, NO Gamified Rarity Badges):** Add append-only migration `004_flex_money_and_circle.sql` (`budgets.bucket`, `recurring_bills` with `last_paid_on`, `weekly_circle_shares`), `routes/recurringBills.js` & `routes/circle.js`, 3-Bucket Flex Money + Safe to Spend + 3-day upcoming bills with 1-tap Mark Paid on `Money.jsx`, 3-step Sunday Weekly Review drawer on `Today.jsx` + opt-in `/circle` feed (`GET /api/circle` reading ONLY `weekly_circle_shares` + `users.name AS display_name`, never private tables), and `/api/me/export` covering `budgets.bucket`, `recurring_bills`, and `weekly_circle_shares`.
+
 After each phase report what you built, the test results, screenshots at both widths and anything skipped.
 
 ### Load test (k6, phase 8)
@@ -241,7 +276,7 @@ After each phase report what you built, the test results, screenshots at both wi
 
 ## 13. Do not build yet
 
-Load balancer or extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student, Athlete and Traveler modules, savings jar, chore wheel. Before running a second instance, move rate limit counters to Redis.
+Load balancer or extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student, Athlete and Traveler modules, savings jar, chore wheel, Gamified Rarity Badges. Before running a second instance, move rate limit counters to Redis.
 
 ## 14. Pro-Tip: how a senior engineer would optimize this
 

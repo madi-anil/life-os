@@ -105,6 +105,29 @@
   border: 1px solid var(--border);
 }
 
+/* Frosted-glass elevation over the Seasonal Sky hero (accessible across all 4 sky bands) */
+.sky-glass-card {
+  background-color: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(20, 33, 61, 0.14);
+  color: #14213d;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.sky-dusk .sky-glass-card,
+.sky-night .sky-glass-card {
+  background-color: rgba(14, 23, 48, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f7f9fc;
+}
+
+.dark .sky-dawn .sky-glass-card,
+.dark .sky-day .sky-glass-card {
+  background-color: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(20, 33, 61, 0.18);
+  color: #14213d;
+}
+
 /* Day picker calm flat overrides */
 .rdp-root {
   --rdp-accent-color: #f2a61d;
@@ -212,6 +235,31 @@
     animation-name: season-leaf-drift;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
+  }
+
+  /* Pure-CSS button, checkbox, and switch press micro-interactions */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='checkbox']:not([aria-disabled='true']),
+  [role='switch']:not(:disabled),
+  input[type='checkbox']:not(:disabled) {
+    transition:
+      transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  button:not(:disabled):active,
+  [role='button']:not([aria-disabled='true']):active,
+  [role='checkbox']:not([aria-disabled='true']):active,
+  [role='switch']:not(:disabled):active,
+  input[type='checkbox']:not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  [role='switch'][data-state='checked'] > span {
+    transition: background-color 160ms ease;
   }
 }
 

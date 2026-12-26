@@ -7,6 +7,15 @@ export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other
 export const MOOD_PIXELS = ['great', 'good', 'okay', 'low', 'rough'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 export const USER_ROLES = ['admin', 'member'];
+export const GOAL_COLOR_TOKENS = ['marigold', 'leaf', 'sky', 'dusk', 'rose'];
+export const MAX_GOALS_PER_USER = 5;
+export const HABIT_STATUSES = ['DONE', 'FROZEN'];
+export const MAX_FREEZES_PER_WEEK = 1;
+export const MIN_HABIT_LOG_DATE = '2025-01-01';
+export const ICK_EVENT_TYPES = ['PLEDGE', 'SLIP'];
+export const ICK_TRIGGER_TAGS = ['Bored', 'Stressed', 'Late Night', 'Social', 'Tired'];
+export const WALLPAPER_MODES = ['collage', 'dots', 'hybrid'];
+export const BUDGET_BUCKETS = ['fixed', 'non_monthly', 'flexible'];
 export const WIP_LIMIT = 3;
 export const PAGE_SIZE = 20;
 export const DEFAULT_VISION_YEAR = 2027;
@@ -86,6 +95,27 @@ export const monthlyLimitSchema = z.preprocess(
     .refine(hasAtMostTwoDecimals, { error: 'At most 2 decimal places' })
     .transform((val) => Number(val.toFixed(2))),
 );
+
+function parseIntInput(value) {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^[+-]?\d+$/.test(trimmed)) return Number.NaN;
+    return Number(trimmed);
+  }
+  return value;
+}
+
+const optionalMinutesSavedSchema = z
+  .preprocess(
+    parseIntInput,
+    z
+      .number({ error: 'Must be a whole number' })
+      .int({ error: 'Must be a whole number' })
+      .min(0, { error: 'Must be 0 or greater' })
+      .max(1440, { error: 'Must be 1440 or fewer' }),
+  )
+  .nullable()
+  .optional();
 
 // Auth schemas
 export const registerSchema = z.object({
@@ -171,6 +201,14 @@ export const ickCreateSchema = z.object({
     .trim()
     .min(1, { error: 'Counter-goal is required' })
     .max(200),
+  reason_why: z
+    .string()
+    .trim()
+    .max(280, { error: 'Reason must be 280 characters or fewer' })
+    .nullable()
+    .optional(),
+  cost_inr: monthlyLimitSchema.nullable().optional(),
+  minutes_saved: optionalMinutesSavedSchema,
 });
 
 export const ickUpdateSchema = z
@@ -178,13 +216,38 @@ export const ickUpdateSchema = z
     title: z.string().trim().min(1).max(160).optional(),
     counter_goal: z.string().trim().min(1).max(200).optional(),
     is_active: z.boolean().optional(),
+    reason_why: z
+      .string()
+      .trim()
+      .max(280, { error: 'Reason must be 280 characters or fewer' })
+      .nullable()
+      .optional(),
+    cost_inr: monthlyLimitSchema.nullable().optional(),
+    minutes_saved: optionalMinutesSavedSchema,
   })
   .refine(
-    (d) => d.title !== undefined || d.counter_goal !== undefined || d.is_active !== undefined,
+    (d) =>
+      d.title !== undefined ||
+      d.counter_goal !== undefined ||
+      d.is_active !== undefined ||
+      d.reason_why !== undefined ||
+      d.cost_inr !== undefined ||
+      d.minutes_saved !== undefined,
     {
       error: 'Provide at least one field to update',
     },
   );
+
+export const ickEventCreateSchema = z
+  .object({
+    event_type: z.enum(ICK_EVENT_TYPES, { error: 'Invalid event type' }),
+    event_date: dateStringSchema.optional(),
+    trigger_tag: z.enum(ICK_TRIGGER_TAGS, { error: 'Invalid trigger tag' }).nullable().optional(),
+  })
+  .transform((data) => ({
+    ...data,
+    trigger_tag: data.event_type === 'PLEDGE' ? null : (data.trigger_tag ?? null),
+  }));
 
 // Vision Board schemas
 export const visionItemSchema = z.object({
@@ -244,9 +307,101 @@ export const visionUploadVerifySchema = z.object({
     .refine((v) => !v.includes('..') && !v.includes('\\'), { error: 'Invalid public ID' }),
 });
 
+// Goals schemas
+export const goalCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(120, { error: 'Title must be 120 characters or fewer' }),
+  color_token: z.enum(GOAL_COLOR_TOKENS, { error: 'Invalid color token' }).default('marigold'),
+});
+
+export const goalUpdateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(120, { error: 'Title must be 120 characters or fewer' })
+      .optional(),
+    color_token: z.enum(GOAL_COLOR_TOKENS, { error: 'Invalid color token' }).optional(),
+  })
+  .refine((d) => d.title !== undefined || d.color_token !== undefined, {
+    error: 'Provide at least one field to update',
+  });
+
+// Habits schemas
+export const habitCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(120, { error: 'Title must be 120 characters or fewer' }),
+  target_per_week: z
+    .preprocess(
+      parseIntInput,
+      z
+        .number({ error: 'Target must be 1 to 7' })
+        .int({ error: 'Target must be 1 to 7' })
+        .min(1, { error: 'Target must be 1 to 7' })
+        .max(7, { error: 'Target must be 1 to 7' }),
+    )
+    .default(5),
+  goal_id: uuidSchema.nullable().optional(),
+});
+
+export const habitUpdateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(120, { error: 'Title must be 120 characters or fewer' })
+      .optional(),
+    target_per_week: z
+      .preprocess(
+        parseIntInput,
+        z
+          .number({ error: 'Target must be 1 to 7' })
+          .int({ error: 'Target must be 1 to 7' })
+          .min(1, { error: 'Target must be 1 to 7' })
+          .max(7, { error: 'Target must be 1 to 7' }),
+      )
+      .optional(),
+    goal_id: uuidSchema.nullable().optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine(
+    (d) =>
+      d.title !== undefined ||
+      d.target_per_week !== undefined ||
+      d.goal_id !== undefined ||
+      d.is_active !== undefined,
+    {
+      error: 'Provide at least one field to update',
+    },
+  );
+
+export const habitLogPutSchema = z.object({
+  status: z.enum(HABIT_STATUSES, { error: 'Invalid habit status' }).nullable(),
+});
+
 // Tasks schemas
+function parseBooleanQueryParam(value) {
+  if (value === undefined) return undefined;
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return value;
+}
+
 export const taskQuerySchema = z.object({
   date: z.union([dateStringSchema, z.literal('inbox'), z.literal('all')]).optional(),
+  before: dateStringSchema.optional(),
+  openOnly: z.preprocess(
+    parseBooleanQueryParam,
+    z.boolean({ error: 'openOnly must be true or false' }).optional(),
+  ),
   q: z.string().trim().max(120).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(PAGE_SIZE),
@@ -256,6 +411,7 @@ export const taskCreateSchema = z
   .object({
     id: uuidSchema.optional(),
     ick_id: uuidSchema.nullable().optional(),
+    goal_id: uuidSchema.nullable().optional(),
     title: z
       .string({ error: 'Title is required' })
       .trim()
@@ -280,6 +436,7 @@ export const taskUpdateSchema = z
   .object({
     title: z.string().trim().min(1).max(160).optional(),
     ick_id: uuidSchema.nullable().optional(),
+    goal_id: uuidSchema.nullable().optional(),
     on_board: z.boolean().optional(),
     task_date: dateStringSchema.nullable().optional(),
     start_time: timeStringSchema.nullable().optional(),
@@ -355,10 +512,70 @@ export const expenseCreateSchema = z.object({
 export const budgetItemSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Invalid category' }),
   monthly_limit: monthlyLimitSchema,
+  bucket: z.enum(BUDGET_BUCKETS, { error: 'Invalid bucket' }).optional(),
 });
 
 export const budgetsPutSchema = z.object({
   budgets: z.array(budgetItemSchema).min(1).max(EXPENSE_CATEGORIES.length),
+});
+
+// Recurring bills schemas
+const dueDaySchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Due day must be between 1 and 31' })
+    .int({ error: 'Due day must be a whole number' })
+    .min(1, { error: 'Due day must be between 1 and 31' })
+    .max(31, { error: 'Due day must be between 1 and 31' }),
+);
+
+export const recurringBillCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(160, { error: 'Title must be 160 characters or fewer' }),
+  amount: amountSchema,
+  category: z.enum(EXPENSE_CATEGORIES, { error: 'Pick a valid category' }),
+  due_day: dueDaySchema,
+});
+
+export const recurringBillUpdateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(160, { error: 'Title must be 160 characters or fewer' })
+      .optional(),
+    amount: amountSchema.optional(),
+    category: z.enum(EXPENSE_CATEGORIES, { error: 'Pick a valid category' }).optional(),
+    due_day: dueDaySchema.optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine(
+    (d) =>
+      d.title !== undefined ||
+      d.amount !== undefined ||
+      d.category !== undefined ||
+      d.due_day !== undefined ||
+      d.is_active !== undefined,
+    { error: 'Provide at least one field to update' },
+  );
+
+export const recurringBillPaySchema = z.object({
+  expense_id: uuidSchema.optional(),
+  spent_on: dateStringSchema.optional(),
+});
+
+// Weekly Circle shares schemas
+export const circleSharePutSchema = z.object({
+  week_start: dateStringSchema.optional(),
+  win_note: z
+    .string()
+    .trim()
+    .max(140, { error: 'Win note must be 140 characters or fewer' })
+    .default(''),
 });
 
 // Daily logs schemas
@@ -375,6 +592,13 @@ export const dailyLogPutSchema = z
     focus_minutes: z.coerce.number().int().min(0).max(1440).optional(),
     focus_delta: z.coerce.number().int().min(1).max(180).optional(),
     extra_data: z.record(z.string(), z.unknown()).optional(),
+    reflection_note: z
+      .string()
+      .trim()
+      .max(240, { error: 'Reflection must be 240 characters or fewer' })
+      .nullable()
+      .optional(),
+    wrapped_up: z.boolean().optional(),
   })
   .refine((d) => Object.keys(d).length > 0, { error: 'Provide at least one log field' });
 

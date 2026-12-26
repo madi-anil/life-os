@@ -6,8 +6,9 @@ const { Pool, types } = pg;
 types.setTypeParser(1082, (val) => val);
 
 /**
- * Resolve pg Pool connection settings so Render Postgres Internal and External URLs
- * use TLS cleanly without self-signed cert failures, while local/CI and other hosts stay native.
+ * Resolve pg Pool connection settings so Neon (*.neon.tech) connections always use
+ * verified TLS without disabling rejectUnauthorized or setting uselibpqcompat=true,
+ * while local/CI Postgres and explicit disable/verify modes stay native.
  */
 export function resolvePoolConfig(
   connectionString,
@@ -41,31 +42,33 @@ export function resolvePoolConfig(
   }
 
   if (hasRootCert || sslMode === 'verify-ca' || sslMode === 'verify-full') {
+    if (hostname.endsWith('.neon.tech') && parsed.searchParams.has('uselibpqcompat')) {
+      parsed.searchParams.delete('uselibpqcompat');
+      return { connectionString: parsed.toString() };
+    }
     return { connectionString };
   }
 
-  const isRenderHost = hostname.endsWith('.render.com') || hostname.startsWith('dpg-');
+  const isNeonHost = hostname.endsWith('.neon.tech');
 
-  // pg-connection-string >= 2.10 maps sslmode=require without uselibpqcompat=true to
-  // verify-full, which rejects Render's self-signed certificates.
-  if (isRenderHost && (sslMode === 'require' || sslMode === 'prefer')) {
-    if (!parsed.searchParams.has('uselibpqcompat')) {
-      parsed.searchParams.set('uselibpqcompat', 'true');
-    }
-    return { connectionString: parsed.toString() };
-  }
-
-  if (isRenderHost) {
+  // Neon presents a publicly trusted TLS certificate. Never disable rejectUnauthorized
+  // or inject uselibpqcompat=true for Neon: pg-connection-string >= 2.10 validates
+  // sslmode=require and sslmode=verify-full natively.
+  if (isNeonHost) {
+    let changed = false;
     if (sslParam === 'true' || sslParam === '1') {
       parsed.searchParams.delete('ssl');
-      return {
-        connectionString: parsed.toString(),
-        ssl: { rejectUnauthorized: false },
-      };
+      changed = true;
     }
-    if (!sslMode && !sslParam && !envSslMode) {
-      return { connectionString, ssl: { rejectUnauthorized: false } };
+    if (parsed.searchParams.has('uselibpqcompat')) {
+      parsed.searchParams.delete('uselibpqcompat');
+      changed = true;
     }
+    if (!sslMode || sslMode === 'prefer' || sslMode === 'no-verify') {
+      parsed.searchParams.set('sslmode', 'verify-full');
+      changed = true;
+    }
+    return { connectionString: changed ? parsed.toString() : connectionString };
   }
 
   return { connectionString };

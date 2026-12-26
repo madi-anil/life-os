@@ -1,69 +1,177 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
 
 const TOTAL_SECONDS = 25 * 60;
 
+function formatTimer(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function FocusTimerWidget({ date, focusMinutes = 0 }) {
-  const [secondsLeft, setSecondsLeft] = useState(TOTAL_SECONDS);
+  const [mode, setMode] = useState('pomodoro'); // 'pomodoro' | 'stopwatch'
   const [running, setRunning] = useState(false);
+  const [accumulatedMs, setAccumulatedMs] = useState(0);
+  const [startedAtMs, setStartedAtMs] = useState(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
   const updateLog = useUpdateLog();
   const mutateRef = useRef(updateLog.mutate);
-  const secondsLeftRef = useRef(secondsLeft);
 
   useEffect(() => {
     mutateRef.current = updateLog.mutate;
   }, [updateLog.mutate]);
 
   useEffect(() => {
-    secondsLeftRef.current = secondsLeft;
-  }, [secondsLeft]);
-
-  useEffect(() => {
-    if (!running) return undefined;
-    const targetEndMs = Date.now() + secondsLeftRef.current * 1000;
+    if (!running || startedAtMs === null) return undefined;
     let completed = false;
 
-    const id = setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((targetEndMs - Date.now()) / 1000));
-      if (remaining <= 0) {
-        if (completed) return;
-        completed = true;
-        clearInterval(id);
-        setRunning(false);
-        setSecondsLeft(TOTAL_SECONDS);
-        mutateRef.current(
-          { date, focus_delta: 25 },
-          { onSuccess: () => toast.success('Focus session complete (+25 min)') },
-        );
-        return;
+    const tick = () => {
+      const totalMs = accumulatedMs + (Date.now() - startedAtMs);
+      if (mode === 'pomodoro') {
+        const elapsed = Math.floor(totalMs / 1000);
+        if (elapsed >= TOTAL_SECONDS) {
+          if (completed) return;
+          completed = true;
+          clearInterval(id);
+          setRunning(false);
+          setStartedAtMs(null);
+          setAccumulatedMs(0);
+          setElapsedSeconds(0);
+          mutateRef.current(
+            { date, focus_delta: 25 },
+            { onSuccess: () => toast.success('Focus session complete (+25 min)') },
+          );
+          return;
+        }
+        setElapsedSeconds(elapsed);
+      } else {
+        setElapsedSeconds(Math.floor(totalMs / 1000));
       }
-      setSecondsLeft(remaining);
-    }, 1000);
+    };
 
+    tick();
+    const id = setInterval(tick, 500);
     return () => clearInterval(id);
-  }, [running, date]);
+  }, [running, startedAtMs, accumulatedMs, mode, date]);
 
-  const progress = 1 - secondsLeft / TOTAL_SECONDS;
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-  const secs = String(secondsLeft % 60).padStart(2, '0');
+  function handleSwitchMode(nextMode) {
+    if (nextMode === mode) return;
+    setRunning(false);
+    setStartedAtMs(null);
+    setAccumulatedMs(0);
+    setElapsedSeconds(0);
+    setMode(nextMode);
+  }
 
-  // Flower grows from stem to full bloom as the 25-minute timer advances.
+  function handleToggleRun() {
+    if (running) {
+      const delta = startedAtMs !== null ? Date.now() - startedAtMs : 0;
+      const nextAccumulated = accumulatedMs + delta;
+      setAccumulatedMs(nextAccumulated);
+      setStartedAtMs(null);
+      setRunning(false);
+      setElapsedSeconds(Math.floor(nextAccumulated / 1000));
+    } else {
+      setStartedAtMs(Date.now());
+      setRunning(true);
+    }
+  }
+
+  function handleReset() {
+    setRunning(false);
+    setStartedAtMs(null);
+    setAccumulatedMs(0);
+    setElapsedSeconds(0);
+  }
+
+  function handleStopwatchStopAndLog() {
+    const delta = running && startedAtMs !== null ? Date.now() - startedAtMs : 0;
+    const totalMs = accumulatedMs + delta;
+    const wholeMinutes = Math.floor(totalMs / 60000);
+
+    setRunning(false);
+    setStartedAtMs(null);
+    setAccumulatedMs(0);
+    setElapsedSeconds(0);
+
+    if (wholeMinutes >= 1) {
+      mutateRef.current(
+        { date, focus_delta: wholeMinutes },
+        {
+          onSuccess: () =>
+            toast.success(`Logged ${wholeMinutes} min${wholeMinutes === 1 ? '' : 's'} of focus`),
+        },
+      );
+    } else if (totalMs > 0) {
+      toast.info('Run for at least 1 minute to log focus time');
+    }
+  }
+
+  const shownSeconds =
+    mode === 'pomodoro' ? Math.max(0, TOTAL_SECONDS - elapsedSeconds) : elapsedSeconds;
+  const progress =
+    mode === 'pomodoro'
+      ? Math.min(1, elapsedSeconds / TOTAL_SECONDS)
+      : Math.min(1, elapsedSeconds / (60 * 60));
+
+  // Flower grows from stem to full bloom as the session advances.
   const stemHeight = 14 + progress * 24;
   const bloomScale = 0.25 + progress * 0.75;
 
   return (
     <div className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-display text-base font-semibold">Focus flower</h3>
         <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
           {focusMinutes} min today
         </span>
       </div>
 
-      <div className="my-2 flex items-center gap-4">
+      {/* Segmented mode toggle: Pomodoro | Stopwatch */}
+      <div
+        role="tablist"
+        aria-label="Focus timer mode"
+        className="mt-2.5 grid grid-cols-2 gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'pomodoro'}
+          onClick={() => handleSwitchMode('pomodoro')}
+          className={`min-h-11 rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer ${
+            mode === 'pomodoro'
+              ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+          }`}
+        >
+          Pomodoro
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'stopwatch'}
+          onClick={() => handleSwitchMode('stopwatch')}
+          className={`min-h-11 rounded-md px-2 text-xs font-semibold transition-colors cursor-pointer ${
+            mode === 'stopwatch'
+              ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+          }`}
+        >
+          Stopwatch
+        </button>
+      </div>
+
+      <div className="my-3 flex items-center gap-4">
         <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0" aria-hidden="true">
           <rect x="20" y="50" width="24" height="10" rx="3" fill="#5B4B8A" opacity="0.25" />
           <line
@@ -91,28 +199,38 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
 
         <div>
           <p className="font-display text-3xl font-bold tabular-nums">
-            {mins}:{secs}
+            {formatTimer(shownSeconds)}
           </p>
-          <p className="text-xs text-[var(--text-muted)]">25-minute calm sprint</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            {mode === 'pomodoro' ? '25-minute calm sprint' : 'Open-ended focus count-up'}
+          </p>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
-        <Button className="flex-1" onClick={() => setRunning((r) => !r)}>
+        <Button className="flex-1" onClick={handleToggleRun}>
           {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          {running ? 'Pause' : 'Start'}
+          {running ? 'Pause' : accumulatedMs > 0 ? 'Resume' : 'Start'}
         </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Reset focus timer"
-          onClick={() => {
-            setRunning(false);
-            setSecondsLeft(TOTAL_SECONDS);
-          }}
-        >
-          <RotateCcw className="h-4 w-4" />
-        </Button>
+        {mode === 'stopwatch' ? (
+          <Button
+            variant="leaf"
+            onClick={handleStopwatchStopAndLog}
+            disabled={!running && accumulatedMs === 0}
+          >
+            <Square className="h-4 w-4" />
+            Stop &amp; Log
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Reset focus timer"
+            onClick={handleReset}
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </div>
   );

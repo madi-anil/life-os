@@ -41,6 +41,77 @@ export function useDeleteIck() {
   });
 }
 
+export function useCreateIckEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.post(`/api/icks/${id}/events`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['icks'] });
+    },
+  });
+}
+
+export function useDeleteIckPledge() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, date }) => {
+      const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+      return api.del(`/api/icks/${id}/events/pledge${qs}`);
+    },
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['icks'] });
+    },
+  });
+}
+
+// --- Habits ---
+export function useHabits() {
+  return useQuery({
+    queryKey: ['habits'],
+    queryFn: () => api.get('/api/habits'),
+  });
+}
+
+export function useCreateHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/habits', payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['habits'] });
+    },
+  });
+}
+
+export function useUpdateHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.patch(`/api/habits/${id}`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['habits'] });
+    },
+  });
+}
+
+export function useDeleteHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/api/habits/${id}`),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['habits'] });
+    },
+  });
+}
+
+export function useLogHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, date, status }) => api.put(`/api/habits/${id}/logs/${date}`, { status }),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['habits'] });
+    },
+  });
+}
+
 // --- Vision ---
 export function useVision(year = 2027) {
   return useQuery({
@@ -59,11 +130,64 @@ export function useSaveVision() {
   });
 }
 
+// --- Goals ---
+export function useGoals() {
+  return useQuery({
+    queryKey: ['goals'],
+    queryFn: () => api.get('/api/goals'),
+  });
+}
+
+export function useCreateGoal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/goals', payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['goals'] });
+    },
+  });
+}
+
+export function useUpdateGoal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.patch(`/api/goals/${id}`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['goals'] });
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['board'] });
+    },
+  });
+}
+
+export function useDeleteGoal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/api/goals/${id}`),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['goals'] });
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['board'] });
+    },
+  });
+}
+
 // --- Board & Tasks ---
 export function useBoard() {
   return useQuery({
     queryKey: ['board'],
     queryFn: () => api.get('/api/tasks/board'),
+  });
+}
+
+export function useReplanTasks(beforeDate) {
+  return useQuery({
+    queryKey: ['tasks', 'replan', beforeDate || ''],
+    enabled: Boolean(beforeDate),
+    queryFn: ({ signal }) =>
+      api.get(`/api/tasks?before=${encodeURIComponent(beforeDate)}&openOnly=true&limit=50`, {
+        signal,
+      }),
   });
 }
 
@@ -90,6 +214,7 @@ export function useCreateTask() {
     onSuccess() {
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['board'] });
+      qc.invalidateQueries({ queryKey: ['goals'] });
     },
   });
 }
@@ -101,6 +226,7 @@ export function useUpdateTask() {
     onSuccess() {
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['board'] });
+      qc.invalidateQueries({ queryKey: ['goals'] });
     },
   });
 }
@@ -112,6 +238,7 @@ export function useDeleteTask() {
     onSuccess() {
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['board'] });
+      qc.invalidateQueries({ queryKey: ['goals'] });
     },
   });
 }
@@ -180,6 +307,7 @@ export function useMoveTaskStatus() {
     onSettled() {
       qc.invalidateQueries({ queryKey: ['board'] });
       qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['goals'] });
     },
   });
 }
@@ -209,6 +337,7 @@ export function useRunCommand() {
       if (data?.status === 'applied') {
         qc.invalidateQueries({ queryKey: ['tasks'] });
         qc.invalidateQueries({ queryKey: ['board'] });
+        qc.invalidateQueries({ queryKey: ['goals'] });
       }
     },
   });
@@ -273,6 +402,96 @@ export function useSaveBudgets() {
     mutationFn: (budgets) => api.put('/api/budgets', { budgets }),
     onSuccess(data) {
       qc.setQueryData(['budgets'], data);
+      qc.invalidateQueries({ queryKey: ['expense-summary'] });
+    },
+  });
+}
+
+// --- Recurring bills ---
+export function useRecurringBills() {
+  return useQuery({
+    queryKey: ['recurring-bills'],
+    queryFn: () => api.get('/api/recurring-bills'),
+  });
+}
+
+export function useCreateRecurringBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/recurring-bills', payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['recurring-bills'] });
+    },
+  });
+}
+
+export function useUpdateRecurringBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.patch(`/api/recurring-bills/${id}`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['recurring-bills'] });
+    },
+  });
+}
+
+export function useDeleteRecurringBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/api/recurring-bills/${id}`),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['recurring-bills'] });
+    },
+  });
+}
+
+export function usePayRecurringBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => api.post(`/api/recurring-bills/${id}/pay`, payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['recurring-bills'] });
+      qc.invalidateQueries({ queryKey: ['expenses'] });
+      qc.invalidateQueries({ queryKey: ['expense-summary'] });
+    },
+  });
+}
+
+// --- Weekly Circle ---
+export function useCircle(weekStart) {
+  const qs = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : '';
+  return useQuery({
+    queryKey: ['circle', weekStart || 'current'],
+    queryFn: () => api.get(`/api/circle${qs}`),
+  });
+}
+
+export function useWeeklyReviewSummary() {
+  return useQuery({
+    queryKey: ['circle', 'review-summary'],
+    queryFn: () => api.get('/api/circle/review-summary'),
+  });
+}
+
+export function useShareToCircle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.put('/api/circle/me', payload),
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['circle'] });
+    },
+  });
+}
+
+export function useDeleteMyCircleShare() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (weekStart) => {
+      const qs = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : '';
+      return api.del(`/api/circle/me${qs}`);
+    },
+    onSuccess() {
+      qc.invalidateQueries({ queryKey: ['circle'] });
     },
   });
 }

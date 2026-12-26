@@ -5,6 +5,7 @@ import { ENERGY_LEVELS, todayInTz } from '@life-os/shared';
 import {
   useCreateTask,
   useDeleteTask,
+  useGoals,
   useMoveTaskStatus,
   useTasksList,
 } from '../hooks/useQueries.js';
@@ -22,7 +23,32 @@ import {
   TabsList,
   TabsTrigger,
 } from '../components/ui/primitives.jsx';
-import { formatReadableDate, newUuid } from '../lib/utils.js';
+import { cn, formatReadableDate, newUuid } from '../lib/utils.js';
+
+const GOAL_COLOR_STYLES = {
+  marigold: {
+    dot: '#F2A61D',
+    pill: 'bg-[#F2A61D]/18 text-[#925E04] dark:text-[#FFD27D] border-[#F2A61D]/40',
+  },
+  leaf: {
+    dot: '#2F9E74',
+    pill: 'bg-[#2F9E74]/18 text-[#1D6E4F] dark:text-[#7CE5BC] border-[#2F9E74]/40',
+  },
+  sky: {
+    dot: '#3B82D6',
+    pill: 'bg-[#3B82D6]/16 text-[#1E569E] dark:text-[#93C5FD] border-[#3B82D6]/40',
+  },
+  dusk: {
+    dot: '#6D59A8',
+    pill: 'bg-[#6D59A8]/18 text-[#48377D] dark:text-[#C4B5FD] border-[#6D59A8]/40',
+  },
+  rose: {
+    dot: '#D6455D',
+    pill: 'bg-[#D6455D]/16 text-[#A3273D] dark:text-[#FDA4AF] border-[#D6455D]/40',
+  },
+};
+
+const NO_GOAL_VALUE = '__none__';
 
 export default function Tasks() {
   const today = todayInTz(new Date(), 'Asia/Kolkata');
@@ -37,12 +63,17 @@ export default function Tasks() {
   const [startTime, setStartTime] = useState('');
   const [durationMin, setDurationMin] = useState('30');
   const [energy, setEnergy] = useState('medium');
+  const [goalId, setGoalId] = useState(NO_GOAL_VALUE);
   const [onBoard, setOnBoard] = useState(false);
 
   const tasksQuery = useTasksList({ date: tab, q: debouncedSearch });
+  const goalsQuery = useGoals();
   const createTask = useCreateTask();
   const deleteTask = useDeleteTask();
   const moveStatus = useMoveTaskStatus();
+
+  const goals = useMemo(() => goalsQuery.data?.goals || [], [goalsQuery.data]);
+  const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
 
   const tasks = useMemo(() => {
     const pages = tasksQuery.data?.pages || [];
@@ -65,6 +96,7 @@ export default function Tasks() {
     setStartTime('');
     setDurationMin('30');
     setEnergy('medium');
+    setGoalId(NO_GOAL_VALUE);
     setOnBoard(false);
     setSheetOpen(true);
   }
@@ -80,6 +112,7 @@ export default function Tasks() {
         id: draftId,
         title: title.trim(),
         on_board: onBoard,
+        goal_id: goalId === NO_GOAL_VALUE ? null : goalId,
         task_date: taskDate || null,
         start_time: startTime || null,
         duration_min: Number(durationMin) || 30,
@@ -154,6 +187,10 @@ export default function Tasks() {
         <div className="flat-panel divide-y divide-[var(--border)] rounded-2xl">
           {tasks.map((task) => {
             const isDone = task.status === 'DONE';
+            const linkedGoal = task.goal_id ? goalsById.get(task.goal_id) : null;
+            const goalStyle = linkedGoal
+              ? GOAL_COLOR_STYLES[linkedGoal.color_token] || GOAL_COLOR_STYLES.marigold
+              : null;
             return (
               <div key={task.id} className="flex items-center gap-3 px-4 py-3.5">
                 {task.on_board ? (
@@ -183,13 +220,30 @@ export default function Tasks() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <p
-                    className={`truncate text-sm font-medium ${
-                      isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
-                    }`}
-                  >
-                    {task.title}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p
+                      className={`truncate text-sm font-medium ${
+                        isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                    {linkedGoal && goalStyle && (
+                      <span
+                        className={cn(
+                          'inline-flex max-w-[140px] items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+                          goalStyle.pill,
+                        )}
+                      >
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: goalStyle.dot }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{linkedGoal.title}</span>
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                     {formatReadableDate(task.task_date)}
                     {task.start_time ? ` · ${task.start_time}–${task.end_time || ''}` : ''}
@@ -291,6 +345,19 @@ export default function Tasks() {
                 }))}
               />
             </div>
+          </div>
+
+          <div>
+            <Label>2027 Goal (optional)</Label>
+            <Select
+              value={goalId}
+              onValueChange={setGoalId}
+              aria-label="2027 Goal"
+              options={[
+                { value: NO_GOAL_VALUE, label: 'None' },
+                ...goals.map((g) => ({ value: g.id, label: g.title })),
+              ]}
+            />
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-3">

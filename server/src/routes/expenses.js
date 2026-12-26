@@ -9,7 +9,7 @@ import {
   uuidSchema,
 } from '@life-os/shared';
 import { AppError, validate } from '../middleware/errors.js';
-import { expenseSummaryCacheKey } from '../services/cache.js';
+import { expenseSummaryCacheKey, getBudgetVersion } from '../services/cache.js';
 import { getExpenseSummary } from '../services/expenseSummary.js';
 
 function escapeLikePattern(text) {
@@ -60,7 +60,8 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
   router.get('/summary', async (req, res) => {
     const query = validate(expenseSummaryQuerySchema, req.query);
     const month = query.month || monthInTz(new Date(), config.timeZone);
-    const key = expenseSummaryCacheKey(req.user.id, month);
+    const budgetVer = await getBudgetVersion(cache, req.user.id);
+    const key = expenseSummaryCacheKey(req.user.id, month, budgetVer);
 
     const cached = await cache.getJson(key);
     if (cached) {
@@ -155,7 +156,8 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
     }
 
     const month = row.spent_on.slice(0, 7);
-    await cache.del(expenseSummaryCacheKey(req.user.id, month));
+    const budgetVer = await getBudgetVersion(cache, req.user.id);
+    await cache.del(expenseSummaryCacheKey(req.user.id, month, budgetVer));
 
     return res.status(201).json({ expense: formatExpense(row) });
   });
@@ -170,7 +172,8 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
       throw new AppError(404, 'Expense not found');
     }
     const month = rows[0].spent_on.slice(0, 7);
-    await cache.del(expenseSummaryCacheKey(req.user.id, month));
+    const budgetVer = await getBudgetVersion(cache, req.user.id);
+    await cache.del(expenseSummaryCacheKey(req.user.id, month, budgetVer));
     return res.status(204).end();
   });
 

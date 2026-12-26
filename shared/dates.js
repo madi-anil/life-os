@@ -160,3 +160,78 @@ export function greetingForBand(band) {
       return 'Quiet hours';
   }
 }
+
+/**
+ * Returns { weekStart, weekEnd } (Monday-Sunday) for the ISO week containing `input` in `timeZone`.
+ */
+export function isoWeekBoundsInTz(input = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  const dateStr = isValidDateString(input)
+    ? input
+    : todayInTz(input instanceof Date ? input : new Date(input), timeZone);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const offsetFromMonday = (dt.getUTCDay() + 6) % 7;
+  const weekStart = addDaysToDateString(dateStr, -offsetFromMonday);
+  const weekEnd = addDaysToDateString(weekStart, 6);
+  return { weekStart, weekEnd };
+}
+
+/**
+ * Returns 2027 year progress for the 365-Day Dot Grid wallpaper studio in `timeZone`.
+ */
+export function dayOfYear2027(input = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  const todayStr = isValidDateString(input)
+    ? input
+    : todayInTz(input instanceof Date ? input : new Date(input), timeZone);
+
+  if (todayStr < '2027-01-01') {
+    return { year: 2027, totalDays: 365, todayStr, dayIndex: null, elapsedCount: 0 };
+  }
+  if (todayStr > '2027-12-31') {
+    return { year: 2027, totalDays: 365, todayStr, dayIndex: null, elapsedCount: 365 };
+  }
+
+  const [, m, d] = todayStr.split('-').map(Number);
+  const dayIndex = Math.floor((Date.UTC(2027, m - 1, d) - Date.UTC(2027, 0, 1)) / 86400000) + 1;
+  return {
+    year: 2027,
+    totalDays: 365,
+    todayStr,
+    dayIndex,
+    elapsedCount: dayIndex - 1,
+  };
+}
+
+/**
+ * Computes the next upcoming due date (YYYY-MM-DD) for a recurring bill `dueDay` (1..31)
+ * relative to `todayStr` (YYYY-MM-DD or Date in DEFAULT_TIMEZONE), clamping to month-end.
+ * Returns { dueDate, daysUntil } where 0 <= daysUntil <= 3 indicates the 3-day upcoming window.
+ */
+export function nextDueDateInTz(dueDay, todayInput = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  const todayStr = isValidDateString(todayInput)
+    ? todayInput
+    : todayInTz(todayInput instanceof Date ? todayInput : new Date(todayInput), timeZone);
+
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const clampedDue = Math.max(1, Math.min(31, Math.trunc(Number(dueDay))));
+
+  const lastDayThisMonth = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+  let dy = ty;
+  let dm = tm;
+  let dd = Math.min(clampedDue, lastDayThisMonth);
+  let dueDate = `${dy}-${String(dm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+
+  if (dueDate < todayStr) {
+    dm += 1;
+    if (dm > 12) {
+      dm = 1;
+      dy += 1;
+    }
+    const lastDayNextMonth = new Date(Date.UTC(dy, dm, 0)).getUTCDate();
+    dd = Math.min(clampedDue, lastDayNextMonth);
+    dueDate = `${dy}-${String(dm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  }
+
+  const daysUntil = Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ty, tm - 1, td)) / 86400000);
+  return { dueDate, daysUntil };
+}

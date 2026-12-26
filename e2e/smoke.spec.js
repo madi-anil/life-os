@@ -105,7 +105,7 @@ test('end-to-end smoke: join, log in, ick -> board, move, expense, summary, wall
   await page.getByRole('button', { name: 'Move to Done' }).click();
   await expect(page.getByRole('button', { name: 'Move to In Progress' })).toBeVisible();
 
-  // 6. Add expense & check summary
+  // 6. Add expense & check summary + 3-Bucket Flex Money
   if (isMobile) {
     await page.getByRole('button', { name: 'More navigation' }).click();
     await page.getByRole('link', { name: 'Money' }).click();
@@ -117,6 +117,11 @@ test('end-to-end smoke: join, log in, ick -> board, move, expense, summary, wall
   await page.getByRole('spinbutton', { name: 'Amount (₹)' }).fill('240.50');
   await page.getByRole('button', { name: 'Save expense' }).click();
   await expect(page.getByTestId('money-total')).toContainText('240.50');
+  await expect(page.getByTestId('safe-to-spend')).toBeVisible();
+  await page.getByRole('button', { name: 'Budgets' }).click();
+  await page.getByLabel('Food', { exact: true }).fill('1000');
+  await page.getByRole('button', { name: 'Save budgets' }).click();
+  await expect(page.getByTestId('safe-to-spend')).toContainText('759.50');
 
   // 7. Vision board export PNG
   await page.getByRole('link', { name: 'Vision' }).click();
@@ -125,9 +130,32 @@ test('end-to-end smoke: join, log in, ick -> board, move, expense, summary, wall
     .fill('Steady steps every morning');
   await page.getByRole('button', { name: /Save board/ }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: '1080×1920' }).click();
+  await page.getByRole('button', { name: '1320×2868' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toContain('1080x1920');
+  expect(download.suggestedFilename()).toContain('1320x2868');
+
+  // 7b. Weekly Review drawer -> opt-in Circle -> remove share
+  await page.getByRole('link', { name: 'Today' }).click();
+  await page.getByRole('button', { name: 'Weekly Review' }).click();
+  await expect(page.getByText('Completed Tasks', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Habit Strength', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('switch', { name: 'Share summary to Circle' })).not.toBeChecked();
+  await page.getByRole('switch', { name: 'Share summary to Circle' }).click();
+  await page.getByLabel('Win of the Week').fill('Consistent mornings');
+  await page.getByRole('button', { name: 'Finish' }).click();
+
+  if (isMobile) {
+    await page.getByRole('button', { name: 'More navigation' }).click();
+    await page.getByRole('link', { name: 'Circle' }).click();
+  } else {
+    await page.getByRole('link', { name: 'Circle' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Circle' })).toBeVisible();
+  await expect(page.getByText('Consistent mornings')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove my share' }).click();
+  await expect(page.getByText('No shares yet this week')).toBeVisible();
 
   // 8. Check no horizontal overflow on logged-in page & log out
   const overflowAfter = await page.evaluate(

@@ -1,18 +1,53 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { CheckCircle2, Clock, Sparkles, Undo2 } from 'lucide-react';
+import {
+  CalendarArrowUp,
+  Check,
+  CheckCircle2,
+  Clock,
+  Flame,
+  MoonStar,
+  Plus,
+  Snowflake,
+  Sparkles,
+  Target,
+  Trash2,
+  Undo2,
+  Users,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { getSkyBand, greetingForBand, monthInTz, todayInTz } from '@life-os/shared';
+import {
+  DEFAULT_WATER_TARGET,
+  GOAL_COLOR_TOKENS,
+  MAX_GOALS_PER_USER,
+  getSkyBand,
+  greetingForBand,
+  monthInTz,
+  todayInTz,
+} from '@life-os/shared';
 import {
   useApplySchedule,
   useBoard,
   useBudgets,
+  useCreateGoal,
+  useCreateHabit,
+  useDeleteGoal,
+  useDeleteHabit,
+  useDeleteTask,
   useExpenseSummary,
+  useGoals,
+  useHabits,
+  useLogHabit,
   useLogs,
   useMoveTaskStatus,
   usePlanDay,
+  useReplanTasks,
+  useShareToCircle,
   useTasksList,
+  useUpdateLog,
+  useUpdateTask,
   useVision,
+  useWeeklyReviewSummary,
 } from '../hooks/useQueries.js';
 import { Sky } from '../components/Sky.jsx';
 import { WaterWidget } from '../components/widgets/WaterWidget.jsx';
@@ -20,8 +55,70 @@ import { MoodWidget } from '../components/widgets/MoodWidget.jsx';
 import { FocusTimerWidget } from '../components/widgets/FocusTimerWidget.jsx';
 import { SpendingWidget } from '../components/widgets/SpendingWidget.jsx';
 import { ErrorState, TodaySkeleton } from '../components/states/States.jsx';
-import { Button, ResponsiveSheet } from '../components/ui/primitives.jsx';
-import { formatReadableDate } from '../lib/utils.js';
+import {
+  Button,
+  Input,
+  Label,
+  ResponsiveSheet,
+  Select,
+  Switch,
+} from '../components/ui/primitives.jsx';
+import { cn, formatINR, formatMonthLabel, formatReadableDate } from '../lib/utils.js';
+
+const STARTER_HABITS = ['Move 20 minutes', 'Drink 2L water', 'Read 15 pages'];
+const NO_GOAL_VALUE = '__none__';
+const WEEK_TARGET_OPTIONS = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+  value: String(n),
+  label: `${n} day${n === 1 ? '' : 's'} / week`,
+}));
+
+const GOAL_COLOR_STYLES = {
+  marigold: {
+    label: 'Marigold',
+    dot: '#F2A61D',
+    pill: 'bg-[#F2A61D]/18 text-[#925E04] dark:text-[#FFD27D] border-[#F2A61D]/40',
+  },
+  leaf: {
+    label: 'Leaf',
+    dot: '#2F9E74',
+    pill: 'bg-[#2F9E74]/18 text-[#1D6E4F] dark:text-[#7CE5BC] border-[#2F9E74]/40',
+  },
+  sky: {
+    label: 'Sky',
+    dot: '#3B82D6',
+    pill: 'bg-[#3B82D6]/16 text-[#1E569E] dark:text-[#93C5FD] border-[#3B82D6]/40',
+  },
+  dusk: {
+    label: 'Dusk',
+    dot: '#6D59A8',
+    pill: 'bg-[#6D59A8]/18 text-[#48377D] dark:text-[#C4B5FD] border-[#6D59A8]/40',
+  },
+  rose: {
+    label: 'Rose',
+    dot: '#D6455D',
+    pill: 'bg-[#D6455D]/16 text-[#A3273D] dark:text-[#FDA4AF] border-[#D6455D]/40',
+  },
+};
+
+function GoalPill({ goal }) {
+  if (!goal) return null;
+  const style = GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold;
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-[150px] items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+        style.pill,
+      )}
+    >
+      <span
+        className="h-2 w-2 shrink-0 rounded-full"
+        style={{ backgroundColor: style.dot }}
+        aria-hidden="true"
+      />
+      <span className="truncate">{goal.title}</span>
+    </span>
+  );
+}
 
 export default function Today({ user }) {
   const today = todayInTz(new Date(), 'Asia/Kolkata');
@@ -31,17 +128,47 @@ export default function Today({ user }) {
 
   const boardQuery = useBoard();
   const tasksQuery = useTasksList({ date: today, q: '', limit: 50 });
+  const replanQuery = useReplanTasks(today);
+  const goalsQuery = useGoals();
+  const habitsQuery = useHabits();
   const logsQuery = useLogs({});
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
   const budgetsQuery = useBudgets();
+  const weeklyReviewQuery = useWeeklyReviewSummary();
 
   const moveStatus = useMoveTaskStatus();
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const createGoal = useCreateGoal();
+  const deleteGoal = useDeleteGoal();
+  const createHabit = useCreateHabit();
+  const deleteHabit = useDeleteHabit();
+  const logHabit = useLogHabit();
+  const updateLog = useUpdateLog();
   const planDay = usePlanDay();
   const applySchedule = useApplySchedule();
+  const shareToCircleMutation = useShareToCircle();
 
   const [preview, setPreview] = useState(null);
   const [undoSnapshot, setUndoSnapshot] = useState(null);
+
+  const [goalsSheetOpen, setGoalsSheetOpen] = useState(false);
+  const [goalTitle, setGoalTitle] = useState('');
+  const [goalColor, setGoalColor] = useState('marigold');
+
+  const [habitSheetOpen, setHabitSheetOpen] = useState(false);
+  const [habitTitle, setHabitTitle] = useState('');
+  const [habitTargetPerWeek, setHabitTargetPerWeek] = useState('5');
+  const [habitGoalId, setHabitGoalId] = useState(NO_GOAL_VALUE);
+
+  const [wrapSheetOpen, setWrapSheetOpen] = useState(false);
+  const [reflectionNote, setReflectionNote] = useState('');
+
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const [reviewStep, setReviewStep] = useState(1);
+  const [shareToCircle, setShareToCircle] = useState(false);
+  const [winNote, setWinNote] = useState('');
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = tasksQuery;
   useEffect(() => {
@@ -58,7 +185,13 @@ export default function Today({ user }) {
     );
   }, [tasksQuery.data]);
 
+  const goals = useMemo(() => goalsQuery.data?.goals || [], [goalsQuery.data]);
+  const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
+  const habits = useMemo(() => habitsQuery.data?.habits || [], [habitsQuery.data]);
+  const replanTasks = replanQuery.data?.tasks || [];
+
   const scheduledTasks = todayTasks.filter((t) => t.start_time);
+  const doneTodayCount = todayTasks.filter((t) => t.status === 'DONE').length;
   const doingNow = boardQuery.data?.columns?.IN_PROGRESS || [];
   const mountain = boardQuery.data?.mountain || { linkedDone: 0, linkedTotal: 0, percent: 0 };
   const logs = logsQuery.data?.logs || [];
@@ -66,6 +199,8 @@ export default function Today({ user }) {
     water_count: 0,
     mood_pixel: null,
     focus_minutes: 0,
+    reflection_note: null,
+    wrapped_up_at: null,
   };
   const anchorQuote = visionQuery.data?.vision?.anchor_quote || '';
 
@@ -137,6 +272,178 @@ export default function Today({ user }) {
     }
   }
 
+  async function handleCreateGoal(event) {
+    event.preventDefault();
+    if (!goalTitle.trim()) {
+      toast.error('Enter a goal title');
+      return;
+    }
+    try {
+      await createGoal.mutateAsync({
+        title: goalTitle.trim(),
+        color_token: goalColor,
+      });
+      setGoalTitle('');
+      toast.success('2027 goal added');
+    } catch (err) {
+      toast.error(err.message || 'Could not add goal');
+    }
+  }
+
+  async function handleDeleteGoal(id) {
+    try {
+      await deleteGoal.mutateAsync(id);
+      toast.success('Goal removed');
+    } catch (err) {
+      toast.error(err.message || 'Could not remove goal');
+    }
+  }
+
+  function handleOpenWrapUp() {
+    setReflectionNote(todayLog.reflection_note || '');
+    setWrapSheetOpen(true);
+  }
+
+  async function handleSaveWrapUp(event) {
+    event.preventDefault();
+    try {
+      await updateLog.mutateAsync({
+        date: today,
+        reflection_note: reflectionNote.trim() || null,
+        wrapped_up: true,
+      });
+      setWrapSheetOpen(false);
+      toast.success('Day wrapped up');
+    } catch (err) {
+      toast.error(err.message || 'Could not wrap up day');
+    }
+  }
+
+  function handleOpenWeeklyReview() {
+    setReviewStep(1);
+    setShareToCircle(false);
+    setWinNote('');
+    setReviewSheetOpen(true);
+    weeklyReviewQuery.refetch();
+  }
+
+  async function handleFinishWeeklyReview() {
+    if (shareToCircle) {
+      try {
+        await shareToCircleMutation.mutateAsync({
+          week_start: weeklyReviewQuery.data?.week_start,
+          win_note: winNote.trim(),
+        });
+        toast.success('Weekly summary shared to Circle');
+      } catch (err) {
+        toast.error(err.message || 'Could not share summary to Circle');
+        return;
+      }
+    }
+    setReviewSheetOpen(false);
+  }
+
+  async function handleReplanMoveToday(task) {
+    try {
+      await updateTask.mutateAsync({
+        id: task.id,
+        task_date: today,
+        start_time: null,
+        end_time: null,
+      });
+      toast.success(`Moved "${task.title}" to today`);
+    } catch (err) {
+      toast.error(err.message || 'Could not move task to today');
+    }
+  }
+
+  async function handleReplanBacklog(task) {
+    try {
+      await updateTask.mutateAsync({
+        id: task.id,
+        task_date: null,
+        start_time: null,
+        end_time: null,
+      });
+      toast.success(`Moved "${task.title}" to inbox`);
+    } catch (err) {
+      toast.error(err.message || 'Could not move task to backlog');
+    }
+  }
+
+  async function handleReplanDrop(task) {
+    try {
+      await deleteTask.mutateAsync(task.id);
+      toast.success(`Dropped "${task.title}"`);
+    } catch (err) {
+      toast.error(err.message || 'Could not drop task');
+    }
+  }
+
+  async function handleCreateHabit(event) {
+    event.preventDefault();
+    if (!habitTitle.trim()) {
+      toast.error('Enter a habit title');
+      return;
+    }
+    try {
+      await createHabit.mutateAsync({
+        title: habitTitle.trim(),
+        target_per_week: Number(habitTargetPerWeek) || 5,
+        goal_id: habitGoalId === NO_GOAL_VALUE ? null : habitGoalId,
+      });
+      setHabitTitle('');
+      setHabitTargetPerWeek('5');
+      setHabitGoalId(NO_GOAL_VALUE);
+      setHabitSheetOpen(false);
+      toast.success('Habit added');
+    } catch (err) {
+      toast.error(err.message || 'Could not add habit');
+    }
+  }
+
+  async function handleAddStarterHabit(starterTitle) {
+    try {
+      await createHabit.mutateAsync({
+        title: starterTitle,
+        target_per_week: 5,
+      });
+      toast.success(`Added "${starterTitle}"`);
+    } catch (err) {
+      toast.error(err.message || 'Could not add habit');
+    }
+  }
+
+  async function handleToggleHabitDone(habit) {
+    const nextStatus = habit.today_status === 'DONE' ? null : 'DONE';
+    try {
+      await logHabit.mutateAsync({ id: habit.id, date: today, status: nextStatus });
+    } catch (err) {
+      toast.error(err.message || 'Could not update habit');
+    }
+  }
+
+  async function handleToggleHabitFreeze(habit) {
+    const nextStatus = habit.today_status === 'FROZEN' ? null : 'FROZEN';
+    try {
+      await logHabit.mutateAsync({ id: habit.id, date: today, status: nextStatus });
+      if (nextStatus === 'FROZEN') {
+        toast.success(`Frozen "${habit.title}" for today — strength preserved`);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not freeze habit');
+    }
+  }
+
+  async function handleDeleteHabit(habit) {
+    try {
+      await deleteHabit.mutateAsync(habit.id);
+      toast.success(`Removed "${habit.title}"`);
+    } catch (err) {
+      toast.error(err.message || 'Could not remove habit');
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Sky
@@ -162,6 +469,22 @@ export default function Today({ user }) {
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {planDay.isPending ? 'Planning…' : 'Plan my day'}
             </Button>
+            <Button
+              variant="secondary"
+              className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
+              onClick={handleOpenWrapUp}
+            >
+              <MoonStar className="h-4 w-4" aria-hidden="true" />
+              {todayLog.wrapped_up_at ? 'Wrapped up' : 'Wrap Up Day'}
+            </Button>
+            <Button
+              variant="secondary"
+              className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
+              onClick={handleOpenWeeklyReview}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Weekly Review
+            </Button>
             {undoSnapshot && (
               <Button
                 variant="secondary"
@@ -175,11 +498,175 @@ export default function Today({ user }) {
             )}
           </div>
         </div>
+
+        {/* Frosted-glass Today summary strip over the Seasonal Sky hero */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+              Today’s tasks
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+              {doneTodayCount} / {todayTasks.length}
+            </p>
+          </div>
+          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+              Doing now
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+              {doingNow.length} / 3
+            </p>
+          </div>
+          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Water</p>
+            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+              {todayLog.water_count} / {DEFAULT_WATER_TARGET}
+            </p>
+          </div>
+          <div className="sky-glass-card min-w-0 rounded-xl px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Focus</p>
+            <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
+              {todayLog.focus_minutes}m
+            </p>
+          </div>
+        </div>
       </Sky>
 
+      {/* 2027 Goals progress bar strip */}
+      <section aria-label="2027 Goals" className="flat-panel rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-semibold">2027 Goals</h2>
+            <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+              {goals.length} / {MAX_GOALS_PER_USER}
+            </span>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setGoalsSheetOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {goals.length === 0 ? 'Add goal' : 'Manage goals'}
+          </Button>
+        </div>
+
+        {goals.length === 0 ? (
+          <p className="mt-2.5 text-sm text-[var(--text-muted)]">
+            Set up to {MAX_GOALS_PER_USER} north-star goals for 2027 and link them to your tasks.
+          </p>
+        ) : (
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {goals.map((goal) => {
+              const style = GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold;
+              return (
+                <div
+                  key={goal.id}
+                  className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: style.dot }}
+                        aria-hidden="true"
+                      />
+                      <p className="truncate text-xs font-semibold text-[var(--text)]">
+                        {goal.title}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+                      {goal.done_tasks}/{goal.total_tasks}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                    <div
+                      className="h-full rounded-full transition-all duration-200"
+                      style={{
+                        width: `${goal.progress_pct}%`,
+                        backgroundColor: style.dot,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Replan Yesterday card (rendered ONLY when incomplete tasks exist with task_date < today) */}
+      {replanTasks.length > 0 && (
+        <section
+          aria-label="Replan Yesterday"
+          className="flat-panel rounded-2xl border-[#F2A61D]/50 p-5"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarArrowUp className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+              <div>
+                <h2 className="font-display text-lg font-semibold">Replan Yesterday</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Unfinished tasks from earlier days. Move them forward or let them go.
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-[#F2A61D]/18 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#925E04] dark:text-[#FFD27D]">
+              {replanTasks.length} open
+            </span>
+          </div>
+
+          <ul className="divide-y divide-[var(--border)]">
+            {replanTasks.map((task) => {
+              const linkedGoal = task.goal_id ? goalsById.get(task.goal_id) : null;
+              const isBusy = updateTask.isPending || deleteTask.isPending;
+              return (
+                <li
+                  key={task.id}
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-medium text-[var(--text)]">
+                        {task.title}
+                      </p>
+                      <GoalPill goal={linkedGoal} />
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      From {formatReadableDate(task.task_date)} · {task.duration_min}m ·{' '}
+                      {task.energy_level}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" disabled={isBusy} onClick={() => handleReplanMoveToday(task)}>
+                      Move to Today
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() => handleReplanBacklog(task)}
+                    >
+                      Backlog
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-[var(--rose-text)]"
+                      disabled={isBusy}
+                      onClick={() => handleReplanDrop(task)}
+                    >
+                      Drop
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* Main layout: Timeline + Doing now (max 3) */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="flat-panel rounded-2xl p-5 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section className="flat-panel min-w-0 rounded-2xl p-5 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-xl font-semibold">Timeline</h2>
             <Link
@@ -202,19 +689,23 @@ export default function Today({ user }) {
             <ul className="divide-y divide-[var(--border)]">
               {scheduledTasks.map((task) => {
                 const isDone = task.status === 'DONE';
+                const linkedGoal = task.goal_id ? goalsById.get(task.goal_id) : null;
                 return (
-                  <li key={task.id} className="flex items-center gap-3 py-3">
+                  <li key={task.id} className="flex min-w-0 items-center gap-3 py-3">
                     <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
                       {task.start_time}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`truncate text-sm font-medium ${
-                          isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
-                        }`}
-                      >
-                        {task.title}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p
+                          className={`truncate text-sm font-medium ${
+                            isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        <GoalPill goal={linkedGoal} />
+                      </div>
                       <p className="text-xs text-[var(--text-muted)]">
                         {task.start_time}–{task.end_time || '—'} · {task.energy_level} energy
                       </p>
@@ -237,7 +728,7 @@ export default function Today({ user }) {
           )}
         </section>
 
-        <section className="flat-panel rounded-2xl p-5">
+        <section className="flat-panel min-w-0 rounded-2xl p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-xl font-semibold">Doing now</h2>
             <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
@@ -258,33 +749,185 @@ export default function Today({ user }) {
             </div>
           ) : (
             <ul className="space-y-3">
-              {doingNow.map((card) => (
-                <li
-                  key={card.id}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
-                >
-                  <p className="text-sm font-semibold text-[var(--text)]">{card.title}</p>
-                  <div className="mt-3 flex justify-end">
-                    <Button
-                      size="sm"
-                      variant="leaf"
-                      onClick={() => moveStatus.mutate({ id: card.id, status: 'DONE' })}
-                    >
-                      Mark done
-                    </Button>
-                  </div>
-                </li>
-              ))}
+              {doingNow.map((card) => {
+                const linkedGoal = card.goal_id ? goalsById.get(card.goal_id) : null;
+                return (
+                  <li
+                    key={card.id}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+                  >
+                    <p className="break-words text-sm font-semibold text-[var(--text)]">
+                      {card.title}
+                    </p>
+                    {linkedGoal && (
+                      <div className="mt-2">
+                        <GoalPill goal={linkedGoal} />
+                      </div>
+                    )}
+                    <div className="mt-3 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="leaf"
+                        onClick={() => moveStatus.mutate({ id: card.id, status: 'DONE' })}
+                      >
+                        Mark done
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
       </div>
 
       {/* Habit widgets */}
-      <section aria-label="Daily habits" className="grid gap-4 md:grid-cols-3">
+      <section
+        aria-label="Daily habits"
+        className="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0"
+      >
         <WaterWidget date={today} count={todayLog.water_count} />
         <MoodWidget date={today} mood={todayLog.mood_pixel} recentLogs={logs} />
         <FocusTimerWidget date={today} focusMinutes={todayLog.focus_minutes} />
+      </section>
+
+      {/* Anti-Fragile Habits check-in card */}
+      <section aria-label="Habits" className="flat-panel rounded-2xl p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Flame className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+            <div>
+              <h2 className="font-display text-lg font-semibold">Habits</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Gentle strength % · miss a day without resetting, or freeze 1 day per week.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setHabitTitle('');
+              setHabitTargetPerWeek('5');
+              setHabitGoalId(NO_GOAL_VALUE);
+              setHabitSheetOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add habit
+          </Button>
+        </div>
+
+        {habitsQuery.isLoading ? (
+          <p className="py-4 text-sm text-[var(--text-muted)]">Loading habits…</p>
+        ) : habitsQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--surface-muted)] p-4">
+            <p className="text-sm text-[var(--rose-text)]">Could not load habits.</p>
+            <Button variant="outline" size="sm" onClick={() => habitsQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : habits.length === 0 ? (
+          <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+            <p className="text-sm font-medium text-[var(--text)]">
+              Start with one small daily anchor
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              Tap a starter habit below to create it in one tap, or add your own.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {STARTER_HABITS.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  disabled={createHabit.isPending}
+                  onClick={() => handleAddStarterHabit(starter)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text)] hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 cursor-pointer disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+                  {starter}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--border)]">
+            {habits.map((habit) => {
+              const linkedGoal = habit.goal_id ? goalsById.get(habit.goal_id) : null;
+              const isDone = habit.today_status === 'DONE';
+              const isFrozen = habit.today_status === 'FROZEN';
+              return (
+                <li
+                  key={habit.id}
+                  className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-[var(--text)]">
+                        {habit.title}
+                      </p>
+                      <GoalPill goal={linkedGoal} />
+                      <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text)]">
+                        {habit.strength_pct}% strength
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                        <div
+                          className="h-full rounded-full bg-[#2F9E74] transition-all duration-200"
+                          style={{ width: `${habit.strength_pct}%` }}
+                        />
+                      </div>
+                      <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                        {habit.week_done_count}/{habit.target_per_week} this wk
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant={isDone ? 'leaf' : 'outline'}
+                      disabled={logHabit.isPending}
+                      onClick={() => handleToggleHabitDone(habit)}
+                      aria-pressed={isDone}
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      {isDone ? 'Done' : 'Done'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={isFrozen ? 'secondary' : 'outline'}
+                      disabled={logHabit.isPending}
+                      onClick={() => handleToggleHabitFreeze(habit)}
+                      aria-pressed={isFrozen}
+                      className={
+                        isFrozen
+                          ? 'border-[#3B82D6]/50 bg-[#3B82D6]/15 text-[#1E569E] dark:text-[#93C5FD]'
+                          : ''
+                      }
+                    >
+                      <Snowflake className="h-4 w-4" aria-hidden="true" />
+                      {isFrozen ? 'Frozen' : 'Freeze'}
+                      <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--text-muted)]">
+                        {habit.week_freeze_used && !isFrozen ? '0/wk' : '1/wk'}
+                      </span>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete habit "${habit.title}"`}
+                      disabled={deleteHabit.isPending}
+                      onClick={() => handleDeleteHabit(habit)}
+                    >
+                      <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       {/* Spending snapshot */}
@@ -344,6 +987,371 @@ export default function Today({ user }) {
               {preview.placements.length > 0 && (
                 <Button onClick={handleApplyPlan} disabled={applySchedule.isPending}>
                   Apply plan
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </ResponsiveSheet>
+
+      {/* Manage 2027 Goals sheet */}
+      <ResponsiveSheet
+        open={goalsSheetOpen}
+        onOpenChange={setGoalsSheetOpen}
+        title="2027 Goals"
+        description={`Keep up to ${MAX_GOALS_PER_USER} high-level goals. Link tasks to watch progress bars move.`}
+      >
+        <div className="space-y-5">
+          <form onSubmit={handleCreateGoal} className="space-y-3">
+            <div>
+              <Label htmlFor="goal-title">New goal</Label>
+              <Input
+                id="goal-title"
+                value={goalTitle}
+                onChange={(e) => setGoalTitle(e.target.value)}
+                maxLength={120}
+                placeholder="e.g. Run a half marathon"
+              />
+            </div>
+
+            <div>
+              <Label>Color tag</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Goal color">
+                {GOAL_COLOR_TOKENS.map((token) => {
+                  const style = GOAL_COLOR_STYLES[token];
+                  const selected = goalColor === token;
+                  return (
+                    <button
+                      key={token}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={style.label}
+                      onClick={() => setGoalColor(token)}
+                      className={cn(
+                        'inline-flex min-h-11 min-w-11 items-center gap-2 rounded-lg border px-3 text-xs font-semibold cursor-pointer',
+                        selected
+                          ? 'border-[var(--ring)] bg-[var(--surface-muted)] ring-2 ring-[var(--ring)]/30'
+                          : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]',
+                      )}
+                    >
+                      <span
+                        className="h-3 w-3 rounded-full"
+                        style={{ backgroundColor: style.dot }}
+                        aria-hidden="true"
+                      />
+                      {style.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-[var(--text-muted)]">
+                {goals.length} of {MAX_GOALS_PER_USER} used
+              </span>
+              <Button type="submit" disabled={createGoal.isPending}>
+                {createGoal.isPending ? 'Adding…' : 'Add goal'}
+              </Button>
+            </div>
+          </form>
+
+          {goals.length > 0 && (
+            <div className="space-y-2 border-t border-[var(--border)] pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Your goals
+              </p>
+              <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+                {goals.map((goal) => {
+                  const style = GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold;
+                  return (
+                    <li
+                      key={goal.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{ backgroundColor: style.dot }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[var(--text)]">
+                            {goal.title}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {goal.done_tasks} of {goal.total_tasks} tasks done ({goal.progress_pct}
+                            %)
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete goal "${goal.title}"`}
+                        disabled={deleteGoal.isPending}
+                        onClick={() => handleDeleteGoal(goal.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </ResponsiveSheet>
+
+      {/* Wrap Up Day sheet */}
+      <ResponsiveSheet
+        open={wrapSheetOpen}
+        onOpenChange={setWrapSheetOpen}
+        title="Wrap Up Day"
+        description={`Close out ${formatReadableDate(today)} with a quick 1-line reflection.`}
+      >
+        <form onSubmit={handleSaveWrapUp} className="space-y-4">
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-center">
+            <div>
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Tasks done</p>
+              <p className="font-display text-base font-bold tabular-nums">
+                {doneTodayCount}/{todayTasks.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Water</p>
+              <p className="font-display text-base font-bold tabular-nums">
+                {todayLog.water_count}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Focus</p>
+              <p className="font-display text-base font-bold tabular-nums">
+                {todayLog.focus_minutes}m
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <Label htmlFor="wrap-reflection" className="mb-0">
+                1-line reflection
+              </Label>
+              <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                {reflectionNote.length}/240
+              </span>
+            </div>
+            <Input
+              id="wrap-reflection"
+              value={reflectionNote}
+              onChange={(e) => setReflectionNote(e.target.value)}
+              maxLength={240}
+              placeholder="One win, lesson, or gratitude from today…"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setWrapSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={updateLog.isPending}>
+              {updateLog.isPending ? 'Saving…' : 'Save reflection'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveSheet>
+
+      {/* Add habit sheet */}
+      <ResponsiveSheet
+        open={habitSheetOpen}
+        onOpenChange={setHabitSheetOpen}
+        title="Add habit"
+        description="Build steady daily habits without streak anxiety."
+      >
+        <form onSubmit={handleCreateHabit} className="space-y-4">
+          <div>
+            <Label htmlFor="habit-title">Habit name</Label>
+            <Input
+              id="habit-title"
+              value={habitTitle}
+              onChange={(e) => setHabitTitle(e.target.value)}
+              maxLength={120}
+              placeholder="e.g. Move 20 minutes"
+              required
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="habit-target">Weekly target</Label>
+            <Select
+              value={habitTargetPerWeek}
+              onValueChange={setHabitTargetPerWeek}
+              options={WEEK_TARGET_OPTIONS}
+              aria-label="Weekly target"
+            />
+          </div>
+
+          {goals.length > 0 && (
+            <div>
+              <Label htmlFor="habit-goal">Link to 2027 Goal (optional)</Label>
+              <Select
+                value={habitGoalId}
+                onValueChange={setHabitGoalId}
+                options={[
+                  { value: NO_GOAL_VALUE, label: 'No linked goal' },
+                  ...goals.map((g) => ({ value: g.id, label: g.title })),
+                ]}
+                aria-label="Linked goal"
+              />
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setHabitSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createHabit.isPending}>
+              {createHabit.isPending ? 'Adding…' : 'Save habit'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveSheet>
+
+      {/* 3-step Sunday Weekly Review drawer/sheet */}
+      <ResponsiveSheet
+        open={reviewSheetOpen}
+        onOpenChange={setReviewSheetOpen}
+        title="Weekly Review"
+        description={
+          weeklyReviewQuery.data?.week_start
+            ? `Step ${reviewStep} of 3 · Week of ${formatReadableDate(weeklyReviewQuery.data.week_start)}`
+            : `Step ${reviewStep} of 3`
+        }
+      >
+        {weeklyReviewQuery.isLoading ? (
+          <p className="py-6 text-sm text-[var(--text-muted)]">Gathering your weekly summary…</p>
+        ) : weeklyReviewQuery.isError ? (
+          <div className="space-y-3 py-4">
+            <p className="text-sm text-[var(--rose-text)]">Could not load weekly summary.</p>
+            <Button variant="outline" size="sm" onClick={() => weeklyReviewQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Step progress indicator */}
+            <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+              {[1, 2, 3].map((step) => (
+                <div
+                  key={step}
+                  className={cn(
+                    'h-1.5 rounded-full transition-colors',
+                    step <= reviewStep ? 'bg-[#F2A61D]' : 'bg-[var(--surface-muted)]',
+                  )}
+                />
+              ))}
+            </div>
+
+            {reviewStep === 1 && (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-5 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Completed Tasks
+                </p>
+                <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[var(--text)]">
+                  {weeklyReviewQuery.data?.task_completion_pct ?? 0}%
+                </p>
+                <p className="mt-1.5 text-sm text-[var(--text-muted)]">
+                  {weeklyReviewQuery.data?.tasks_done ?? 0} of{' '}
+                  {weeklyReviewQuery.data?.tasks_total ?? 0} scheduled tasks completed this week.
+                </p>
+              </div>
+            )}
+
+            {reviewStep === 2 && (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-5 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Habit Strength
+                </p>
+                <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[var(--leaf-text)]">
+                  {weeklyReviewQuery.data?.habit_strength_pct ?? 0}%
+                </p>
+                <p className="mt-1.5 text-sm text-[var(--text-muted)]">
+                  Average anti-fragile habit strength across your active habits.
+                </p>
+              </div>
+            )}
+
+            {reviewStep === 3 && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    {formatMonthLabel(weeklyReviewQuery.data?.month || month)} spending snapshot
+                  </p>
+                  <p className="mt-1 font-display text-3xl font-bold tabular-nums text-[var(--text)]">
+                    {formatINR(weeklyReviewQuery.data?.spending_total ?? 0)}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Rupee amounts always stay private and are never shared to Circle.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] px-4 py-3">
+                  <div>
+                    <Label htmlFor="share-to-circle" className="mb-0 cursor-pointer font-semibold">
+                      Share summary to Circle
+                    </Label>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Opt in to share your task %, habit %, and win note for this week.
+                    </p>
+                  </div>
+                  <Switch
+                    id="share-to-circle"
+                    checked={shareToCircle}
+                    onCheckedChange={setShareToCircle}
+                    aria-label="Share summary to Circle"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <Label htmlFor="win-of-the-week" className="mb-0">
+                      Win of the Week
+                    </Label>
+                    <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                      {winNote.length}/140
+                    </span>
+                  </div>
+                  <Input
+                    id="win-of-the-week"
+                    value={winNote}
+                    onChange={(e) => setWinNote(e.target.value)}
+                    maxLength={140}
+                    placeholder="One highlight or win from this week…"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              {reviewStep > 1 ? (
+                <Button variant="outline" onClick={() => setReviewStep((s) => Math.max(1, s - 1))}>
+                  Back
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setReviewSheetOpen(false)}>
+                  Close
+                </Button>
+              )}
+
+              {reviewStep < 3 ? (
+                <Button onClick={() => setReviewStep((s) => Math.min(3, s + 1))}>Next</Button>
+              ) : (
+                <Button
+                  onClick={handleFinishWeeklyReview}
+                  disabled={shareToCircleMutation.isPending}
+                >
+                  {shareToCircleMutation.isPending ? 'Saving…' : 'Finish'}
                 </Button>
               )}
             </div>
