@@ -106,6 +106,7 @@ export function Switch({ checked, onCheckedChange, disabled, id, 'aria-label': a
 }
 
 export function Select({
+  id,
   value,
   onValueChange,
   options,
@@ -117,6 +118,7 @@ export function Select({
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
+        id={id}
         aria-label={ariaLabel}
         disabled={disabled}
         className={cn(

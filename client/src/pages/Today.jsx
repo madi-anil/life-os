@@ -1474,6 +1474,7 @@ export default function Today({ user }) {
           <div>
             <Label htmlFor="habit-target">Weekly target</Label>
             <Select
+              id="habit-target"
               value={habitTargetPerWeek}
               onValueChange={setHabitTargetPerWeek}
               options={WEEK_TARGET_OPTIONS}
@@ -1485,6 +1486,7 @@ export default function Today({ user }) {
             <div>
               <Label htmlFor="habit-goal">Link to 2027 Goal (optional)</Label>
               <Select
+                id="habit-goal"
                 value={habitGoalId}
                 onValueChange={setHabitGoalId}
                 options={[

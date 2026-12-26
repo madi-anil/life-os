@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { monthDateBounds, monthInTz } from '@life-os/shared';
@@ -36,7 +36,14 @@ export function TodayCalendarCard({ today }) {
 
   const { start, end } = useMemo(() => monthDateBounds(viewMonth), [viewMonth]);
   const monthTasksQuery = useTasksList({ from: start, to: end, limit: 50 });
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = monthTasksQuery;
   const createTask = useCreateTask();
+
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const tasks = useMemo(
     () => (monthTasksQuery.data?.pages || []).flatMap((p) => p.tasks || []),

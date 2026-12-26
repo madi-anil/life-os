@@ -350,6 +350,7 @@ export default function Settings({ user }) {
           <div>
             <Label htmlFor="reminder-lead-select">Notify before scheduled task</Label>
             <Select
+              id="reminder-lead-select"
               value={String(reminderPrefs.taskLeadMin)}
               onValueChange={(val) => updateReminderSetting({ taskLeadMin: Number(val) })}
               disabled={!reminderPrefs.enabled}
@@ -498,6 +499,7 @@ export default function Settings({ user }) {
             <div>
               <Label htmlFor="addon-water-interval">Interval</Label>
               <Select
+                id="addon-water-interval"
                 value={String(normalizedAddons.waterReminder.intervalMin)}
                 onValueChange={(val) =>
                   saveUserAddon(

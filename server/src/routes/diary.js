@@ -178,7 +178,7 @@ export function createDiaryRouter({ pool, config, requireAuth }) {
         [body.id, req.user.id],
       );
       if (!existing.rows[0]) {
-        throw new AppError(409, 'Entry ID is already in use');
+        throw new AppError(404, 'Diary entry not found');
       }
       return res.json({ entry: existing.rows[0] });
     }

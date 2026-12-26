@@ -671,6 +671,8 @@ export function useModeratorMemberPreview(memberId) {
   return useQuery({
     queryKey: ['admin', 'preview', memberId],
     enabled: Boolean(memberId),
+    staleTime: 0,
+    gcTime: 0,
     queryFn: () => api.get(`/api/moderator/members/${memberId}/preview`),
   });
 }

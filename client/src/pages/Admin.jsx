@@ -11,6 +11,7 @@ import {
   useModeratorMemberPreview,
 } from '../hooks/useQueries.js';
 import { ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
+import { cloudinaryOptimizedUrl } from '../lib/utils.js';
 import {
   Button,
   Input,
@@ -43,6 +44,12 @@ export default function Admin({ user }) {
       setMaxMembers(String(settingsQuery.data.max_members));
     }
   }, [settingsQuery.data?.max_members]);
+
+  useEffect(() => {
+    if (previewQuery.isSuccess && previewQuery.data) {
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
+    }
+  }, [previewQuery.isSuccess, previewQuery.data, previewQuery.dataUpdatedAt, qc]);
 
   if (membersQuery.isLoading || settingsQuery.isLoading) return <ListPageSkeleton rows={5} />;
   if (membersQuery.isError || settingsQuery.isError) {
@@ -314,7 +321,7 @@ export default function Admin({ user }) {
                                       {item.type === 'image' ? (
                                         <div className="space-y-1">
                                           <img
-                                            src={item.content}
+                                            src={cloudinaryOptimizedUrl(item.content, 600)}
                                             alt={item.caption || 'Vision item'}
                                             loading="lazy"
                                             className="h-24 w-full rounded object-cover"
@@ -488,14 +495,7 @@ export default function Admin({ user }) {
                   </Td>
                   <Td>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setPreviewMemberId(m.id);
-                          qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
-                        }}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => setPreviewMemberId(m.id)}>
                         <Eye className="h-3.5 w-3.5" />
                         Preview
                       </Button>
