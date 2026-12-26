@@ -14,7 +14,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
 import { useIsDesktop } from './hooks/useMediaQuery.js';
+import { initInstallPromptCapture } from './lib/installBanner.js';
 import App from './App.jsx';
+
+initInstallPromptCapture();
 
 function ResponsiveToaster() {
   const isDesktop = useIsDesktop();

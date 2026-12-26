@@ -1,11 +1,18 @@
-import { useState } from 'react';
-import { Bell, Download, KeyRound, Palette, Smartphone, Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, Download, KeyRound, Laptop, Palette, Smartphone, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { REMINDER_LEAD_OPTIONS, THEME_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
 import { dispatchTestReminder } from '../components/ReminderManager.jsx';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
+import {
+  INSTALL_DISMISSED_KEY,
+  getInstallRuntimeState,
+  initInstallPromptCapture,
+  subscribeInstallState,
+  triggerDeferredInstall,
+} from '../lib/installBanner.js';
 import {
   getNotificationPermissionState,
   getReminderPrefs,
@@ -30,12 +37,10 @@ function permissionLabel(state) {
   return 'Browser will ask permission when turned on';
 }
 
-const A2HS_DISMISSED_KEY = 'life-os-ios-a2hs-dismissed';
-
 function getA2hsDismissed() {
   if (typeof window === 'undefined') return false;
   try {
-    return localStorage.getItem(A2HS_DISMISSED_KEY) === 'true';
+    return localStorage.getItem(INSTALL_DISMISSED_KEY) === 'true';
   } catch {
     return false;
   }
@@ -50,8 +55,17 @@ export default function Settings({ user }) {
   const [exporting, setExporting] = useState(false);
   const [seasonalEnabled, setSeasonalEnabled] = useState(getSeasonalEffectsEnabled);
   const [a2hsDismissed, setA2hsDismissed] = useState(getA2hsDismissed);
+  const [installState, setInstallState] = useState(getInstallRuntimeState);
+  const [installingApp, setInstallingApp] = useState(false);
   const [reminderPrefs, setReminderPrefs] = useState(getReminderPrefs);
   const [notifPermission, setNotifPermission] = useState(getNotificationPermissionState);
+
+  useEffect(() => {
+    initInstallPromptCapture();
+    const syncInstall = () => setInstallState(getInstallRuntimeState());
+    syncInstall();
+    return subscribeInstallState(syncInstall);
+  }, []);
 
   function updateReminderSetting(patch) {
     const next = saveReminderPrefs({ ...reminderPrefs, ...patch });
@@ -82,9 +96,21 @@ export default function Settings({ user }) {
   function handleDismissA2hs() {
     setA2hsDismissed(true);
     try {
-      localStorage.setItem(A2HS_DISMISSED_KEY, 'true');
+      localStorage.setItem(INSTALL_DISMISSED_KEY, 'true');
     } catch {
       // Ignore storage errors (private browsing).
+    }
+  }
+
+  async function handleDirectInstall() {
+    setInstallingApp(true);
+    try {
+      const result = await triggerDeferredInstall();
+      if (result.outcome === 'accepted') {
+        toast.success('Installing 2027 Life-OS');
+      }
+    } finally {
+      setInstallingApp(false);
     }
   }
 
@@ -354,26 +380,38 @@ export default function Settings({ user }) {
         </form>
       </section>
 
-      {/* Dismissible iPhone Add to Home Screen tip */}
-      {!a2hsDismissed && (
-        <section aria-label="Add to Home Screen on iPhone" className="flat-panel rounded-2xl p-5">
+      {/* Dismissible device-aware install tip (hidden when already installed/standalone) */}
+      {!a2hsDismissed && !installState.isStandalone && (
+        <section
+          aria-label={installState.banner.title}
+          data-testid="install-app-banner"
+          className="flat-panel rounded-2xl p-5"
+        >
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
+            <div className="flex min-w-0 items-start gap-3">
               <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--text)]">
-                <Smartphone className="h-5 w-5" aria-hidden="true" />
+                {installState.banner.icon === 'desktop' ? (
+                  <Laptop className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Smartphone className="h-5 w-5" aria-hidden="true" />
+                )}
               </div>
-              <div>
-                <h2 className="font-display text-lg font-semibold">Add to Home Screen on iPhone</h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Open Life-OS in Safari, tap the Share button, then tap &ldquo;Add to Home
-                  Screen&rdquo; to launch it full-screen like an app.
-                </p>
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold">{installState.banner.title}</h2>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">{installState.banner.text}</p>
+                {installState.canPrompt && (
+                  <div className="mt-3">
+                    <Button size="sm" onClick={handleDirectInstall} disabled={installingApp}>
+                      {installingApp ? 'Opening…' : 'Install'}
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
             <button
               type="button"
               onClick={handleDismissA2hs}
-              aria-label="Dismiss Add to Home Screen tip"
+              aria-label="Dismiss install tip"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
