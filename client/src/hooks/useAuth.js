@@ -69,6 +69,18 @@ export function useUpdateTheme() {
   });
 }
 
+export function useUpdatePreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (preferences) => api.patch('/api/me/preferences', preferences),
+    onSuccess(data) {
+      qc.setQueryData(AUTH_KEY, (prev) =>
+        prev ? { ...prev, preferences: data.preferences } : prev,
+      );
+    },
+  });
+}
+
 export function useChangePasscode() {
   return useMutation({
     mutationFn: (payload) => api.patch('/api/auth/passcode', payload),

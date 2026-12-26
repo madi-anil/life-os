@@ -3,17 +3,19 @@ import {
   Bell,
   Compass,
   Download,
+  Droplets,
   KeyRound,
   Laptop,
   Palette,
+  ShowerHead,
   Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { REMINDER_LEAD_OPTIONS, THEME_MODES } from '@life-os/shared';
+import { REMINDER_LEAD_OPTIONS, THEME_MODES, normalizeUserPreferences } from '@life-os/shared';
 import { api } from '../api/client.js';
-import { useChangePasscode, useUpdateTheme } from '../hooks/useAuth.js';
+import { useChangePasscode, useUpdatePreferences, useUpdateTheme } from '../hooks/useAuth.js';
 import { dispatchTestReminder } from '../components/ReminderManager.jsx';
 import { dispatchReplayTour } from '../lib/tour.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
@@ -41,6 +43,14 @@ const LEAD_TIME_OPTIONS = REMINDER_LEAD_OPTIONS.map((mins) => ({
   label: mins === 0 ? 'At start time (0 min)' : `${mins} min before`,
 }));
 
+const WATER_INTERVAL_OPTIONS = [
+  { value: '30', label: 'Every 30 min' },
+  { value: '60', label: 'Every 1 hour' },
+  { value: '90', label: 'Every 90 min' },
+  { value: '120', label: 'Every 2 hours' },
+  { value: '180', label: 'Every 3 hours' },
+];
+
 function permissionLabel(state) {
   if (state === 'granted') return 'Allowed in this browser';
   if (state === 'denied') return 'Blocked in browser site settings';
@@ -59,6 +69,7 @@ function getA2hsDismissed() {
 
 export default function Settings({ user }) {
   const updateTheme = useUpdateTheme();
+  const updatePreferences = useUpdatePreferences();
   const changePasscode = useChangePasscode();
 
   const [currentPasscode, setCurrentPasscode] = useState('');
@@ -71,6 +82,22 @@ export default function Settings({ user }) {
   const [reminderPrefs, setReminderPrefs] = useState(getReminderPrefs);
   const [notifPermission, setNotifPermission] = useState(getNotificationPermissionState);
 
+  const normalizedAddons = normalizeUserPreferences(user?.preferences);
+  const [waterTargetInput, setWaterTargetInput] = useState(
+    String(normalizedAddons.waterReminder.targetGlasses),
+  );
+  const [waterStartInput, setWaterStartInput] = useState(normalizedAddons.waterReminder.startTime);
+  const [waterEndInput, setWaterEndInput] = useState(normalizedAddons.waterReminder.endTime);
+  const [bathTimeInput, setBathTimeInput] = useState(normalizedAddons.bathReminder.time);
+
+  useEffect(() => {
+    const prefs = normalizeUserPreferences(user?.preferences);
+    setWaterTargetInput(String(prefs.waterReminder.targetGlasses));
+    setWaterStartInput(prefs.waterReminder.startTime);
+    setWaterEndInput(prefs.waterReminder.endTime);
+    setBathTimeInput(prefs.bathReminder.time);
+  }, [user?.preferences]);
+
   useEffect(() => {
     initInstallPromptCapture();
     const syncInstall = () => setInstallState(getInstallRuntimeState());
@@ -81,6 +108,43 @@ export default function Settings({ user }) {
   function updateReminderSetting(patch) {
     const next = saveReminderPrefs({ ...reminderPrefs, ...patch });
     setReminderPrefs(next);
+  }
+
+  async function saveUserAddon(patch, successMessage) {
+    try {
+      await updatePreferences.mutateAsync(patch);
+      if (successMessage) toast.success(successMessage);
+    } catch (err) {
+      toast.error(err.message || 'Could not save add-on preferences');
+    }
+  }
+
+  async function handleSaveWaterSchedule(event) {
+    event.preventDefault();
+    const target = Number.parseInt(waterTargetInput, 10);
+    if (!Number.isInteger(target) || target < 1 || target > 30) {
+      toast.error('Daily glass target must be between 1 and 30');
+      return;
+    }
+    if (waterEndInput <= waterStartInput) {
+      toast.error('End time must be after start time');
+      return;
+    }
+    await saveUserAddon(
+      {
+        waterReminder: {
+          targetGlasses: target,
+          startTime: waterStartInput,
+          endTime: waterEndInput,
+        },
+      },
+      'Water reminder settings saved',
+    );
+  }
+
+  async function handleSaveBathTime(event) {
+    event.preventDefault();
+    await saveUserAddon({ bathReminder: { time: bathTimeInput } }, 'Bath reminder time saved');
   }
 
   async function handleBrowserNotifToggle(checked) {
@@ -349,6 +413,156 @@ export default function Settings({ user }) {
             <Bell className="h-4 w-4" aria-hidden="true" />
             Test chime &amp; alert
           </Button>
+        </div>
+      </section>
+
+      {/* Extra Add-ons (Opt-in per user, stored in Postgres) */}
+      <section aria-label="Extra add-ons" className="flat-panel rounded-2xl p-5 space-y-5">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Extra add-ons</h2>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Optional nudges synced to your account across devices (off by default).
+          </p>
+        </div>
+
+        {/* Water Reminder Add-on */}
+        <div className="space-y-3 border-t border-[var(--border)] pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Droplets className="mt-0.5 h-5 w-5 shrink-0 text-[#3B82D6]" aria-hidden="true" />
+              <div>
+                <Label htmlFor="addon-water-switch" className="mb-0 cursor-pointer">
+                  Water reminder
+                </Label>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Periodic in-app +1 glass nudges during your chosen active window.
+                </p>
+              </div>
+            </div>
+            <Switch
+              id="addon-water-switch"
+              checked={normalizedAddons.waterReminder.enabled}
+              disabled={updatePreferences.isPending}
+              onCheckedChange={(checked) =>
+                saveUserAddon(
+                  { waterReminder: { enabled: checked } },
+                  checked ? 'Water reminder enabled' : 'Water reminder turned off',
+                )
+              }
+              aria-label="Water reminder"
+            />
+          </div>
+
+          <form
+            onSubmit={handleSaveWaterSchedule}
+            className="grid gap-3 sm:grid-cols-4 sm:items-end"
+          >
+            <div>
+              <Label htmlFor="addon-water-target">Daily target</Label>
+              <Input
+                id="addon-water-target"
+                type="number"
+                min={1}
+                max={30}
+                value={waterTargetInput}
+                onChange={(e) => setWaterTargetInput(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label htmlFor="addon-water-start">Start (IST)</Label>
+              <Input
+                id="addon-water-start"
+                type="time"
+                value={waterStartInput}
+                onChange={(e) => setWaterStartInput(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label htmlFor="addon-water-end">End (IST)</Label>
+              <Input
+                id="addon-water-end"
+                type="time"
+                value={waterEndInput}
+                onChange={(e) => setWaterEndInput(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label htmlFor="addon-water-interval">Interval</Label>
+              <Select
+                value={String(normalizedAddons.waterReminder.intervalMin)}
+                onValueChange={(val) =>
+                  saveUserAddon(
+                    { waterReminder: { intervalMin: Number(val) } },
+                    'Water reminder interval updated',
+                  )
+                }
+                aria-label="Water reminder interval"
+                options={WATER_INTERVAL_OPTIONS}
+              />
+            </div>
+            <div className="sm:col-span-4 flex justify-end">
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                disabled={updatePreferences.isPending}
+              >
+                Save water schedule
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* Bath Tracker Add-on */}
+        <div className="space-y-3 border-t border-[var(--border)] pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <ShowerHead
+                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--leaf-text)]"
+                aria-hidden="true"
+              />
+              <div>
+                <Label htmlFor="addon-bath-switch" className="mb-0 cursor-pointer">
+                  Bath tracker &amp; reminder
+                </Label>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Shows a simple daily Bath toggle on Today with a gentle in-app reminder.
+                </p>
+              </div>
+            </div>
+            <Switch
+              id="addon-bath-switch"
+              checked={normalizedAddons.bathReminder.enabled}
+              disabled={updatePreferences.isPending}
+              onCheckedChange={(checked) =>
+                saveUserAddon(
+                  { bathReminder: { enabled: checked } },
+                  checked ? 'Bath tracker enabled on Today' : 'Bath tracker turned off',
+                )
+              }
+              aria-label="Bath tracker and reminder"
+            />
+          </div>
+
+          <form onSubmit={handleSaveBathTime} className="flex flex-wrap items-end gap-3">
+            <div className="w-40">
+              <Label htmlFor="addon-bath-time">Reminder time (IST)</Label>
+              <Input
+                id="addon-bath-time"
+                type="time"
+                value={bathTimeInput}
+                onChange={(e) => setBathTimeInput(e.target.value)}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={updatePreferences.isPending}
+            >
+              Save bath time
+            </Button>
+          </form>
         </div>
       </section>
 

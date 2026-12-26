@@ -501,6 +501,16 @@ export function useDeleteMyCircleShare() {
   });
 }
 
+// --- Carry-over ---
+export function useCarryOver({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['me', 'carry-over'],
+    enabled,
+    staleTime: 0,
+    queryFn: () => api.get('/api/me/carry-over'),
+  });
+}
+
 // --- Daily logs ---
 export function useLogs({ from, to, enabled = true } = {}) {
   const params = new URLSearchParams();
@@ -522,7 +532,12 @@ export function useUpdateLog() {
       await qc.cancelQueries({ queryKey: ['logs'] });
       const prevEntries = qc.getQueriesData({ queryKey: ['logs'] });
 
-      if (vars.water_delta || vars.mood_pixel !== undefined || vars.focus_delta) {
+      if (
+        vars.water_delta ||
+        vars.mood_pixel !== undefined ||
+        vars.focus_delta ||
+        vars.bath_done !== undefined
+      ) {
         for (const [key, data] of prevEntries) {
           if (!data?.logs) continue;
           const idx = data.logs.findIndex((l) => l.log_date === vars.date);
@@ -534,6 +549,7 @@ export function useUpdateLog() {
               water_count: Math.max(0, vars.water_delta || 0),
               mood_pixel: vars.mood_pixel ?? null,
               focus_minutes: Math.max(0, vars.focus_delta || 0),
+              bath_done: Boolean(vars.bath_done),
               extra_data: {},
             });
           } else {
@@ -543,6 +559,7 @@ export function useUpdateLog() {
               water_count: Math.max(0, cur.water_count + (vars.water_delta || 0)),
               mood_pixel: vars.mood_pixel !== undefined ? vars.mood_pixel : cur.mood_pixel,
               focus_minutes: Math.max(0, cur.focus_minutes + (vars.focus_delta || 0)),
+              bath_done: vars.bath_done !== undefined ? vars.bath_done : Boolean(cur.bath_done),
             };
           }
           qc.setQueryData(key, { ...data, logs: nextLogs });

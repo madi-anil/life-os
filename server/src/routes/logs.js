@@ -25,7 +25,7 @@ export function createLogsRouter({ pool, config, requireAuth }) {
     const to = query.to || bounds.end;
 
     const { rows } = await pool.query(
-      `SELECT id, log_date, water_count, mood_pixel, focus_minutes, extra_data,
+      `SELECT id, log_date, water_count, mood_pixel, focus_minutes, bath_done, extra_data,
               reflection_note, wrapped_up_at
        FROM daily_logs
        WHERE user_id = $1
@@ -90,6 +90,11 @@ export function createLogsRouter({ pool, config, requireAuth }) {
         sets.push('wrapped_up_at = NULL');
       }
 
+      if (body.bath_done !== undefined) {
+        sets.push(`bath_done = $${idx++}`);
+        values.push(body.bath_done);
+      }
+
       if (body.extra_data !== undefined) {
         const existingRes = await client.query(
           `SELECT extra_data FROM daily_logs WHERE user_id = $1 AND log_date = $2::date FOR UPDATE`,
@@ -109,7 +114,7 @@ export function createLogsRouter({ pool, config, requireAuth }) {
         `UPDATE daily_logs
          SET ${sets.join(', ')}
          WHERE user_id = $${idx++} AND log_date = $${idx}::date
-         RETURNING id, log_date, water_count, mood_pixel, focus_minutes, extra_data,
+         RETURNING id, log_date, water_count, mood_pixel, focus_minutes, bath_done, extra_data,
                    reflection_note, wrapped_up_at`,
         values,
       );

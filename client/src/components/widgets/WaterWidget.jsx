@@ -4,9 +4,10 @@ import { DEFAULT_WATER_TARGET } from '@life-os/shared';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
 
-export function WaterWidget({ date, count = 0 }) {
+export function WaterWidget({ date, count = 0, targetGlasses = DEFAULT_WATER_TARGET }) {
   const updateLog = useUpdateLog();
-  const pct = Math.min(100, Math.round((count / DEFAULT_WATER_TARGET) * 100));
+  const safeTarget = Math.max(1, Number(targetGlasses) || DEFAULT_WATER_TARGET);
+  const pct = Math.min(100, Math.round((count / safeTarget) * 100));
 
   function tap(delta) {
     if (delta < 0 && count === 0) return;
@@ -30,9 +31,7 @@ export function WaterWidget({ date, count = 0 }) {
             aria-hidden="true"
           />
         </Link>
-        <span className="text-xs font-medium text-[var(--text-muted)]">
-          Goal {DEFAULT_WATER_TARGET}
-        </span>
+        <span className="text-xs font-medium text-[var(--text-muted)]">Goal {safeTarget}</span>
       </div>
 
       <div className="my-3">
@@ -59,7 +58,7 @@ export function WaterWidget({ date, count = 0 }) {
         </Button>
         <Button className="flex-1" aria-label="Add one glass of water" onClick={() => tap(1)}>
           <Plus className="h-4 w-4" />
-          Add glass
+          +1 glass
         </Button>
       </div>
     </div>

@@ -37,11 +37,12 @@ export const VISION_STICKERS = [
 ];
 
 export const MOOD_OPTIONS = [
-  { value: 'great', label: 'Great', color: '#2F9E74' },
-  { value: 'good', label: 'Good', color: '#6CC49E' },
-  { value: 'okay', label: 'Okay', color: '#F2A61D' },
-  { value: 'low', label: 'Low', color: '#F28C6F' },
-  { value: 'rough', label: 'Rough', color: '#D6455D' },
+  { value: 'peak_great', label: 'Peak Great', emoji: '🤩', color: '#1F8A65', ink: '#FFFFFF' },
+  { value: 'great', label: 'Great', emoji: '😄', color: '#2F9E74', ink: '#14213D' },
+  { value: 'good', label: 'Good', emoji: '🙂', color: '#6CC49E', ink: '#14213D' },
+  { value: 'okay', label: 'Okay', emoji: '😐', color: '#F2A61D', ink: '#14213D' },
+  { value: 'low', label: 'Low', emoji: '😔', color: '#F28C6F', ink: '#14213D' },
+  { value: 'rough', label: 'Rough', emoji: '😫', color: '#D6455D', ink: '#FFFFFF' },
 ];
 
 export const EXPENSE_CATEGORY_COLORS = {

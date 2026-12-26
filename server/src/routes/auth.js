@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { changePasscodeSchema, loginSchema, registerSchema } from '@life-os/shared';
+import {
+  changePasscodeSchema,
+  loginSchema,
+  normalizeUserPreferences,
+  registerSchema,
+} from '@life-os/shared';
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
 import {
@@ -19,6 +24,7 @@ function publicUser(row) {
     name: row.name,
     role: row.role,
     theme_mode: row.theme_mode,
+    preferences: normalizeUserPreferences(row.preferences),
     last_login_at: row.last_login_at,
     created_at: row.created_at,
   };
@@ -92,7 +98,7 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLi
         const insertRes = await client.query(
           `INSERT INTO users (username, name, passcode_hash, role, last_login_at)
            VALUES ($1, $2, $3, 'member', now())
-           RETURNING id, username, name, role, session_version, theme_mode, last_login_at, created_at`,
+           RETURNING id, username, name, role, session_version, theme_mode, preferences, last_login_at, created_at`,
           [body.username.toLowerCase(), body.name, passcodeHash],
         );
         return insertRes.rows[0];
@@ -141,7 +147,7 @@ export function createAuthRouter({ pool, config, requireAuth, authLimiter, apiLi
       `UPDATE users
        SET failed_attempts = 0, locked_until = NULL, last_login_at = now()
        WHERE id = $1
-       RETURNING id, username, name, role, session_version, theme_mode, last_login_at, created_at`,
+       RETURNING id, username, name, role, session_version, theme_mode, preferences, last_login_at, created_at`,
       [user.id],
     );
 

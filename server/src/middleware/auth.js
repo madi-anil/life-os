@@ -16,7 +16,8 @@ export function createAuthMiddleware(pool, config) {
     }
 
     const { rows } = await pool.query(
-      `SELECT id, username, name, role, is_active, locked_until, session_version, theme_mode, last_login_at, created_at
+      `SELECT id, username, name, role, is_active, locked_until, session_version,
+              theme_mode, preferences, last_login_at, created_at
        FROM users
        WHERE id = $1`,
       [payload.sub],

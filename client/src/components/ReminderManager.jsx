@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Bell, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { collectDueReminders, todayInTz } from '@life-os/shared';
-import { useHabits, useLogs, useRecurringBills, useTasksList } from '../hooks/useQueries.js';
+import { useMe } from '../hooks/useAuth.js';
+import {
+  useHabits,
+  useLogs,
+  useRecurringBills,
+  useTasksList,
+  useUpdateLog,
+} from '../hooks/useQueries.js';
 import {
   REMINDER_PREFS_EVENT,
   getFiredReminderKeys,
@@ -23,11 +31,16 @@ export function dispatchTestReminder() {
 
 export function ReminderManager() {
   const navigate = useNavigate();
+  const { data: user } = useMe();
+  const updateLog = useUpdateLog();
   const [prefs, setPrefs] = useState(getReminderPrefs);
   const [activeAlerts, setActiveAlerts] = useState([]);
   const firedSessionRef = useRef(new Set());
 
   const today = todayInTz(new Date(), 'Asia/Kolkata');
+  const userPrefs = user?.preferences || null;
+  const hasAddonWater = Boolean(userPrefs?.waterReminder?.enabled);
+  const hasAddonBath = Boolean(userPrefs?.bathReminder?.enabled);
 
   const tasksQuery = useTasksList({
     date: today,
@@ -39,7 +52,7 @@ export function ReminderManager() {
     enabled: Boolean(prefs.enabled && prefs.dailyCheckInEnabled),
   });
   const logsQuery = useLogs({
-    enabled: Boolean(prefs.enabled && prefs.dailyCheckInEnabled),
+    enabled: Boolean((prefs.enabled && prefs.dailyCheckInEnabled) || hasAddonWater || hasAddonBath),
   });
   const billsQuery = useRecurringBills({
     enabled: Boolean(prefs.enabled && prefs.billsEnabled),
@@ -120,7 +133,7 @@ export function ReminderManager() {
   }, [deliverAlerts]);
 
   const evaluateReminders = useCallback(() => {
-    if (!prefs.enabled) return;
+    if (!prefs.enabled && !hasAddonWater && !hasAddonBath) return;
 
     const now = new Date();
     const todayStr = todayInTz(now, 'Asia/Kolkata');
@@ -131,6 +144,7 @@ export function ReminderManager() {
       now,
       timeZone: 'Asia/Kolkata',
       prefs,
+      userPrefs,
       tasks: todayTasks,
       habits,
       todayLog,
@@ -145,7 +159,17 @@ export function ReminderManager() {
     markReminderKeysFired(newKeys, todayStr);
 
     deliverAlerts(due, prefs);
-  }, [prefs, todayTasks, habits, todayLog, upcomingBills, deliverAlerts]);
+  }, [
+    prefs,
+    hasAddonWater,
+    hasAddonBath,
+    userPrefs,
+    todayTasks,
+    habits,
+    todayLog,
+    upcomingBills,
+    deliverAlerts,
+  ]);
 
   useEffect(() => {
     evaluateReminders();
@@ -187,14 +211,43 @@ export function ReminderManager() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              onClick={() => setActiveAlerts((prev) => prev.filter((a) => a.key !== alert.key))}
-            >
-              <Link to={alert.route}>{alert.ctaLabel}</Link>
-            </Button>
+            {alert.kind === 'addon-water' ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  updateLog.mutate(
+                    { date: today, water_delta: 1 },
+                    { onSuccess: () => toast.success('+1 glass logged') },
+                  );
+                  setActiveAlerts((prev) => prev.filter((a) => a.key !== alert.key));
+                }}
+              >
+                {alert.ctaLabel}
+              </Button>
+            ) : alert.kind === 'addon-bath' ? (
+              <Button
+                size="sm"
+                variant="leaf"
+                onClick={() => {
+                  updateLog.mutate(
+                    { date: today, bath_done: true },
+                    { onSuccess: () => toast.success('Bath logged for today') },
+                  );
+                  setActiveAlerts((prev) => prev.filter((a) => a.key !== alert.key));
+                }}
+              >
+                {alert.ctaLabel}
+              </Button>
+            ) : (
+              <Button
+                asChild
+                size="sm"
+                variant="secondary"
+                onClick={() => setActiveAlerts((prev) => prev.filter((a) => a.key !== alert.key))}
+              >
+                <Link to={alert.route}>{alert.ctaLabel}</Link>
+              </Button>
+            )}
             <button
               type="button"
               onClick={() => setActiveAlerts((prev) => prev.filter((a) => a.key !== alert.key))}

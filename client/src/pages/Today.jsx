@@ -10,6 +10,7 @@ import {
   Flame,
   MoonStar,
   Plus,
+  ShowerHead,
   Snowflake,
   Sparkles,
   Target,
@@ -205,9 +206,12 @@ export default function Today({ user }) {
     water_count: 0,
     mood_pixel: null,
     focus_minutes: 0,
+    bath_done: false,
     reflection_note: null,
     wrapped_up_at: null,
   };
+  const waterTarget = user?.preferences?.waterReminder?.targetGlasses || DEFAULT_WATER_TARGET;
+  const bathAddonEnabled = Boolean(user?.preferences?.bathReminder?.enabled);
   const anchorQuote = visionQuery.data?.vision?.anchor_quote || '';
   const visionCategories = visionQuery.data?.vision?.categories || [];
   const visionItemCount = visionCategories.reduce(
@@ -577,7 +581,7 @@ export default function Today({ user }) {
                 />
               </div>
               <p className="mt-0.5 font-display text-lg font-bold tabular-nums">
-                {todayLog.water_count} / {DEFAULT_WATER_TARGET}
+                {todayLog.water_count} / {waterTarget}
               </p>
             </button>
             <button
@@ -882,10 +886,39 @@ export default function Today({ user }) {
         aria-label="Daily habits"
         className="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0"
       >
-        <WaterWidget date={today} count={todayLog.water_count} />
+        <WaterWidget date={today} count={todayLog.water_count} targetGlasses={waterTarget} />
         <MoodWidget date={today} mood={todayLog.mood_pixel} recentLogs={logs} />
         <FocusTimerWidget date={today} focusMinutes={todayLog.focus_minutes} />
       </section>
+
+      {bathAddonEnabled && (
+        <section
+          aria-label="Bath tracker"
+          data-testid="today-bath-tracker"
+          className="flat-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--leaf-text)]">
+              <ShowerHead className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="font-display text-base font-semibold">Bath tracker</h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                {todayLog.bath_done ? 'Logged for today.' : 'Optional daily check-in from Add-ons.'}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant={todayLog.bath_done ? 'leaf' : 'outline'}
+            aria-pressed={Boolean(todayLog.bath_done)}
+            onClick={() => updateLog.mutate({ date: today, bath_done: !todayLog.bath_done })}
+          >
+            <Check className="h-4 w-4" aria-hidden="true" />
+            {todayLog.bath_done ? 'Done today' : 'Mark bath done'}
+          </Button>
+        </section>
+      )}
 
       {/* Anti-Fragile Habits check-in card */}
       <section

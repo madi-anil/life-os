@@ -1,9 +1,19 @@
 import { Router } from 'express';
-import { themeUpdateSchema, todayInTz } from '@life-os/shared';
-import { validate } from '../middleware/errors.js';
+import {
+  DEFAULT_TIMEZONE,
+  addDaysToDateString,
+  normalizeTimeString,
+  normalizeUserPreferences,
+  themeUpdateSchema,
+  todayInTz,
+  userPreferencesUpdateSchema,
+} from '@life-os/shared';
+import { withTransaction } from '../db.js';
+import { AppError, validate } from '../middleware/errors.js';
 
 export function createMeRouter({ pool, config, requireAuth }) {
   const router = Router();
+  const timeZone = config?.timeZone || DEFAULT_TIMEZONE;
   router.use(requireAuth);
 
   router.patch('/theme', async (req, res) => {
@@ -14,6 +24,118 @@ export function createMeRouter({ pool, config, requireAuth }) {
       [body.theme_mode, req.user.id],
     );
     return res.json({ user: rows[0] });
+  });
+
+  router.patch('/preferences', async (req, res) => {
+    const body = validate(userPreferencesUpdateSchema, req.body);
+
+    const updated = await withTransaction(pool, async (client) => {
+      const existingRes = await client.query(
+        'SELECT preferences FROM users WHERE id = $1 FOR UPDATE',
+        [req.user.id],
+      );
+      if (!existingRes.rows[0]) {
+        throw new AppError(404, 'User not found');
+      }
+
+      const current = normalizeUserPreferences(existingRes.rows[0].preferences);
+      const nextWater = body.waterReminder
+        ? { ...current.waterReminder, ...body.waterReminder }
+        : current.waterReminder;
+
+      if (nextWater.endTime <= nextWater.startTime) {
+        throw new AppError(400, 'Validation failed', {
+          endTime: 'End time must be after start time',
+        });
+      }
+
+      const nextBath = body.bathReminder
+        ? { ...current.bathReminder, ...body.bathReminder }
+        : current.bathReminder;
+
+      const merged = normalizeUserPreferences({
+        waterReminder: nextWater,
+        bathReminder: nextBath,
+      });
+
+      const { rows } = await client.query(
+        `UPDATE users SET preferences = $1::jsonb WHERE id = $2
+         RETURNING preferences`,
+        [JSON.stringify(merged), req.user.id],
+      );
+      return normalizeUserPreferences(rows[0].preferences);
+    });
+
+    return res.json({ preferences: updated });
+  });
+
+  router.get('/carry-over', async (req, res) => {
+    const today = todayInTz(new Date(), timeZone);
+    const yesterday = addDaysToDateString(today, -1);
+
+    const [tasksRes, habitsRes, icksRes] = await Promise.all([
+      pool.query(
+        `SELECT id, title, on_board, status, task_date, start_time, end_time,
+                duration_min, energy_level, goal_id, created_at
+         FROM tasks
+         WHERE user_id = $1
+           AND task_date = $2::date
+           AND status <> 'DONE'
+         ORDER BY start_time ASC NULLS LAST, created_at ASC`,
+        [req.user.id, yesterday],
+      ),
+      pool.query(
+        `SELECT h.id, h.title, h.target_per_week, h.goal_id, h.created_at
+         FROM habits h
+         WHERE h.user_id = $1
+           AND h.is_active = true
+           AND NOT EXISTS (
+             SELECT 1 FROM habit_logs hl
+             WHERE hl.habit_id = h.id
+               AND hl.user_id = $1
+               AND hl.log_date = $2::date
+           )
+         ORDER BY h.created_at ASC`,
+        [req.user.id, yesterday],
+      ),
+      pool.query(
+        `SELECT i.id, i.title, i.counter_goal, i.reason_why, i.created_at
+         FROM ick_items i
+         WHERE i.user_id = $1
+           AND i.is_active = true
+           AND NOT EXISTS (
+             SELECT 1 FROM ick_events ie
+             WHERE ie.ick_id = i.id
+               AND ie.user_id = $1
+               AND ie.event_type = 'PLEDGE'
+               AND ie.event_date = $2::date
+           )
+         ORDER BY i.created_at DESC`,
+        [req.user.id, yesterday],
+      ),
+    ]);
+
+    const tasks = tasksRes.rows.map((row) => ({
+      ...row,
+      start_time: normalizeTimeString(row.start_time),
+      end_time: normalizeTimeString(row.end_time),
+    }));
+
+    const habits = habitsRes.rows.filter(
+      (h) => todayInTz(new Date(h.created_at), timeZone) <= yesterday,
+    );
+    const icks = icksRes.rows.filter(
+      (i) => todayInTz(new Date(i.created_at), timeZone) <= yesterday,
+    );
+
+    return res.json({
+      today,
+      yesterday,
+      tasks,
+      habits,
+      icks,
+      total_count: tasks.length + habits.length + icks.length,
+    });
   });
 
   router.get('/export', async (req, res) => {
@@ -34,7 +156,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       circleSharesRes,
     ] = await Promise.all([
       pool.query(
-        `SELECT id, username, name, role, theme_mode, last_login_at, created_at
+        `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
            FROM users WHERE id = $1`,
         [userId],
       ),
@@ -76,7 +198,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
         [userId],
       ),
       pool.query(
-        `SELECT id, log_date, water_count, mood_pixel, focus_minutes, extra_data,
+        `SELECT id, log_date, water_count, mood_pixel, focus_minutes, bath_done, extra_data,
                   reflection_note, wrapped_up_at
            FROM daily_logs WHERE user_id = $1 ORDER BY log_date ASC`,
         [userId],
@@ -104,12 +226,19 @@ export function createMeRouter({ pool, config, requireAuth }) {
       ),
     ]);
 
-    const today = todayInTz(new Date(), config.timeZone);
+    const profile = userRes.rows[0]
+      ? {
+          ...userRes.rows[0],
+          preferences: normalizeUserPreferences(userRes.rows[0].preferences),
+        }
+      : null;
+
+    const today = todayInTz(new Date(), timeZone);
     res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.json"`);
     return res.json({
       exported_at: new Date().toISOString(),
-      timezone: config.timeZone,
-      profile: userRes.rows[0],
+      timezone: timeZone,
+      profile,
       goals: goalsRes.rows,
       habits: habitsRes.rows,
       habit_logs: habitLogsRes.rows,

@@ -133,8 +133,8 @@ export function createIcksRouter({ pool, config, requireAuth }) {
       body.cost_inr !== undefined && body.cost_inr !== null ? body.cost_inr.toFixed(2) : null;
 
     const { rows } = await pool.query(
-      `INSERT INTO ick_items (user_id, title, counter_goal, reason_why, cost_inr, minutes_saved)
-       VALUES ($1, $2, $3, $4, $5::numeric, $6)
+      `INSERT INTO ick_items (user_id, title, counter_goal, reason_why, cost_inr, minutes_saved, created_at)
+       VALUES ($1, $2, $3, $4, $5::numeric, $6, $7)
        RETURNING id, title, counter_goal, reason_why, cost_inr::text AS cost_inr,
                  minutes_saved, is_active, created_at`,
       [
@@ -144,6 +144,7 @@ export function createIcksRouter({ pool, config, requireAuth }) {
         body.reason_why ?? null,
         costInrStr,
         body.minutes_saved ?? null,
+        new Date(),
       ],
     );
     return res.status(201).json({

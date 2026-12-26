@@ -5,7 +5,7 @@ import {
   timeToMinutes,
   todayInTz,
 } from './dates.js';
-import { DEFAULT_WATER_TARGET } from './schemas.js';
+import { DEFAULT_WATER_TARGET, normalizeUserPreferences } from './schemas.js';
 
 export const REMINDER_LEAD_OPTIONS = Object.freeze([0, 5, 10, 15, 30]);
 
@@ -88,6 +88,7 @@ export function collectDueReminders({
   now = new Date(),
   timeZone = DEFAULT_TIMEZONE,
   prefs = DEFAULT_REMINDER_PREFS,
+  userPrefs = null,
   tasks = [],
   habits = [],
   todayLog = null,
@@ -95,7 +96,11 @@ export function collectDueReminders({
   firedKeys = [],
 } = {}) {
   const safePrefs = normalizeReminderPrefs(prefs);
-  if (!safePrefs.enabled) {
+  const safeUserPrefs = userPrefs ? normalizeUserPreferences(userPrefs) : null;
+  const hasOptInAddons = Boolean(
+    safeUserPrefs?.waterReminder?.enabled || safeUserPrefs?.bathReminder?.enabled,
+  );
+  if (!safePrefs.enabled && !hasOptInAddons) {
     return [];
   }
 
@@ -104,7 +109,7 @@ export function collectDueReminders({
   const nowMins = minutesNowInTz(now, timeZone);
   const due = [];
 
-  if (safePrefs.tasksEnabled && Array.isArray(tasks)) {
+  if (safePrefs.enabled && safePrefs.tasksEnabled && Array.isArray(tasks)) {
     const leadMin = safePrefs.taskLeadMin;
     for (const task of tasks) {
       if (!task || task.status === 'DONE' || task.task_date !== todayStr || !task.start_time) {
@@ -136,7 +141,7 @@ export function collectDueReminders({
     }
   }
 
-  if (safePrefs.dailyCheckInEnabled) {
+  if (safePrefs.enabled && safePrefs.dailyCheckInEnabled) {
     const checkInMins = timeToMinutes(safePrefs.checkInTime) ?? 20 * 60 + 30;
     const key = `checkin:${todayStr}`;
     if (nowMins >= checkInMins && !seen.has(key)) {
@@ -171,7 +176,7 @@ export function collectDueReminders({
     }
   }
 
-  if (safePrefs.billsEnabled && Array.isArray(upcomingBills)) {
+  if (safePrefs.enabled && safePrefs.billsEnabled && Array.isArray(upcomingBills)) {
     for (const bill of upcomingBills) {
       if (!bill || bill.is_active === false || bill.paid_this_cycle) continue;
       if (
@@ -195,6 +200,43 @@ export function collectDueReminders({
         body: `${bill.title} (${formatInrSimple(bill.amount)}) is ${dueText}`,
         route: '/money',
         ctaLabel: 'Open Money',
+      });
+    }
+  }
+
+  if (safeUserPrefs?.waterReminder?.enabled) {
+    const wr = safeUserPrefs.waterReminder;
+    const startMins = timeToMinutes(wr.startTime) ?? 9 * 60;
+    const endMins = timeToMinutes(wr.endTime) ?? 21 * 60;
+    const waterCount = Number(todayLog?.water_count || 0);
+    if (nowMins >= startMins && nowMins <= endMins && waterCount < wr.targetGlasses) {
+      const slot = Math.floor((nowMins - startMins) / wr.intervalMin);
+      const key = `addon:water:${todayStr}:${slot}`;
+      if (!seen.has(key)) {
+        due.push({
+          key,
+          kind: 'addon-water',
+          title: 'Time for a glass of water',
+          body: `${waterCount} / ${wr.targetGlasses} glasses logged today.`,
+          route: '/today',
+          ctaLabel: '+1 glass',
+        });
+      }
+    }
+  }
+
+  if (safeUserPrefs?.bathReminder?.enabled && !todayLog?.bath_done) {
+    const br = safeUserPrefs.bathReminder;
+    const targetMins = timeToMinutes(br.time) ?? 8 * 60;
+    const key = `addon:bath:${todayStr}`;
+    if (nowMins >= targetMins && !seen.has(key)) {
+      due.push({
+        key,
+        kind: 'addon-bath',
+        title: 'Daily bath check-in',
+        body: 'Fresh reset ready — mark today complete once done.',
+        route: '/today',
+        ctaLabel: 'Log bath',
       });
     }
   }

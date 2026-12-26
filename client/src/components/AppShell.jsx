@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { Nav } from './Nav.jsx';
+import { CarryOverFlashcard } from './CarryOverFlashcard.jsx';
 import { ReminderManager } from './ReminderManager.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
 import { subscribeSlowServer } from '../api/client.js';
@@ -29,6 +30,7 @@ export function AppShell({ user }) {
 
         <main className="mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:pt-[max(1.75rem,env(safe-area-inset-top))]">
           <ReminderManager />
+          <CarryOverFlashcard user={user} />
           <TourOverlay />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div

@@ -4,7 +4,7 @@ import { isValidDateString } from './dates.js';
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const ENERGY_LEVELS = ['high', 'medium', 'low'];
 export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];
-export const MOOD_PIXELS = ['great', 'good', 'okay', 'low', 'rough'];
+export const MOOD_PIXELS = ['peak_great', 'great', 'good', 'okay', 'low', 'rough'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 export const USER_ROLES = ['admin', 'member'];
 export const GOAL_COLOR_TOKENS = ['marigold', 'leaf', 'sky', 'dusk', 'rose'];
@@ -20,6 +20,19 @@ export const WIP_LIMIT = 3;
 export const PAGE_SIZE = 20;
 export const DEFAULT_VISION_YEAR = 2027;
 export const DEFAULT_WATER_TARGET = 8;
+export const DEFAULT_USER_PREFERENCES = Object.freeze({
+  waterReminder: Object.freeze({
+    enabled: false,
+    targetGlasses: 8,
+    startTime: '09:00',
+    endTime: '21:00',
+    intervalMin: 90,
+  }),
+  bathReminder: Object.freeze({
+    enabled: false,
+    time: '08:00',
+  }),
+});
 
 /**
  * Single source of truth for allowed Kanban board transitions.
@@ -154,6 +167,85 @@ export const changePasscodeSchema = z.object({
 export const themeUpdateSchema = z.object({
   theme_mode: z.enum(THEME_MODES, { error: 'Invalid theme mode' }),
 });
+
+const hhmmStringSchema = z
+  .string({ error: 'Time is required' })
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Use HH:MM format' });
+
+export function normalizeUserPreferences(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const w = src.waterReminder && typeof src.waterReminder === 'object' ? src.waterReminder : {};
+  const b = src.bathReminder && typeof src.bathReminder === 'object' ? src.bathReminder : {};
+
+  const parsedTarget = Number.parseInt(w.targetGlasses, 10);
+  const targetGlasses =
+    Number.isInteger(parsedTarget) && parsedTarget >= 1 && parsedTarget <= 30
+      ? parsedTarget
+      : DEFAULT_USER_PREFERENCES.waterReminder.targetGlasses;
+
+  const parsedInterval = Number.parseInt(w.intervalMin, 10);
+  const intervalMin =
+    Number.isInteger(parsedInterval) && parsedInterval >= 15 && parsedInterval <= 360
+      ? parsedInterval
+      : DEFAULT_USER_PREFERENCES.waterReminder.intervalMin;
+
+  const startTime =
+    typeof w.startTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.startTime)
+      ? w.startTime
+      : DEFAULT_USER_PREFERENCES.waterReminder.startTime;
+  const candidateEnd =
+    typeof w.endTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.endTime)
+      ? w.endTime
+      : DEFAULT_USER_PREFERENCES.waterReminder.endTime;
+  const endTime = candidateEnd > startTime ? candidateEnd : startTime < '21:00' ? '21:00' : '23:59';
+
+  const bathTime =
+    typeof b.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)
+      ? b.time
+      : DEFAULT_USER_PREFERENCES.bathReminder.time;
+
+  return {
+    waterReminder: {
+      enabled:
+        typeof w.enabled === 'boolean' ? w.enabled : DEFAULT_USER_PREFERENCES.waterReminder.enabled,
+      targetGlasses,
+      startTime,
+      endTime,
+      intervalMin,
+    },
+    bathReminder: {
+      enabled:
+        typeof b.enabled === 'boolean' ? b.enabled : DEFAULT_USER_PREFERENCES.bathReminder.enabled,
+      time: bathTime,
+    },
+  };
+}
+
+export const userPreferencesUpdateSchema = z
+  .object({
+    waterReminder: z
+      .object({
+        enabled: z.boolean().optional(),
+        targetGlasses: z.coerce.number().int().min(1).max(30).optional(),
+        startTime: hhmmStringSchema.optional(),
+        endTime: hhmmStringSchema.optional(),
+        intervalMin: z.coerce.number().int().min(15).max(360).optional(),
+      })
+      .refine((d) => !d.startTime || !d.endTime || d.endTime > d.startTime, {
+        error: 'End time must be after start time',
+        path: ['endTime'],
+      })
+      .optional(),
+    bathReminder: z
+      .object({
+        enabled: z.boolean().optional(),
+        time: hhmmStringSchema.optional(),
+      })
+      .optional(),
+  })
+  .refine((d) => d.waterReminder !== undefined || d.bathReminder !== undefined, {
+    error: 'Provide at least one preference to update',
+  });
 
 // Admin schemas
 export const adminMemberPatchSchema = z
@@ -591,6 +683,7 @@ export const dailyLogPutSchema = z
     mood_pixel: z.enum(MOOD_PIXELS).nullable().optional(),
     focus_minutes: z.coerce.number().int().min(0).max(1440).optional(),
     focus_delta: z.coerce.number().int().min(1).max(180).optional(),
+    bath_done: z.boolean().optional(),
     extra_data: z.record(z.string(), z.unknown()).optional(),
     reflection_note: z
       .string()

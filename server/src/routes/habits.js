@@ -111,10 +111,10 @@ export function createHabitsRouter({ pool, config, requireAuth }) {
     }
 
     const { rows } = await pool.query(
-      `INSERT INTO habits (user_id, title, target_per_week, goal_id)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO habits (user_id, title, target_per_week, goal_id, created_at)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING id, title, target_per_week, goal_id, is_active, created_at`,
-      [req.user.id, body.title, body.target_per_week, body.goal_id ?? null],
+      [req.user.id, body.title, body.target_per_week, body.goal_id ?? null, new Date()],
     );
 
     return res.status(201).json({
