@@ -20,51 +20,107 @@ export function subscribeSlowServer(listener) {
   return () => slowListeners.delete(listener);
 }
 
+export function isRetryableWakeStatus(status) {
+  return status === 502 || status === 503;
+}
+
+const GET_RETRY_DELAYS_MS = [1200, 2400];
+
+function waitWithSignal(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function apiRequest(path, { method = 'GET', body, signal, headers } = {}) {
   let slowTimer;
   let markedSlow = false;
 
   const isHealthCheck = path.startsWith('/health') || path.startsWith('/api/health');
+  const markSlowNow = () => {
+    if (markedSlow) return;
+    markedSlow = true;
+    inFlightSlowCount += 1;
+    notifySlow();
+  };
+
   if (!isHealthCheck) {
-    slowTimer = setTimeout(() => {
-      markedSlow = true;
-      inFlightSlowCount += 1;
-      notifySlow();
-    }, 2500);
+    slowTimer = setTimeout(markSlowNow, 2500);
   }
 
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const maxAttempts = upperMethod === 'GET' && !isHealthCheck ? 1 + GET_RETRY_DELAYS_MS.length : 1;
+
   try {
-    const response = await fetch(path, {
-      method,
-      credentials: 'include',
-      signal,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...headers,
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    let lastError = null;
 
-    if (response.status === 204) {
-      return null;
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-    const isJson = contentType.includes('application/json');
-    const data = isJson ? await response.json() : await response.text();
-
-    if (!response.ok) {
-      if (isJson && data && typeof data === 'object') {
-        const message =
-          data.error ||
-          (data.errors ? Object.values(data.errors)[0] : null) ||
-          `Request failed (${response.status})`;
-        throw new ApiError(response.status, message, data.errors || null);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      let response;
+      try {
+        response = await fetch(path, {
+          method: upperMethod,
+          credentials: 'include',
+          signal,
+          headers: {
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            ...headers,
+          },
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+      } catch (err) {
+        if (err?.name === 'AbortError' || signal?.aborted) {
+          throw err;
+        }
+        lastError = err;
+        if (attempt + 1 < maxAttempts) {
+          markSlowNow();
+          await waitWithSignal(GET_RETRY_DELAYS_MS[attempt], signal);
+          continue;
+        }
+        throw err;
       }
-      throw new ApiError(response.status, `Request failed (${response.status})`);
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      if (isRetryableWakeStatus(response.status) && attempt + 1 < maxAttempts) {
+        markSlowNow();
+        await waitWithSignal(GET_RETRY_DELAYS_MS[attempt], signal);
+        continue;
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = isJson ? await response.json() : await response.text();
+
+      if (!response.ok) {
+        if (isJson && data && typeof data === 'object') {
+          const message =
+            data.error ||
+            (data.errors ? Object.values(data.errors)[0] : null) ||
+            `Request failed (${response.status})`;
+          throw new ApiError(response.status, message, data.errors || null);
+        }
+        throw new ApiError(response.status, `Request failed (${response.status})`);
+      }
+
+      return data;
     }
 
-    return data;
+    throw lastError || new ApiError(503, 'Service temporarily unavailable');
   } finally {
     if (slowTimer) clearTimeout(slowTimer);
     if (markedSlow) {

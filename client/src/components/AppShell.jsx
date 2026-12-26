@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { Nav } from './Nav.jsx';
 import { CarryOverFlashcard } from './CarryOverFlashcard.jsx';
+import { QuickCaptureBar } from './QuickCaptureBar.jsx';
 import { ReminderManager } from './ReminderManager.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
 import { subscribeSlowServer } from '../api/client.js';
@@ -24,7 +25,7 @@ export function AppShell({ user }) {
             aria-live="polite"
             className="border-b border-[var(--border)] bg-[#F2A61D] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-sm font-medium text-[#14213D]"
           >
-            Waking the server…
+            Warming up your circle...
           </div>
         )}
 
@@ -32,6 +33,7 @@ export function AppShell({ user }) {
           <ReminderManager />
           <CarryOverFlashcard user={user} />
           <TourOverlay />
+          <QuickCaptureBar />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}

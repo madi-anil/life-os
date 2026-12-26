@@ -1,13 +1,14 @@
 import { Link } from 'react-router';
 import { CheckCircle2, Flame, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { useCircle, useDeleteMyCircleShare } from '../hooks/useQueries.js';
+import { useCircle, useCircleRecap, useDeleteMyCircleShare } from '../hooks/useQueries.js';
 import { EmptyState, ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
 import { Button } from '../components/ui/primitives.jsx';
 import { formatReadableDate } from '../lib/utils.js';
 
 export default function Circle() {
   const circleQuery = useCircle();
+  const recapQuery = useCircleRecap();
   const deleteMyShare = useDeleteMyCircleShare();
 
   if (circleQuery.isLoading) return <ListPageSkeleton rows={4} />;
@@ -71,6 +72,59 @@ export default function Circle() {
           note. Tasks, rupee amounts, icks, and vision photos stay completely private.
         </p>
       </div>
+
+      {/* Opt-in Weekly Circle Recap (aggregate-only) */}
+      {recapQuery.data && (
+        <section aria-label="Weekly Circle Recap" className="flat-panel rounded-2xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold text-[var(--text)]">Weekly recap</h2>
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Opted-in aggregate only
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Opted in</p>
+              <p className="mt-0.5 font-display text-xl font-bold tabular-nums">
+                {recapQuery.data.opted_in_count}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Avg tasks</p>
+              <p className="mt-0.5 font-display text-xl font-bold tabular-nums">
+                {recapQuery.data.avg_task_completion_pct}%
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Avg habits</p>
+              <p className="mt-0.5 font-display text-xl font-bold tabular-nums">
+                {recapQuery.data.avg_habit_strength_pct}%
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Group streak</p>
+              <p className="mt-0.5 font-display text-xl font-bold tabular-nums">
+                {recapQuery.data.group_streak_weeks} wk
+                {recapQuery.data.group_streak_weeks === 1 ? '' : 's'}
+              </p>
+            </div>
+          </div>
+          {Array.isArray(recapQuery.data.popular_tags) &&
+            recapQuery.data.popular_tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-[var(--text-muted)]">Shared tags:</span>
+                {recapQuery.data.popular_tags.map((item) => (
+                  <span
+                    key={item.tag}
+                    className="rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text)]"
+                  >
+                    #{item.tag} ({item.count})
+                  </span>
+                ))}
+              </div>
+            )}
+        </section>
+      )}
 
       {shares.length === 0 ? (
         <EmptyState

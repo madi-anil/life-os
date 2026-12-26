@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   DEFAULT_TIMEZONE,
   MIN_HABIT_LOG_DATE,
+  addDaysToDateString,
   circleSharePutSchema,
   dateStringSchema,
   isoWeekBoundsInTz,
@@ -129,6 +130,82 @@ export function createCircleRouter({ pool, config, requireAuth }) {
       week_start: weekStart,
       shares: rows,
       my_share: myShare,
+    });
+  });
+
+  // Strictly aggregate-only recap derived ONLY from opted-in weekly_circle_shares.
+  // Never queries diary_entries, tasks, expenses, icks, vision, or unshared users.
+  router.get('/recap', async (req, res) => {
+    const { weekStart } = resolveWeekBounds(req.query.week_start, timeZone);
+
+    const [weekSharesRes, streakWeeksRes] = await Promise.all([
+      pool.query(
+        `SELECT s.task_completion_pct, s.habit_strength_pct, s.win_note
+         FROM weekly_circle_shares s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.week_start = $1::date AND u.is_active = true`,
+        [weekStart],
+      ),
+      pool.query(
+        `SELECT DISTINCT s.week_start
+         FROM weekly_circle_shares s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.week_start <= $1::date AND u.is_active = true
+         ORDER BY s.week_start DESC
+         LIMIT 52`,
+        [weekStart],
+      ),
+    ]);
+
+    const rows = weekSharesRes.rows;
+    const optedInCount = rows.length;
+    const avgTaskPct =
+      optedInCount === 0
+        ? 0
+        : Math.round(
+            rows.reduce((sum, r) => sum + Number(r.task_completion_pct || 0), 0) / optedInCount,
+          );
+    const avgHabitPct =
+      optedInCount === 0
+        ? 0
+        : Math.round(
+            rows.reduce((sum, r) => sum + Number(r.habit_strength_pct || 0), 0) / optedInCount,
+          );
+
+    let groupStreakWeeks = 0;
+    let expectedWeek = weekStart;
+    for (const w of streakWeeksRes.rows) {
+      if (w.week_start === expectedWeek) {
+        groupStreakWeeks += 1;
+        expectedWeek = addDaysToDateString(expectedWeek, -7);
+      } else {
+        break;
+      }
+    }
+
+    const tagCounts = new Map();
+    for (const row of rows) {
+      const matches = String(row.win_note || '').match(/#[A-Za-z0-9_]+/g) || [];
+      const seenInNote = new Set();
+      for (const m of matches) {
+        const tag = m.slice(1).toLowerCase();
+        if (seenInNote.has(tag)) continue;
+        seenInNote.add(tag);
+        tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+      }
+    }
+    const popularTags = [...tagCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
+      .map(([tag, count]) => ({ tag, count }));
+
+    return res.json({
+      week_start: weekStart,
+      opted_in_count: optedInCount,
+      avg_task_completion_pct: avgTaskPct,
+      avg_habit_strength_pct: avgHabitPct,
+      group_streak_weeks: groupStreakWeeks,
+      popular_tags: popularTags,
     });
   });
 

@@ -218,11 +218,16 @@ export default function Settings({ user }) {
     }
   }
 
-  async function handleExport() {
+  async function handleExport(format = 'json') {
     setExporting(true);
     try {
-      await api.download('/api/me/export', 'life-os-my-data.json');
-      toast.success('Export downloaded');
+      if (format === 'md') {
+        await api.download('/api/me/export?format=md', 'life-os-my-data.md');
+        toast.success('Markdown export downloaded');
+      } else {
+        await api.download('/api/me/export?format=json', 'life-os-my-data.json');
+        toast.success('JSON export downloaded');
+      }
     } catch (err) {
       toast.error(err.message || 'Could not export data');
     } finally {
@@ -671,12 +676,19 @@ export default function Settings({ user }) {
           <h2 className="font-display text-lg font-semibold">Export my data</h2>
         </div>
         <p className="mb-4 text-sm text-[var(--text-muted)]">
-          Download a JSON copy of your tasks, icks, vision board, logs, expenses, and budgets.
+          Download a JSON or Markdown copy of your diary entries, habits, tasks, goals, icks, logs,
+          expenses, and budgets.
         </p>
-        <Button variant="secondary" onClick={handleExport} disabled={exporting}>
-          <Download className="h-4 w-4" aria-hidden="true" />
-          {exporting ? 'Preparing…' : 'Download JSON'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => handleExport('json')} disabled={exporting}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? 'Preparing…' : 'Download JSON'}
+          </Button>
+          <Button variant="outline" onClick={() => handleExport('md')} disabled={exporting}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? 'Preparing…' : 'Download Markdown'}
+          </Button>
+        </div>
       </section>
     </div>
   );

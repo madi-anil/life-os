@@ -469,6 +469,14 @@ export function useCircle(weekStart) {
   });
 }
 
+export function useCircleRecap(weekStart) {
+  const qs = weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : '';
+  return useQuery({
+    queryKey: ['circle', 'recap', weekStart || 'current'],
+    queryFn: () => api.get(`/api/circle/recap${qs}`),
+  });
+}
+
 export function useWeeklyReviewSummary({ enabled = true } = {}) {
   return useQuery({
     queryKey: ['circle', 'review-summary'],

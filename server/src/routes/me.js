@@ -11,6 +11,7 @@ import {
 } from '@life-os/shared';
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
+import { formatExportMarkdown } from '../services/exportMarkdown.js';
 
 export function createMeRouter({ pool, config, requireAuth }) {
   const router = Router();
@@ -145,6 +146,12 @@ export function createMeRouter({ pool, config, requireAuth }) {
   });
 
   router.get('/export', async (req, res) => {
+    const rawFormat =
+      req.query.format === undefined ? 'json' : String(req.query.format).toLowerCase();
+    if (rawFormat !== 'json' && rawFormat !== 'md') {
+      throw new AppError(400, 'Use format=json or format=md');
+    }
+
     const userId = req.user.id;
     const [
       userRes,
@@ -247,8 +254,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       : null;
 
     const today = todayInTz(new Date(), timeZone);
-    res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.json"`);
-    return res.json({
+    const payload = {
       exported_at: new Date().toISOString(),
       timezone: timeZone,
       profile,
@@ -265,7 +271,16 @@ export function createMeRouter({ pool, config, requireAuth }) {
       recurring_bills: recurringBillsRes.rows,
       weekly_circle_shares: circleSharesRes.rows,
       diary_entries: diaryEntriesRes.rows,
-    });
+    };
+
+    if (rawFormat === 'md') {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.md"`);
+      return res.send(formatExportMarkdown(payload));
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.json"`);
+    return res.json(payload);
   });
 
   return router;
