@@ -5,7 +5,7 @@
 @theme {
   --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #14213d;
+  --color-ink: var(--text);
   --color-paper: #f7f9fc;
   --color-marigold: #f2a61d;
   --color-marigold-hover: #df9614;

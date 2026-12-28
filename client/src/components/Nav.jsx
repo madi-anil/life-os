@@ -53,7 +53,7 @@ function SidebarItem({ to, label, icon: Icon, collapsed = false }) {
           'flex min-h-11 items-center rounded-lg py-2 text-sm font-medium transition-colors duration-150',
           collapsed ? 'justify-center px-2' : 'gap-3 px-3',
           isActive
-            ? 'bg-[#F2A61D] text-[#14213D]'
+            ? 'bg-[#F2A61D] text-[var(--text)]'
             : 'text-[var(--text)] hover:bg-[var(--surface-muted)]',
         )
       }
@@ -109,7 +109,7 @@ export function Nav({ user }) {
           )}
         >
           <div className={cn('flex items-center gap-2.5', collapsed && 'justify-center')}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14213D] text-[#F2A61D] font-display font-bold text-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] text-[var(--text)] font-display font-bold text-sm">
               27
             </div>
             {!collapsed && (
@@ -194,7 +194,7 @@ export function Nav({ user }) {
                   <span
                     className={cn(
                       'flex h-8 w-12 items-center justify-center rounded-full',
-                      isActive && 'bg-[#F2A61D] text-[#14213D]',
+                      isActive && 'bg-[#F2A61D] text-[var(--text)]',
                     )}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />
@@ -232,7 +232,7 @@ export function Nav({ user }) {
                   cn(
                     'flex min-h-12 items-center gap-3 rounded-xl px-4 text-base font-medium',
                     isActive
-                      ? 'bg-[#F2A61D] text-[#14213D]'
+                      ? 'bg-[#F2A61D] text-[var(--text)]'
                       : 'bg-[var(--surface-muted)] text-[var(--text)]',
                   )
                 }

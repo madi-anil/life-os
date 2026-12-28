@@ -218,7 +218,7 @@ function drawCoverImage(ctx, img, x, y, width, height, radius) {
 function drawCategoryCard(ctx, { cat, x, y, width, height, darkText, imagesByUrl, isPortrait }) {
   const cardBg = darkText ? 'rgba(255, 255, 255, 0.7)' : 'rgba(20, 33, 61, 0.56)';
   const cardBorder = darkText ? 'rgba(20, 33, 61, 0.14)' : 'rgba(255, 255, 255, 0.18)';
-  const textColor = darkText ? '#14213D' : '#F7F9FC';
+  const textColor = darkText ? 'rgba(20, 33, 61, 1)' : '#F7F9FC';
   const noteBg = darkText ? 'rgba(20, 33, 61, 0.08)' : 'rgba(255, 255, 255, 0.12)';
   const pad = isPortrait ? 30 : 26;
 
@@ -302,7 +302,7 @@ function drawCategoryCard(ctx, { cat, x, y, width, height, darkText, imagesByUrl
       drawRoundedRectPath(ctx, cursorX, cursorY, pillW, pillH, 16);
       ctx.fillStyle = '#F2A61D';
       ctx.fill();
-      ctx.fillStyle = '#14213D';
+      ctx.fillStyle = 'rgba(20, 33, 61, 1)';
       ctx.fillText(label, cursorX + padX, cursorY + (pillH - fontSize) / 2 - 1);
 
       cursorX += pillW + gap;
@@ -355,7 +355,7 @@ function formatDayProgressLabel(dayInfo) {
 function draw365DotGrid(ctx, { x, y, width, height, cols, rows, darkText, dayInfo, isPortrait }) {
   const cardBg = darkText ? 'rgba(255, 255, 255, 0.7)' : 'rgba(20, 33, 61, 0.56)';
   const cardBorder = darkText ? 'rgba(20, 33, 61, 0.14)' : 'rgba(255, 255, 255, 0.18)';
-  const filledColor = darkText ? '#14213D' : '#F7F9FC';
+  const filledColor = darkText ? 'rgba(20, 33, 61, 1)' : '#F7F9FC';
   const futureStroke = darkText ? 'rgba(20, 33, 61, 0.28)' : 'rgba(247, 249, 252, 0.32)';
   const labelColor = darkText ? 'rgba(20, 33, 61, 0.78)' : 'rgba(247, 249, 252, 0.84)';
   const padX = isPortrait ? 38 : 34;
@@ -450,7 +450,7 @@ function drawVisionStrip(
 ) {
   const cardBg = darkText ? 'rgba(255, 255, 255, 0.7)' : 'rgba(20, 33, 61, 0.56)';
   const cardBorder = darkText ? 'rgba(20, 33, 61, 0.14)' : 'rgba(255, 255, 255, 0.18)';
-  const textColor = darkText ? '#14213D' : '#F7F9FC';
+  const textColor = darkText ? 'rgba(20, 33, 61, 1)' : '#F7F9FC';
   const noteBg = darkText ? 'rgba(20, 33, 61, 0.08)' : 'rgba(255, 255, 255, 0.12)';
   const pad = isPortrait ? 26 : 24;
 
@@ -511,7 +511,7 @@ function drawVisionStrip(
       ctx.fillStyle = '#F2A61D';
       ctx.fill();
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#14213D';
+      ctx.fillStyle = 'rgba(20, 33, 61, 1)';
       ctx.font = `700 ${isPortrait ? 26 : 22}px ${DISPLAY_FONT}`;
       const label = wrapTextLines(ctx, item.content, tileW - 24, 2);
       const lineH = isPortrait ? 30 : 26;
@@ -570,7 +570,7 @@ export async function renderWallpaperToCanvas(
   const season = getSeason(now, 'Asia/Kolkata');
   const dayInfo = dayOfYear2027(now, 'Asia/Kolkata');
   const palette = BAND_COLORS[band] || BAND_COLORS.night;
-  const textColor = palette.darkText ? '#14213D' : '#F7F9FC';
+  const textColor = palette.darkText ? 'rgba(20, 33, 61, 1)' : '#F7F9FC';
   const mutedTextColor = palette.darkText ? 'rgba(20, 33, 61, 0.8)' : 'rgba(247, 249, 252, 0.85)';
 
   // Full-bleed seasonal sky gradient across entire canvas

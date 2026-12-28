@@ -154,7 +154,7 @@ export function TodayCalendarCard({ today }) {
               className={cn(
                 'relative flex min-h-11 flex-col items-center justify-center rounded-lg border text-xs font-semibold transition-colors duration-150 cursor-pointer',
                 isSelected
-                  ? 'border-[#F2A61D] bg-[#F2A61D] text-[#14213D]'
+                  ? 'border-[var(--border)] bg-[#F2A61D] text-[var(--text)]'
                   : isToday
                     ? 'border-[#F2A61D]/60 bg-[var(--surface-muted)] text-[var(--text)]'
                     : 'border-transparent text-[var(--text)] hover:bg-[var(--surface-muted)]',
@@ -165,7 +165,7 @@ export function TodayCalendarCard({ today }) {
                 <span
                   className={cn(
                     'mt-0.5 h-1.5 w-1.5 rounded-full',
-                    isSelected ? 'bg-[#14213D]' : 'bg-[#F2A61D]',
+                    isSelected ? 'bg-[var(--text)]' : 'bg-[#F2A61D]',
                   )}
                   aria-hidden="true"
                 />

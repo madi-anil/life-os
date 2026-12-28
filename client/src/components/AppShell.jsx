@@ -24,7 +24,7 @@ export function AppShell({ user }) {
           <div
             role="status"
             aria-live="polite"
-            className="border-b border-[var(--border)] bg-[#F2A61D] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-sm font-medium text-[#14213D]"
+            className="border-b border-[var(--border)] bg-[#F2A61D] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-sm font-medium text-[var(--text)]"
           >
             Warming up your circle...
           </div>

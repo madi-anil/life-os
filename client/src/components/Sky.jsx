@@ -10,8 +10,8 @@ const BAND_CLASS = {
 };
 
 const BAND_MUTED = {
-  dawn: 'text-[#14213D]/85',
-  day: 'text-[#14213D]/85',
+  dawn: 'text-[var(--text)]/85',
+  day: 'text-[var(--text)]/85',
   dusk: 'text-white/95',
   night: 'text-[#E8EDF7]/90',
 };
@@ -24,8 +24,8 @@ const BAND_MTN_BACK = {
 };
 
 const BAND_MTN_FRONT = {
-  dawn: '#14213D',
-  day: '#14213D',
+  dawn: 'var(--text)',
+  day: 'var(--text)',
   dusk: '#1E1A36',
   night: '#1B2A52',
 };
@@ -219,7 +219,7 @@ function SeasonalOverlay({ season, band }) {
             y1="6"
             x2="12"
             y2="19"
-            stroke="#14213D"
+            stroke="var(--text)"
             strokeOpacity="0.25"
             strokeWidth="1"
           />
