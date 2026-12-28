@@ -16,7 +16,7 @@ services:
     plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
@@ -42,6 +42,10 @@ services:
       - key: CLOUDINARY_API_KEY
         sync: false
       - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APP_URL
         sync: false
       - key: ADMIN_USERNAME
         sync: false

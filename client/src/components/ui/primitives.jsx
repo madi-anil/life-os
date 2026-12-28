@@ -11,6 +11,10 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 
+export function Card({ className, ...props }) {
+  return <section className={cn('flat-panel rounded-2xl', className)} {...props} />;
+}
+
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 disabled:pointer-events-none min-h-11 px-4 cursor-pointer whitespace-nowrap',
   {

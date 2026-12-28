@@ -12,6 +12,8 @@ import { createErrorHandler } from './middleware/errors.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createAiRouter } from './routes/ai.js';
+import { createCircleVaultRouter } from './routes/circleVault.js';
 import { createGoalsRouter } from './routes/goals.js';
 import { createHabitsRouter } from './routes/habits.js';
 import { createIcksRouter } from './routes/icks.js';
@@ -30,7 +32,13 @@ import { createCache } from './services/cache.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = path.resolve(__dirname, '../../client/dist');
 
-export function createApp({ pool, config, logger: providedLogger, cache: providedCache }) {
+export function createApp({
+  pool,
+  config,
+  logger: providedLogger,
+  cache: providedCache,
+  isStartupReady = () => true,
+}) {
   const logger = providedLogger || createLogger(config.logLevel);
   const cache = providedCache || createCache(config.redisUrl, logger);
   const metrics = createMetricsCollector();
@@ -90,7 +98,13 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
 
   // /health MUST NOT query Postgres so Render health probes stay fast and resilient.
   const healthHandler = (_req, res) => {
-    res.json({ ok: true, uptime: Math.round(process.uptime()) });
+    res.json({
+      ok: true,
+      startupReady: Boolean(isStartupReady()),
+      geminiConfigured: Boolean(config.geminiApiKey),
+      uptime: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
   };
   const healthDbHandler = async (_req, res) => {
     try {
@@ -114,6 +128,10 @@ export function createApp({ pool, config, logger: providedLogger, cache: provide
   // Run requireAuth before apiLimiter on protected routers so apiLimiter keys on req.user.id.
   const passThroughAuth = (_req, _res, next) => next();
   const protectedMiddlewares = [requireAuth, apiLimiter];
+
+  // Bearer-token Friend Circle Vault & Moderator Circle routes (mounted before cookie-auth routers).
+  api.use(createCircleVaultRouter({ pool, config, apiLimiter }));
+  api.use('/ai', apiLimiter, createAiRouter({ config }));
 
   api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }));
   const adminRouter = createAdminRouter({

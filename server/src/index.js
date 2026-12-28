@@ -2,6 +2,7 @@ import { loadConfig } from './config.js';
 import { createPool, verifyDbConnection } from './db.js';
 import { createLogger } from './logger.js';
 import { createApp } from './app.js';
+import { runMigrations } from './migrate.js';
 
 const config = loadConfig();
 const logger = createLogger(config.logLevel);
@@ -21,23 +22,47 @@ if (config.isProd) {
   }
 }
 
-let pool;
-try {
-  pool = createPool(config.databaseUrl, logger);
+const pool = createPool(config.databaseUrl, logger);
+let startupReady = false;
+
+const { app, cache } = createApp({
+  pool,
+  config,
+  logger,
+  isStartupReady: () => startupReady,
+});
+
+// Listen immediately on 0.0.0.0 so /api/health replies during Render Free cold-start wake-up.
+const server = app.listen(config.port, '0.0.0.0', () => {
+  logger.info({ port: config.port, env: config.nodeEnv }, '2027 Life-OS server listening');
+});
+
+async function runStartupTasks() {
   const ok = await verifyDbConnection(pool);
   if (!ok) {
     throw new Error('Database connectivity check returned unexpected result');
   }
-} catch (err) {
-  logger.error({ err: err.message }, 'Startup database check failed; exiting');
-  await pool?.end().catch(() => {});
-  process.exit(1);
+
+  if (config.databaseUrlDirect && config.databaseUrlDirect !== config.databaseUrl) {
+    const directPool = createPool(config.databaseUrlDirect, logger);
+    try {
+      await runMigrations(directPool, logger);
+    } finally {
+      await directPool.end();
+    }
+  } else {
+    await runMigrations(pool, logger);
+  }
+
+  // Prune expired circle sessions on boot if the table exists.
+  await pool.query('DELETE FROM circle_sessions WHERE expires_at < NOW()').catch(() => {});
+
+  startupReady = true;
+  logger.info('Startup DB check and migrations complete');
 }
 
-const { app, cache } = createApp({ pool, config, logger });
-
-const server = app.listen(config.port, () => {
-  logger.info({ port: config.port, env: config.nodeEnv }, '2027 Life-OS server listening');
+runStartupTasks().catch((err) => {
+  logger.error({ err: err.message }, 'Background startup check/migration failed');
 });
 
 let shuttingDown = false;

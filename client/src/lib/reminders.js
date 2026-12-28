@@ -137,7 +137,7 @@ export function showBrowserNotification({ title, body, tag, onOpen }) {
     const note = new window.Notification(title, {
       body,
       tag,
-      icon: '/icons/icon-192.png',
+      icon: '/pwa-192x192.png',
     });
     note.onclick = () => {
       try {

@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import {
   Ban,
+  BarChart3,
   BookOpen,
   CalendarCheck,
   Kanban,
   LogOut,
+  MoonStar,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
   Shield,
   Sparkles,
+  Sun,
   SunMedium,
   Users,
   Wallet,
@@ -29,6 +32,9 @@ const PRIMARY_LINKS = [
 ];
 
 const SECONDARY_LINKS = [
+  { to: '/morning-brief', label: 'Morning Brief', icon: Sun },
+  { to: '/wrapup', label: 'Wrap-Up', icon: MoonStar },
+  { to: '/recap', label: 'Weekly Recap', icon: BarChart3 },
   { to: '/diary', label: 'Diary', icon: BookOpen },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },

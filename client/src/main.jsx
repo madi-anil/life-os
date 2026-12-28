@@ -15,6 +15,7 @@ import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
 import { useIsDesktop } from './hooks/useMediaQuery.js';
 import { initInstallPromptCapture } from './lib/installBanner.js';
+import { CircleVaultProvider } from './hooks/useCircleVault.jsx';
 import App from './App.jsx';
 
 initInstallPromptCapture();
@@ -50,8 +51,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
-          <App />
-          <ResponsiveToaster />
+          <CircleVaultProvider>
+            <App />
+            <ResponsiveToaster />
+          </CircleVaultProvider>
         </BrowserRouter>
       </MotionConfig>
     </QueryClientProvider>

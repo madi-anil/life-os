@@ -17,6 +17,9 @@ const Money = lazy(() => import('./pages/Money.jsx'));
 const Circle = lazy(() => import('./pages/Circle.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const MorningBrief = lazy(() => import('./pages/MorningBrief.jsx'));
+const EveningWrapUp = lazy(() => import('./pages/EveningWrapUp.jsx'));
+const WeeklyRecap = lazy(() => import('./pages/WeeklyRecap.jsx'));
 
 function Protected({ user, loading, children }) {
   if (loading) {
@@ -87,6 +90,9 @@ export default function App() {
           <Route path="/icks" element={<IckList />} />
           <Route path="/money" element={<Money />} />
           <Route path="/circle" element={<Circle />} />
+          <Route path="/morning-brief" element={<MorningBrief />} />
+          <Route path="/wrapup" element={<EveningWrapUp />} />
+          <Route path="/recap" element={<WeeklyRecap />} />
           <Route path="/settings" element={<Settings user={user} />} />
           <Route
             path={user?.admin_portal_path || '/moderator'}

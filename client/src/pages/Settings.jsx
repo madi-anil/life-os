@@ -17,6 +17,7 @@ import { REMINDER_LEAD_OPTIONS, THEME_MODES, normalizeUserPreferences } from '@l
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdatePreferences, useUpdateTheme } from '../hooks/useAuth.js';
 import { dispatchTestReminder } from '../components/ReminderManager.jsx';
+import { SettingsCircleExtras } from '../components/SettingsCircleExtras.jsx';
 import { dispatchReplayTour } from '../lib/tour.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
 import {
@@ -701,6 +702,8 @@ export default function Settings({ user }) {
           </Button>
         </div>
       </section>
+
+      <SettingsCircleExtras />
     </div>
   );
 }

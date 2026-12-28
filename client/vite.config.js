@@ -50,6 +50,9 @@ export default defineConfig({
         'icons/icon-192.png',
         'icons/icon-512.png',
         'icons/apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png',
       ],
       manifest: {
         name: '2027 Life-OS',

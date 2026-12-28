@@ -25,3 +25,6 @@ Thumbs.db
 *.dump
 backups/
 env.txt
+
+# Read-only reference snapshot
+_ai_studio_ref/

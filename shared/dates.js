@@ -99,6 +99,23 @@ export function isValidDateString(value) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+const HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * Strictly validates non-empty 24-hour HH:MM time strings.
+ */
+export function isValidHHMM(value) {
+  if (typeof value !== 'string') return false;
+  return HHMM_REGEX.test(value.trim());
+}
+
+/**
+ * Shifts a YYYY-MM-DD date string by deltaDays (alias of addDaysToDateString).
+ */
+export function shiftDays(refDateISO, deltaDays) {
+  return addDaysToDateString(refDateISO, deltaDays);
+}
+
 export function isFutureDateInTz(dateStr, now = new Date(), timeZone = DEFAULT_TIMEZONE) {
   return dateStr > todayInTz(now, timeZone);
 }

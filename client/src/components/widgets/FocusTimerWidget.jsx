@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { ArrowRight, Music2, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/primitives.jsx';
 import { useUpdateLog } from '../../hooks/useQueries.js';
 import { getReminderPrefs, playAlarmChime, showBrowserNotification } from '../../lib/reminders.js';
+import { SOUNDSCAPE_PRESETS, soundscape } from '../../lib/soundscape.js';
 
 const TOTAL_SECONDS = 25 * 60;
 
@@ -25,6 +26,11 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   const [accumulatedMs, setAccumulatedMs] = useState(0);
   const [startedAtMs, setStartedAtMs] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [activeSound, setActiveSound] = useState(() => soundscape.getActivePreset());
+  const [soundVolume, setSoundVolume] = useState(() => soundscape.getVolume());
+  const isQaMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('qa') === '1';
 
   const updateLog = useUpdateLog();
   const mutateRef = useRef(updateLog.mutate);
@@ -257,6 +263,70 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
           >
             <RotateCcw className="h-4 w-4" />
           </Button>
+        )}
+      </div>
+
+      {/* Offline Web Audio Focus & Yoga Soundscapes */}
+      <div className="mt-4 border-t border-[var(--border)] pt-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
+            <Music2 className="h-3.5 w-3.5 text-[#F2A61D]" aria-hidden="true" />
+            Focus &amp; Yoga Soundscapes (Offline)
+          </span>
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <Volume2 className="h-3 w-3" aria-hidden="true" />
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={soundVolume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSoundVolume(v);
+                soundscape.setVolume(v);
+              }}
+              aria-label="Soundscape volume"
+              className="w-16 accent-[#F2A61D]"
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {SOUNDSCAPE_PRESETS.map((preset) => {
+            const isPlaying = activeSound === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  soundscape.play(preset.id);
+                  setActiveSound(soundscape.getActivePreset());
+                }}
+                className={`rounded-lg border px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                  isPlaying
+                    ? 'border-[#F2A61D] bg-[#F2A61D]/15 font-semibold text-[var(--text)]'
+                    : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+                title={preset.desc}
+              >
+                <span className="block truncate">{preset.title}</span>
+                <span className="block text-[10px] uppercase opacity-75">{preset.group}</span>
+              </button>
+            );
+          })}
+        </div>
+        {isQaMode && (
+          <div className="mt-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                mutateRef.current({ date, focus_minutes: focusMinutes + 195 })
+              }
+            >
+              +195m Test
+            </Button>
+          </div>
         )}
       </div>
     </div>

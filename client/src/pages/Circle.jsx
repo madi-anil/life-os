@@ -3,6 +3,7 @@ import { CheckCircle2, Flame, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCircle, useCircleRecap, useDeleteMyCircleShare } from '../hooks/useQueries.js';
 import { EmptyState, ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
+import { CirclePinGate } from '../components/CirclePinGate.jsx';
 import { Button } from '../components/ui/primitives.jsx';
 import { formatReadableDate } from '../lib/utils.js';
 
@@ -36,6 +37,7 @@ export default function Circle() {
 
   return (
     <div className="space-y-6">
+      <CirclePinGate />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Circle</h1>

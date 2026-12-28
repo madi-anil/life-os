@@ -37,6 +37,8 @@ export function loadConfig() {
     cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
     cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    appUrl: process.env.APP_URL || '',
     authRateLimitMax: readInt('AUTH_RATE_LIMIT_MAX', 10),
     authRateLimitWindowMs: readInt('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
     apiRateLimitMax: readInt('API_RATE_LIMIT_MAX', 300),

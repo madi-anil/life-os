@@ -11,6 +11,7 @@ export default [
       'test-results/**',
       'coverage/**',
       'load/**',
+      '_ai_studio_ref/**',
     ],
   },
   js.configs.recommended,

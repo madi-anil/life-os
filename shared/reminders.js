@@ -1,5 +1,6 @@
 import {
   DEFAULT_TIMEZONE,
+  isValidHHMM,
   minutesNowInTz,
   normalizeTimeString,
   timeToMinutes,
@@ -242,4 +243,111 @@ export function collectDueReminders({
   }
 
   return due;
+}
+
+/**
+ * Evaluates opt-in Lunch, Tea/Coffee, and Dinner break reminders with strict HH:MM validation.
+ */
+export function evaluateMealBreaks(
+  todayLog,
+  mealBreaks,
+  logsReady = true,
+  now = new Date(),
+  timeZone = DEFAULT_TIMEZONE,
+) {
+  if (!logsReady || !mealBreaks) return [];
+  const todayISO = todayInTz(now, timeZone);
+  const nowMinutes = minutesNowInTz(now, timeZone);
+  const alerts = [];
+
+  if (mealBreaks.lunchEnabled && isValidHHMM(mealBreaks.lunchTime) && !todayLog?.lunchLogged) {
+    if (nowMinutes >= timeToMinutes(mealBreaks.lunchTime)) {
+      alerts.push({
+        id: `lunch-${todayISO}`,
+        kind: 'lunch',
+        title: 'Lunch Break',
+        message: `Scheduled at ${mealBreaks.lunchTime}. Pause work and recharge with a calm meal.`,
+        severity: 'info',
+      });
+    }
+  }
+  if (mealBreaks.teaEnabled && isValidHHMM(mealBreaks.teaTime) && !todayLog?.teaLogged) {
+    if (nowMinutes >= timeToMinutes(mealBreaks.teaTime)) {
+      alerts.push({
+        id: `tea-${todayISO}`,
+        kind: 'tea',
+        title: 'Tea / Coffee Break',
+        message: `Optional break at ${mealBreaks.teaTime}. Step away for 5–10 minutes.`,
+        severity: 'info',
+      });
+    }
+  }
+  if (mealBreaks.dinnerEnabled && isValidHHMM(mealBreaks.dinnerTime) && !todayLog?.dinnerLogged) {
+    if (nowMinutes >= timeToMinutes(mealBreaks.dinnerTime)) {
+      alerts.push({
+        id: `dinner-${todayISO}`,
+        kind: 'dinner',
+        title: 'Dinner Break',
+        message: `Scheduled at ${mealBreaks.dinnerTime}. Wind down and enjoy your evening meal.`,
+        severity: 'info',
+      });
+    }
+  }
+  return alerts;
+}
+
+/**
+ * Picks the next due reminder that should trigger an audible alarm right now,
+ * respecting snoozed timestamps and alerts already dismissed/rung for this cycle.
+ */
+export function getNextAlarmTrigger(
+  alerts,
+  snoozedUntilById = {},
+  dismissedIds = new Set(),
+  nowMs = Date.now(),
+) {
+  for (const alert of alerts) {
+    if (dismissedIds.has(alert.id)) continue;
+    const snoozeUntil = snoozedUntilById[alert.id] || 0;
+    if (snoozeUntil > nowMs) continue;
+    return alert;
+  }
+  return null;
+}
+
+/**
+ * Evaluates user-defined custom alarms (Wake Up, Yoga, Medicine, etc.)
+ * honoring Mon–Sun weekday repeats and firing at most once per day once logged/stopped.
+ */
+export function evaluateCustomAlarms(
+  customAlarms,
+  now = new Date(),
+  timeZone = DEFAULT_TIMEZONE,
+) {
+  if (!Array.isArray(customAlarms) || customAlarms.length === 0) return [];
+  const todayISO = todayInTz(now, timeZone);
+  const [y, m, d] = todayISO.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+  const nowMinutes = minutesNowInTz(now, timeZone);
+  const alerts = [];
+
+  for (const alarm of customAlarms) {
+    if (!alarm?.enabled || !isValidHHMM(alarm.time)) continue;
+    if (alarm.lastTriggeredDate === todayISO) continue;
+    if (Array.isArray(alarm.days) && alarm.days.length > 0 && !alarm.days.includes(weekday)) {
+      continue;
+    }
+    if (nowMinutes >= timeToMinutes(alarm.time)) {
+      alerts.push({
+        id: `custom-${alarm.id}-${todayISO}`,
+        kind: 'custom',
+        title: alarm.label || 'Custom Alarm',
+        message: `Scheduled custom alarm (${alarm.time}).`,
+        severity: 'warn',
+        sound: alarm.sound,
+        customAlarmId: alarm.id,
+      });
+    }
+  }
+  return alerts;
 }

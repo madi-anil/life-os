@@ -1,0 +1,253 @@
+import express from 'express';
+import {
+  buildMorningBriefPrompt,
+  normalizeMorningBriefCards,
+} from '@life-os/shared';
+
+function cosineSimilarity(a, b) {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) return 0;
+  let dot = 0;
+  let magA = 0;
+  let magB = 0;
+  for (let i = 0; i < len; i++) {
+    dot += a[i] * b[i];
+    magA += a[i] * a[i];
+    magB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(magA) * Math.sqrt(magB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+async function callGeminiRest({ apiKey, path, body }) {
+  const url = `https://generativelanguage.googleapis.com/${path}?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || `Gemini request failed (${res.status})`;
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function handleGeminiError(err, res, fallback) {
+  const status = typeof err?.status === 'number' ? err.status : 500;
+  const msg = err instanceof Error ? err.message : fallback;
+  if (status === 400 && /API_KEY_INVALID/i.test(msg)) {
+    return res.status(400).json({ error: 'Gemini API key appears invalid.' });
+  }
+  if (status === 403 || /PERMISSION_DENIED/i.test(msg)) {
+    return res.status(403).json({ error: 'Gemini API permission denied.' });
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+    return res
+      .status(429)
+      .json({ error: 'Gemini rate limit or quota reached. Please wait a moment and try again.' });
+  }
+  return res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg || fallback });
+}
+
+export function createAiRouter({ config }) {
+  const router = express.Router();
+
+  function requireKey(res) {
+    const key = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    if (!key) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured on the server.',
+      });
+      return null;
+    }
+    return key;
+  }
+
+  router.post('/morning-brief', async (req, res) => {
+    const language = String(req.body?.language || 'en').toLowerCase();
+    if (language !== 'en') {
+      return res.status(400).json({
+        error: 'Only English is active right now. Telugu and Hindi are locked placeholders.',
+      });
+    }
+    const apiKey = requireKey(res);
+    if (!apiKey) return undefined;
+
+    try {
+      const prompt = buildMorningBriefPrompt({
+        context: req.body?.context && typeof req.body.context === 'object' ? req.body.context : {},
+        tuneNote: String(req.body?.tuneNote || '').trim().slice(0, 300),
+        likedTopics: Array.isArray(req.body?.likedTopics) ? req.body.likedTopics : [],
+        dislikedTopics: Array.isArray(req.body?.dislikedTopics) ? req.body.dislikedTopics : [],
+      });
+
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        },
+      });
+
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (!rawText) {
+        return res.status(502).json({ error: 'Gemini returned an empty Morning Brief.' });
+      }
+      const parsed = JSON.parse(rawText);
+      const cards = normalizeMorningBriefCards(Array.isArray(parsed) ? parsed : parsed?.cards);
+      return res.json({ model: 'gemini-helium', language: 'en', cards });
+    } catch (err) {
+      return handleGeminiError(err, res, 'Morning Brief generation failed.');
+    }
+  });
+
+  router.post('/analyze-doc', async (req, res) => {
+    const apiKey = requireKey(res);
+    if (!apiKey) return undefined;
+
+    const text = String(req.body?.text || '').trim();
+    if (!text) {
+      return res.status(400).json({ error: 'Provide text to analyze.' });
+    }
+    const prompt = String(
+      req.body?.prompt ||
+        'Summarize the key points, extract actionable tasks with suggested priorities, and list any dates or budgets found.',
+    ).trim();
+
+    try {
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: `${prompt}\n\n---\n${text.slice(0, 20000)}` }] }],
+        },
+      });
+      const analysis = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (!analysis) return res.status(502).json({ error: 'No analysis returned.' });
+      return res.json({ analysis, model: 'gemini-helium', filename: 'Inline Note' });
+    } catch (err) {
+      return handleGeminiError(err, res, 'Document analysis failed.');
+    }
+  });
+
+  router.post('/decide', async (req, res) => {
+    const apiKey = requireKey(res);
+    if (!apiKey) return undefined;
+
+    const text = String(req.body?.text || '').trim();
+    if (!text) {
+      return res.status(400).json({ error: 'Enter a task, expense, or note to triage.' });
+    }
+
+    try {
+      const prompt = [
+        'Classify this item into JSON with keys:',
+        'is_urgent (boolean), module_route ("task"|"expense"|"habit"|"diary"|"goal"|"other"), priority_score (1..5).',
+        `Item: ${text.slice(0, 2000)}`,
+      ].join('\n');
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        },
+      });
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (!rawText) return res.status(502).json({ error: 'No decision returned.' });
+      const parsed = JSON.parse(rawText);
+      return res.json({
+        model: 'gemini-decision-2',
+        answers: {
+          is_urgent: { type: 'noul', noul: parsed.is_urgent ? 1 : 0, confidence: 0.85 },
+          module_route: { type: 'choice', choice: parsed.module_route || 'task', confidence: 0.85 },
+          priority_score: { type: 'score', score: Number(parsed.priority_score) || 3, confidence: 0.85 },
+        },
+      });
+    } catch (err) {
+      return handleGeminiError(err, res, 'Decision triage failed.');
+    }
+  });
+
+  router.post('/search', async (req, res) => {
+    const apiKey = requireKey(res);
+    if (!apiKey) return undefined;
+
+    const query = String(req.body?.query || '').trim();
+    const docs = Array.isArray(req.body?.documents) ? req.body.documents : [];
+    if (!query) return res.status(400).json({ error: 'Search query is required.' });
+    if (docs.length === 0) return res.json({ model: 'gemini-embedding-2', results: [] });
+
+    const cappedDocs = docs.slice(0, 40).map((d) => ({
+      id: String(d.id || ''),
+      kind: String(d.kind || 'note'),
+      title: String(d.title || 'Untitled'),
+      text: String(d.text || '').slice(0, 1200),
+    }));
+
+    try {
+      const requests = [query, ...cappedDocs.map((d) => `${d.title}\n${d.text}`)].map((t) => ({
+        model: 'models/text-embedding-004',
+        content: { parts: [{ text: t }] },
+      }));
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/text-embedding-004:batchEmbedContents',
+        body: { requests },
+      });
+      const embeddings = data?.embeddings || [];
+      const queryVec = embeddings[0]?.values || [];
+      const ranked = cappedDocs
+        .map((doc, idx) => ({
+          ...doc,
+          score: cosineSimilarity(queryVec, embeddings[idx + 1]?.values || []),
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+
+      return res.json({ model: 'gemini-embedding-2', results: ranked });
+    } catch (err) {
+      return handleGeminiError(err, res, 'Semantic search failed.');
+    }
+  });
+
+  router.post('/tts', async (req, res) => {
+    const apiKey = requireKey(res);
+    if (!apiKey) return undefined;
+
+    const text = String(req.body?.text || '').trim().slice(0, 2000);
+    if (!text) return res.status(400).json({ error: 'Enter text to narrate.' });
+
+    try {
+      const voiceName = String(req.body?.voice || 'Kore');
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+          },
+        },
+      });
+      const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inline?.data) {
+        return res.status(502).json({ error: 'No audio returned from Gemini TTS.' });
+      }
+      const buf = Buffer.from(inline.data, 'base64');
+      res.setHeader('Content-Type', inline.mimeType || 'audio/wav');
+      res.setHeader('Content-Length', String(buf.length));
+      return res.send(buf);
+    } catch (err) {
+      return handleGeminiError(err, res, 'Speech synthesis failed.');
+    }
+  });
+
+  return router;
+}
