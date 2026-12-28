@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 
@@ -213,6 +213,14 @@ function createInMemoryCirclePool() {
 }
 
 describe('Reference Merge Phase 3 backend routes', () => {
+  beforeEach(() => {
+    vi.stubEnv('ADMIN_PASSCODE', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('handles circle register, login, double-stripped vault, moderator isolation, and delete', async () => {
     const pool = createInMemoryCirclePool();
     const { app } = createApp({ pool, config: createMockConfig() });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import {
   decryptJsonWithPassphrase,
@@ -190,6 +190,14 @@ function createInMemoryPool() {
 }
 
 describe('Red-Team Security & Privacy Audit', () => {
+  beforeEach(() => {
+    vi.stubEnv('ADMIN_PASSCODE', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('blocks IDOR, Moderator overreach, brute-force enumeration, locked token reuse, and payload abuse', async () => {
     const pool = createInMemoryPool();
     const { app } = createApp({ pool, config: createTestConfig() });
