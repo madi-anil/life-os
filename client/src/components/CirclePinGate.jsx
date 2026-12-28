@@ -95,7 +95,7 @@ export function CirclePinGate({ onAuthenticated }) {
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
           <h3 className="font-display text-base font-bold text-[var(--text)]">
-            Private Friend Circle (PIN Vault)
+            Encrypted Friend Vault (PIN)
           </h3>
         </div>
         {status && (
