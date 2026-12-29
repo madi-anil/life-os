@@ -41,6 +41,8 @@ restore it on error, then refetch.
 - Another member's id returns 404.
 - Loading, empty and error states exist for any new screen.
 - No new library, no changed test, no secret in the diff.
+- Unit tests exercising first-run claim routes stub `ADMIN_PASSCODE` (`vi.stubEnv('ADMIN_PASSCODE', '')` + `vi.unstubAllEnvs()`) so CI secrets never break them.
+- Keep new component headings distinct from existing page `<h1>` text so Playwright's default substring `getByRole('heading', { name })` never hits strict-mode collisions.
 - PROGRESS.md is updated.
 
 ## Ask the owner, do not guess

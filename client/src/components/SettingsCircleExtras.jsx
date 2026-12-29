@@ -21,6 +21,7 @@ import {
   triggerInstallPrompt,
 } from '../lib/installTip.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
+import { GoogleWorkspaceBadge } from './GoogleWorkspaceBadge.jsx';
 import { Button, Input } from './ui/primitives.jsx';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -120,6 +121,16 @@ export function SettingsCircleExtras() {
 
   return (
     <div className="space-y-6">
+      {/* Google Workspace Connection Badge */}
+      <section className="flat-panel rounded-2xl p-5 space-y-3">
+        <h2 className="font-display text-lg font-semibold">Google Workspace Connection</h2>
+        <p className="text-xs text-[var(--text-muted)]">
+          Optional direct OAuth token kept in memory only (zero Firebase). Reconnect anytime after
+          refreshing the page.
+        </p>
+        <GoogleWorkspaceBadge />
+      </section>
+
       {/* 6 Built-in Offline Alarm Songs & Notifications */}
       <section className="flat-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">

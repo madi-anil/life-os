@@ -5,18 +5,32 @@ export async function fetchServerHealth() {
 }
 
 export async function analyzeDocument(file, text, prompt) {
-  const form = new FormData();
-  form.append('prompt', prompt);
-  if (file) form.append('file', file);
-  else form.append('text', text);
+  let content = String(text || '');
+  let filename = 'Inline Note';
+  if (file) {
+    filename = file.name || 'Document';
+    const isTextLike =
+      file.type.startsWith('text/') ||
+      /\.(txt|md|csv|json|log)$/i.test(filename);
+    if (!isTextLike) {
+      throw new Error(
+        'Upload TXT, MD, CSV, or paste document text directly (binary PDF/DOCX requires server upload).',
+      );
+    }
+    content = await file.text();
+  }
 
-  const res = await fetch('/api/ai/analyze-doc', { method: 'POST', body: form });
+  const res = await fetch('/api/ai/analyze-doc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: content, prompt }),
+  });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `Document analysis failed (${res.status})`);
   return {
     analysis: data.analysis || '',
     model: data.model || 'gemini-helium',
-    filename: data.filename || 'Document',
+    filename: data.filename || filename,
   };
 }
 

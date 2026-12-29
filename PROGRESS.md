@@ -162,6 +162,12 @@
   - Scanned `client/dist/` for `GEMINI_API_KEY`, `ADMIN_PASSCODE`, and `DATABASE_URL` (`0` hits) and confirmed `client/dist/pwa-192x192.png` exists.
   - Verified `Money.jsx` was never modified, Telugu & Hindi remain locked (`isLanguageEnabled`), `?qa=1` dev controls remain gated, and `_ai_studio_ref/` was added to `.gitignore` so it is never tracked by Git.
   - Note: `npm run test:integration` and live `390px`/`1440px` Playwright checks require a local Postgres instance (`TEST_DATABASE_URL`) and `.env` in the main repo before final push.
+- **Reference Merge Phase 6 — AI Studio UI, Google Workspace (Zero Firebase), B4 Apps Script & `/learn` Skill Update:**
+  - Created `client/src/pages/AiStudio.jsx` (`/ai`: note/doc analyzer, decision triage, semantic search, WAV TTS briefing) and fixed `client/src/lib/aiClient.js` `analyzeDocument` to send JSON matching `server/src/routes/ai.js`.
+  - Created `client/src/lib/workspaceClient.js` (pure Google Identity Services OAuth via `VITE_GOOGLE_CLIENT_ID`, in-memory token only, zero Firebase), `client/src/components/GoogleWorkspaceBadge.jsx`, and `client/src/pages/Workspace.jsx` (`/workspace`: Calendar, Tasks, Forms read-only, Contacts read-only).
+  - Created `client/src/lib/appsScriptTemplate.js` (B4 6:00 AM Google Apps Script exporter, zero secrets, runs in each friend's Google Drive) and wired **Listen (TTS)**, **+ Task / Cal / GTask** buttons, `<GoogleWorkspaceBadge />`, and the B4 script card into `MorningBrief.jsx` (and badge into `SettingsCircleExtras.jsx`).
+  - Mounted `/ai` and `/workspace` in `App.jsx` & `Nav.jsx`, updated CSP in `server/src/app.js`, added `VITE_GOOGLE_CLIENT_ID=` to `.env.example`, and recorded CI/QA lessons in `.agents/skills/life-os-build/SKILL.md`.
+  - Added `server/tests/unit/reference-merge-phase6.test.js` (`2` tests); verified `npm run lint` (`0` errors), `npm run test:unit` (`22/22` files, `87/87` tests with `ADMIN_PASSCODE=testsecret`), `npm run build` (`92` PWA precache entries), `0` secret hits in `client/dist/`, and Playwright QA across all 11 routes at `360×800` & `1440×900` Light/Dark (`0` overflow, `0` errors, `0` 404s, `?qa=1` hidden).
 
 ## Next (Ready for Owner Review & Push)
 

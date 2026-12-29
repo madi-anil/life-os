@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Lock, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Calendar, Camera, CheckSquare, Copy, Lock, Plus, Sparkles, Sun, Trash2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   MORNING_BRIEF_LANGUAGES,
@@ -10,9 +10,17 @@ import {
   sanitizeMorningBriefSources,
   todayInTz,
 } from '@life-os/shared';
-import { generateMorningBrief } from '../lib/aiClient.js';
+import { generateMorningBrief, synthesizeSpeechWav } from '../lib/aiClient.js';
+import { buildMorningBriefAppsScript } from '../lib/appsScriptTemplate.js';
+import {
+  createCalendarAllDayEvent,
+  createGoogleTask,
+  getWorkspaceAuthState,
+  subscribeWorkspaceAuth,
+} from '../lib/workspaceClient.js';
 import { compressSelfieImage, drawMorningBriefArtwork } from '../lib/morningBriefCanvas.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
+import { GoogleWorkspaceBadge } from '../components/GoogleWorkspaceBadge.jsx';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 function BriefCardCanvas({ card, selfieDataUrl }) {
@@ -43,8 +51,61 @@ export default function MorningBrief() {
 
   const [tuneNote, setTuneNote] = useState(brief.tuneNote || '');
   const [brewing, setBrewing] = useState(false);
+  const [speakingCardId, setSpeakingCardId] = useState(null);
+  const [audioUrl, setAudioUrl] = useState('');
+  const [wsAuth, setWsAuth] = useState(() => getWorkspaceAuthState());
+  const [showAppsScript, setShowAppsScript] = useState(false);
+  const [scriptHour, setScriptHour] = useState(6);
+
+  useEffect(() => subscribeWorkspaceAuth(setWsAuth), []);
+
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
 
   const todayISO = todayInTz(new Date(), 'Asia/Kolkata');
+
+  async function handleListenCard(card) {
+    setSpeakingCardId(card.id);
+    try {
+      const script = `${card.headline}. ${card.summary}`;
+      const blob = await synthesizeSpeechWav(script, 'Kore', false);
+      setAudioUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
+      });
+      toast.success('Voice briefing ready below.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Voice synthesis unavailable.');
+    } finally {
+      setSpeakingCardId(null);
+    }
+  }
+
+  function handleAddLocalTask(stepText) {
+    updateVault((prev) => ({
+      ...prev,
+      tasks: [
+        ...(prev.tasks || []),
+        {
+          id: crypto.randomUUID(),
+          title: stepText,
+          completed: false,
+          dueDate: todayISO,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    }));
+    toast.success('Added to local tasks.');
+  }
+
+  const appsScriptCode = buildMorningBriefAppsScript({
+    includeCalendar: Boolean(sources.googleCalendar),
+    includeTasks: Boolean(sources.googleTasks),
+    hour: scriptHour,
+  });
 
   function updateBrief(patch) {
     updateVault((prev) => ({
@@ -154,9 +215,12 @@ export default function MorningBrief() {
 
       {/* Sources & Tune */}
       <Card className="p-4 space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Sources (Google Workspace off by default)
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Sources (Google Workspace off by default)
+          </p>
+          <GoogleWorkspaceBadge compact />
+        </div>
         <div className="flex flex-wrap gap-4 text-sm">
           {[
             ['localTasks', 'Local Tasks'],
@@ -227,24 +291,144 @@ export default function MorningBrief() {
       </Card>
 
       {/* 3-4 Story Cards */}
+      {audioUrl && (
+        <Card className="p-3">
+          <audio controls autoPlay src={audioUrl} className="w-full" />
+        </Card>
+      )}
       {cards.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
           {cards.map((card, idx) => (
-            <Card key={card.id} className="p-4 space-y-3">
+            <Card key={card.id} className="min-w-0 p-4 space-y-3">
               <BriefCardCanvas
                 card={card}
                 selfieDataUrl={selfies[idx % Math.max(1, selfies.length)]?.dataUrl}
               />
               <p className="text-sm text-[var(--text)]">{card.summary}</p>
-              <ul className="list-disc pl-5 text-xs text-[var(--text-muted)] space-y-1">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={speakingCardId === card.id}
+                  onClick={() => handleListenCard(card)}
+                >
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {speakingCardId === card.id ? 'Synthesizing…' : 'Listen'}
+                </Button>
+              </div>
+              <ul className="space-y-2 text-xs text-[var(--text-muted)]">
                 {(card.checklist || []).map((step, i) => (
-                  <li key={i}>{step}</li>
+                  <li
+                    key={i}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 text-[var(--text)]">{step}</span>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleAddLocalTask(step)}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" aria-hidden="true" />
+                        Task
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!wsAuth.connected}
+                        title={wsAuth.connected ? 'Send to Google Calendar' : 'Connect Google first'}
+                        onClick={async () => {
+                          try {
+                            await createCalendarAllDayEvent({
+                              summary: step,
+                              date: todayISO,
+                              description: card.headline,
+                            });
+                            toast.success('Sent to Google Calendar.');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : 'Calendar sync failed.');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
+                      >
+                        <Calendar className="h-3 w-3" aria-hidden="true" />
+                        Cal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!wsAuth.connected}
+                        title={wsAuth.connected ? 'Send to Google Tasks' : 'Connect Google first'}
+                        onClick={async () => {
+                          try {
+                            await createGoogleTask({ title: step, notes: card.headline, due: todayISO });
+                            toast.success('Sent to Google Tasks.');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : 'Google Tasks sync failed.');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
+                      >
+                        <CheckSquare className="h-3 w-3" aria-hidden="true" />
+                        GTask
+                      </button>
+                    </div>
+                  </li>
                 ))}
               </ul>
             </Card>
           ))}
         </div>
       )}
+
+      {/* B4: 6:00 AM Google Apps Script Exporter */}
+      <Card className="p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-[var(--text)]">
+              6:00 AM Automated Gmail Script (B4)
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Runs inside your own Google account / Drive — zero load on the Render Free Tier server.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setShowAppsScript((v) => !v)}>
+            {showAppsScript ? 'Hide Script' : 'View & Copy Script'}
+          </Button>
+        </div>
+        {showAppsScript && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="flex items-center gap-1.5">
+                Daily IST hour:
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={scriptHour}
+                  onChange={(e) => setScriptHour(Number(e.target.value))}
+                  className="w-20"
+                />
+              </label>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(appsScriptCode);
+                    toast.success('Apps Script copied to clipboard.');
+                  } catch {
+                    toast.error('Copy failed — select the text below manually.');
+                  }
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy Code.gs
+              </Button>
+            </div>
+            <pre className="max-h-72 overflow-auto rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-[11px] text-[var(--text)]">
+              {appsScriptCode}
+            </pre>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
