@@ -186,6 +186,7 @@
   - Wired `VisionBoardsToolbar.jsx` into `client/src/pages/VisionBoard.jsx` (board switcher, create/rename/delete, custom template modal, palette swatches, Build with AI Coach link) and `VisionCoachPanel.jsx` into `client/src/pages/AiStudio.jsx` (`?mode=vision-coach` tab toggle, template picker, interview form, draft preview, 1-click Create Vision Board).
   - Added unit tests in `server/tests/unit/vision-boards-coach.test.js`.
   - Upgraded `VisionCoachPanel.jsx` and `POST /api/ai/vision-coach` to the 1-question-at-a-time interview flow (11 stereotype-free questions + Skip/Back), **MY 2027 DREAM LIFE PROFILE** confirmation (8–12 goals mapped to visual ideas with **Confirm & Build** / **Edit Answers**), and `masterImagePrompt` with **Copy 9:16 Image Prompt**.
+  - Fixed CI smoke test (`e2e/smoke.spec.js` on `iphone-390` & `laptop-1440`) by setting `process.env.ENABLE_GROUP_CIRCLE = 'true'` in `e2e/start-smoke-server.mjs` (leaving production default `false`, unit tests green, and `e2e/smoke.spec.js` un-weakened).
 
 ## Next (Ready for Owner Review & Push)
 

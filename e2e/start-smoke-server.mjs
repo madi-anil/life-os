@@ -9,6 +9,10 @@ if (!testDbUrl) {
   process.exit(1);
 }
 
+// Enable group Circle mode in the smoke server so e2e/smoke.spec.js can exercise
+// the full weekly Circle share & removal flow while keeping the default false in prod.
+process.env.ENABLE_GROUP_CIRCLE = 'true';
+
 const port = Number(process.env.SMOKE_PORT || 3100);
 const config = {
   nodeEnv: 'test',
