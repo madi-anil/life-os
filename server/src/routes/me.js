@@ -1,7 +1,11 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   DEFAULT_DIARY_PREFERENCES,
   DEFAULT_TIMEZONE,
+  DEFAULT_VIBE_PREFS,
+  VIBE_FREQUENCIES,
+  VIBE_PERSONALITIES,
   addDaysToDateString,
   normalizeTimeString,
   normalizeUserPreferences,
@@ -12,6 +16,18 @@ import {
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
 import { formatExportMarkdown } from '../services/exportMarkdown.js';
+
+const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const vibeCompanionPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  personality: z.enum(VIBE_PERSONALITIES, { error: 'Invalid personality' }).optional(),
+  frequency: z.enum(VIBE_FREQUENCIES, { error: 'Invalid frequency' }).optional(),
+  quietStart: z.string().regex(hhmmRegex, { error: 'Use HH:MM format' }).optional(),
+  quietEnd: z.string().regex(hhmmRegex, { error: 'Use HH:MM format' }).optional(),
+  absenceAlertsEnabled: z.boolean().optional(),
+  customLines: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+});
 
 export function createMeRouter({ pool, config, requireAuth }) {
   const router = Router();
@@ -29,7 +45,20 @@ export function createMeRouter({ pool, config, requireAuth }) {
   });
 
   router.patch('/preferences', async (req, res) => {
-    const body = validate(userPreferencesUpdateSchema, req.body);
+    const rawBody =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const hasVibeUpdate =
+      Object.prototype.hasOwnProperty.call(rawBody, 'vibeCompanion') &&
+      rawBody.vibeCompanion !== undefined;
+    const hasCoreUpdate =
+      rawBody.waterReminder !== undefined ||
+      rawBody.bathReminder !== undefined ||
+      rawBody.diary !== undefined;
+    const vibePatch = hasVibeUpdate
+      ? validate(vibeCompanionPatchSchema, rawBody.vibeCompanion)
+      : null;
+    const body =
+      hasCoreUpdate || !hasVibeUpdate ? validate(userPreferencesUpdateSchema, rawBody) : {};
 
     const updated = await withTransaction(pool, async (client) => {
       const existingRes = await client.query(
@@ -71,6 +100,22 @@ export function createMeRouter({ pool, config, requireAuth }) {
         preserved[key] = value;
       }
 
+      const existingVibe =
+        rawPrefs.vibeCompanion &&
+        typeof rawPrefs.vibeCompanion === 'object' &&
+        !Array.isArray(rawPrefs.vibeCompanion)
+          ? rawPrefs.vibeCompanion
+          : null;
+
+      const nextVibe = vibePatch
+        ? {
+            ...DEFAULT_VIBE_PREFS,
+            customLines: [],
+            ...(existingVibe || {}),
+            ...vibePatch,
+          }
+        : existingVibe;
+
       const merged = {
         ...preserved,
         ...normalizeUserPreferences({
@@ -78,6 +123,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
           bathReminder: nextBath,
           ...(nextDiary ? { diary: nextDiary } : {}),
         }),
+        ...(nextVibe ? { vibeCompanion: nextVibe } : {}),
       };
 
       const { rows } = await client.query(
@@ -85,7 +131,17 @@ export function createMeRouter({ pool, config, requireAuth }) {
          RETURNING preferences`,
         [JSON.stringify(merged), req.user.id],
       );
-      return normalizeUserPreferences(rows[0].preferences);
+      const savedPrefs = rows[0].preferences;
+      const normalized = normalizeUserPreferences(savedPrefs);
+      if (
+        savedPrefs &&
+        typeof savedPrefs.vibeCompanion === 'object' &&
+        savedPrefs.vibeCompanion !== null &&
+        !Array.isArray(savedPrefs.vibeCompanion)
+      ) {
+        return { ...normalized, vibeCompanion: savedPrefs.vibeCompanion };
+      }
+      return normalized;
     });
 
     return res.json({ preferences: updated });
@@ -194,6 +250,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       wardrobeOutfitsRes,
       wardrobePlansRes,
       wardrobePackingListsRes,
+      importantDaysRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
@@ -328,6 +385,11 @@ export function createMeRouter({ pool, config, requireAuth }) {
            FROM wardrobe_packing_lists WHERE user_id = $1 ORDER BY created_at DESC, id DESC`,
         [userId],
       ),
+      pool.query(
+        `SELECT id, title, day_date, recurring_yearly, category, note, custom_nudge, created_at
+           FROM important_days WHERE user_id = $1 ORDER BY day_date ASC, created_at ASC`,
+        [userId],
+      ),
     ]);
 
     const profile = userRes.rows[0]
@@ -366,6 +428,7 @@ export function createMeRouter({ pool, config, requireAuth }) {
       wardrobe_outfits: wardrobeOutfitsRes.rows,
       wardrobe_plans: wardrobePlansRes.rows,
       wardrobe_packing_lists: wardrobePackingListsRes.rows,
+      important_days: importantDaysRes.rows,
     };
 
     if (rawFormat === 'md') {

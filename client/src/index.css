@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './styles/ui-xr.css';
+@import './styles/effects.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 

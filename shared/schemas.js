@@ -1286,3 +1286,68 @@ export const wardrobePhotoScanSchema = z.object({
     }),
   hint: z.string().trim().max(160).optional().default(''),
 });
+
+// Important Days schemas
+export const IMPORTANT_DAY_CATEGORIES = [
+  'birthday',
+  'anniversary',
+  'festival',
+  'exam',
+  'milestone',
+  'personal',
+];
+
+export const importantDayCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(120, { error: 'Title must be 120 characters or fewer' }),
+  day_date: dateStringSchema,
+  recurring_yearly: z.boolean().default(true),
+  category: z
+    .enum(IMPORTANT_DAY_CATEGORIES, { error: 'Select a valid category' })
+    .default('personal'),
+  note: z
+    .string()
+    .trim()
+    .max(500, { error: 'Note must be 500 characters or fewer' })
+    .default(''),
+  custom_nudge: z
+    .string()
+    .trim()
+    .max(280, { error: 'Custom nudge must be 280 characters or fewer' })
+    .default(''),
+});
+
+export const importantDayUpdateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(120, { error: 'Title must be 120 characters or fewer' })
+      .optional(),
+    day_date: dateStringSchema.optional(),
+    recurring_yearly: z.boolean().optional(),
+    category: z.enum(IMPORTANT_DAY_CATEGORIES, { error: 'Select a valid category' }).optional(),
+    note: z.string().trim().max(500, { error: 'Note must be 500 characters or fewer' }).optional(),
+    custom_nudge: z
+      .string()
+      .trim()
+      .max(280, { error: 'Custom nudge must be 280 characters or fewer' })
+      .optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
+
+// Hybrid query schema
+export const hybridQuerySchema = z.object({
+  query: z
+    .string({ error: 'Query is required' })
+    .trim()
+    .min(1, { error: 'Query is required' })
+    .max(500, { error: 'Query must be 500 characters or fewer' }),
+  limit: z.coerce.number().int().min(1).max(10).optional(),
+});

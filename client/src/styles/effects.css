@@ -1,0 +1,411 @@
+/* View Transitions radial circle theme reveal + paper-cut sky & micro-motion effects.
+ * All animations are GPU-only (transform / opacity / clip-path) and respect prefers-reduced-motion. */
+
+@property --dl-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes dl-theme-reveal {
+  from {
+    --dl-r: 0px;
+    clip-path: circle(0px at var(--dl-x, 50%) var(--dl-y, 50%));
+  }
+  to {
+    --dl-r: var(--dl-end, 150vmax);
+    clip-path: circle(var(--dl-end, 150vmax) at var(--dl-x, 50%) var(--dl-y, 50%));
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: dl-theme-reveal 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Paper-cut sky ambient keyframes (GPU-only transform / opacity) */
+@keyframes paper-cloud-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(26px, -4px, 0);
+  }
+}
+
+@keyframes paper-cloud-drift-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-22px, 3px, 0);
+  }
+}
+
+@keyframes paper-tree-sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.8deg);
+  }
+}
+
+@keyframes paper-hill-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scaleY(1.022);
+  }
+}
+
+@keyframes paper-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes paper-rain-streak {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(14deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-44px, 240px, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes paper-snow-drift {
+  0% {
+    transform: translate3d(0, -14px, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  55% {
+    transform: translate3d(12px, 110px, 0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-8px, 235px, 0);
+    opacity: 0;
+  }
+}
+
+/* Confetti burst + floating cheer pill */
+@keyframes confetti-piece-pop {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.6) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bx, 0px), var(--by, -48px), 0) scale(0.95)
+      rotate(var(--br, 180deg));
+  }
+}
+
+@keyframes confetti-pill-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0) scale(0.84);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -18px, 0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(-50%, -34px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -52px, 0) scale(0.96);
+  }
+}
+
+/* Living gradient orb (AI headers / thinking state) */
+@keyframes orb-blob-drift-a {
+  0%,
+  100% {
+    transform: translate3d(-14%, -10%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(16%, 12%, 0) scale(1.14);
+  }
+}
+
+@keyframes orb-blob-drift-b {
+  0%,
+  100% {
+    transform: translate3d(18%, -12%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-14%, 14%, 0) scale(0.94);
+  }
+}
+
+@keyframes orb-blob-drift-c {
+  0%,
+  100% {
+    transform: translate3d(-6%, 18%, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(10%, -16%, 0) scale(1.12);
+  }
+}
+
+/* Evening ritual modal slide-in */
+@keyframes close-day-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes close-day-card-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Base layer helpers */
+.paper-cloud {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.paper-tree {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.paper-hill {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.paper-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.paper-rain {
+  will-change: transform, opacity;
+}
+
+.paper-snow {
+  will-change: transform, opacity;
+}
+
+.dl-burst-layer {
+  position: fixed;
+  z-index: 9999;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.dl-burst-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: confetti-piece-pop 760ms cubic-bezier(0.18, 0.89, 0.32, 1.1) forwards;
+}
+
+.dl-burst-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  border-radius: 9999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #14213d;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(20, 33, 61, 0.14);
+  box-shadow: 0 8px 20px rgba(14, 23, 48, 0.18);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: confetti-pill-float 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dark .dl-burst-pill {
+  color: #f4f7fc;
+  background: rgba(21, 34, 66, 0.94);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.dl-orb {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55), rgba(20, 33, 61, 0.16));
+  box-shadow:
+    inset 0 1px 10px rgba(255, 255, 255, 0.45),
+    0 8px 24px rgba(14, 23, 48, 0.18);
+}
+
+.dl-orb-blob {
+  position: absolute;
+  inset: -18%;
+  border-radius: 9999px;
+  filter: blur(10px);
+  opacity: 0.88;
+  will-change: transform;
+}
+
+.dl-orb-blob-a {
+  background: radial-gradient(circle at 50% 50%, #f2a61d 0%, rgba(242, 166, 29, 0) 68%);
+}
+
+.dl-orb-blob-b {
+  background: radial-gradient(circle at 50% 50%, #2f9e74 0%, rgba(47, 158, 116, 0) 70%);
+}
+
+.dl-orb-blob-c {
+  background: radial-gradient(circle at 50% 50%, #6b88e8 0%, rgba(107, 136, 232, 0) 68%);
+}
+
+.dl-orb-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.58) 0%, transparent 48%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+}
+
+.close-day-backdrop {
+  background: radial-gradient(circle at 50% 15%, rgba(42, 58, 107, 0.82), rgba(7, 12, 26, 0.9));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.close-day-postcard {
+  background: linear-gradient(165deg, #132145 0%, #0d1630 58%, #16244b 100%);
+  border: 1px solid rgba(232, 237, 247, 0.16);
+  color: #f4f7fc;
+  box-shadow: 0 28px 64px rgba(5, 9, 22, 0.58);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .paper-cloud {
+    animation: paper-cloud-drift 18s ease-in-out infinite;
+  }
+  .paper-cloud-slow {
+    animation: paper-cloud-drift-slow 24s ease-in-out infinite;
+  }
+  .paper-tree {
+    animation: paper-tree-sway 5.6s ease-in-out infinite;
+  }
+  .paper-hill {
+    animation: paper-hill-breathe 11s ease-in-out infinite;
+  }
+  .paper-star {
+    animation: paper-star-twinkle 4.4s ease-in-out infinite;
+  }
+  .paper-rain {
+    animation: paper-rain-streak 1.35s linear infinite;
+  }
+  .paper-snow {
+    animation: paper-snow-drift 9.5s ease-in-out infinite;
+  }
+
+  .dl-orb-blob-a {
+    animation: orb-blob-drift-a 9s ease-in-out infinite;
+  }
+  .dl-orb-blob-b {
+    animation: orb-blob-drift-b 11s ease-in-out infinite;
+  }
+  .dl-orb-blob-c {
+    animation: orb-blob-drift-c 13s ease-in-out infinite;
+  }
+  .dl-orb[data-thinking='true'] .dl-orb-blob-a {
+    animation-duration: 3.2s;
+  }
+  .dl-orb[data-thinking='true'] .dl-orb-blob-b {
+    animation-duration: 3.8s;
+  }
+  .dl-orb[data-thinking='true'] .dl-orb-blob-c {
+    animation-duration: 4.4s;
+  }
+
+  .close-day-backdrop {
+    animation: close-day-fade-in 260ms ease-out both;
+  }
+  .close-day-card {
+    animation: close-day-card-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  .paper-cloud,
+  .paper-cloud-slow,
+  .paper-tree,
+  .paper-hill,
+  .paper-star,
+  .paper-rain,
+  .paper-snow,
+  .dl-orb-blob,
+  .close-day-backdrop,
+  .close-day-card {
+    animation: none !important;
+  }
+}

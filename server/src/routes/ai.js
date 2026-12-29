@@ -9,12 +9,14 @@ import {
   buildVisionCoachProfile,
   classifyHaveDoBe,
   getVisionTemplateById,
+  hybridQuerySchema,
   normalizeMorningBriefCards,
   visionCoachSchema,
   visionHaveDoBeSchema,
   visionNorthStarSchema,
   visionScenePromptSchema,
 } from '@life-os/shared';
+import { answerHybridQuery } from '../lib/hybridMemory.js';
 
 function cosineSimilarity(a, b) {
   const len = Math.min(a.length, b.length);
@@ -65,7 +67,7 @@ function handleGeminiError(err, res, fallback) {
   return res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg || fallback });
 }
 
-export function createAiRouter({ config }) {
+export function createAiRouter({ config, pool = null, requireAuth = null }) {
   const router = express.Router();
 
   function requireKey(res) {
@@ -510,6 +512,37 @@ export function createAiRouter({ config }) {
       palette: parsedInput.data.palette,
     });
     return res.json({ model: 'local-prompt-builder', prompt: localPrompt });
+  });
+
+  const hybridAuthMiddleware =
+    typeof requireAuth === 'function'
+      ? requireAuth
+      : (req, res, next) => {
+          if (!req.user?.id) {
+            return res.status(401).json({ error: 'Authentication required' });
+          }
+          return next();
+        };
+
+  router.post('/hybrid-query', hybridAuthMiddleware, async (req, res) => {
+    if (!req.user?.id) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const parsedInput = hybridQuerySchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      return res
+        .status(400)
+        .json({ error: parsedInput.error.issues[0]?.message || 'Invalid query' });
+    }
+
+    const result = await answerHybridQuery({
+      pool,
+      config,
+      userId: req.user.id,
+      query: parsedInput.data.query,
+      limit: parsedInput.data.limit ?? 5,
+    });
+    return res.json(result);
   });
 
   return router;

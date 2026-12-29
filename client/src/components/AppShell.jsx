@@ -8,6 +8,7 @@ import { QuickCaptureBar } from './QuickCaptureBar.jsx';
 import { ReminderManager } from './ReminderManager.jsx';
 import { AlarmWatcher } from './AlarmWatcher.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
+import { VibeFeed } from './VibeFeed.jsx';
 import { subscribeSlowServer } from '../api/client.js';
 import {
   flushOutbox,
@@ -113,6 +114,8 @@ export function AppShell({ user }) {
           </AnimatePresence>
         </main>
       </div>
+
+      <VibeFeed user={user} />
     </div>
   );
 }

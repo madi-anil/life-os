@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
+  CalendarDays,
   CheckCircle2,
   CheckSquare,
   Circle,
@@ -14,8 +15,13 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { todayInTz } from '@life-os/shared';
+import { IMPORTANT_DAY_CATEGORIES, daysUntilImportantDay, todayInTz } from '@life-os/shared';
 import { useDebounce } from '../hooks/useDebounce.js';
+import {
+  useCreateImportantDay,
+  useDeleteImportantDay,
+  useImportantDays,
+} from '../hooks/useImportantDaysQueries.js';
 import {
   useCreateTask,
   useCreateWorkspaceContact,
@@ -99,10 +105,13 @@ export default function Workspace() {
   const debouncedContactSearch = useDebounce(contactSearch.trim(), 250);
   const contactsQuery = useWorkspaceContacts({ q: debouncedContactSearch });
   const formsQuery = useWorkspaceForms();
+  const importantDaysQuery = useImportantDays();
 
   // Mutations
   const createEvent = useCreateWorkspaceEvent();
   const deleteEvent = useDeleteWorkspaceEvent();
+  const createImportantDay = useCreateImportantDay();
+  const deleteImportantDay = useDeleteImportantDay();
   const createTask = useCreateTask();
   const moveTaskStatus = useMoveTaskStatus();
   const deleteTask = useDeleteTask();
@@ -116,6 +125,14 @@ export default function Workspace() {
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState(todayISO);
   const [eventNotes, setEventNotes] = useState('');
+
+  // Important Day quick inline form state
+  const [showImportantForm, setShowImportantForm] = useState(false);
+  const [impTitle, setImpTitle] = useState('');
+  const [impDate, setImpDate] = useState(todayISO);
+  const [impCategory, setImpCategory] = useState('personal');
+  const [impRecurring, setImpRecurring] = useState(true);
+  const [impNote, setImpNote] = useState('');
 
   // Quick Task form state
   const [taskTitle, setTaskTitle] = useState('');
@@ -158,11 +175,33 @@ export default function Workspace() {
   const contacts = contactsQuery.data?.contacts || [];
   const forms = formsQuery.data?.forms || [];
 
+  const allImportantDays = useMemo(() => {
+    const raw = importantDaysQuery.data?.days || [];
+    return raw.map((day) => ({
+      ...day,
+      daysUntil:
+        typeof day.daysUntil === 'number'
+          ? day.daysUntil
+          : daysUntilImportantDay(day.day_date, todayISO, Boolean(day.recurring_yearly)),
+    }));
+  }, [importantDaysQuery.data, todayISO]);
+
+  const upcomingImportantDays = useMemo(
+    () =>
+      allImportantDays
+        .filter((day) => typeof day.daysUntil === 'number' && day.daysUntil >= 0 && day.daysUntil <= 14)
+        .sort((a, b) => a.daysUntil - b.daysUntil || String(a.title || '').localeCompare(String(b.title || ''))),
+    [allImportantDays],
+  );
+
+  const laterImportantCount = Math.max(0, allImportantDays.length - upcomingImportantDays.length);
+
   const isRefreshing =
     eventsQuery.isFetching ||
     tasksQuery.isFetching ||
     contactsQuery.isFetching ||
-    formsQuery.isFetching;
+    formsQuery.isFetching ||
+    importantDaysQuery.isFetching;
 
   async function handleRefreshAll() {
     await Promise.all([
@@ -170,8 +209,46 @@ export default function Workspace() {
       tasksQuery.refetch(),
       contactsQuery.refetch(),
       formsQuery.refetch(),
+      importantDaysQuery.refetch(),
     ]);
     toast.success('Workspace refreshed.');
+  }
+
+  async function handleAddImportantDay(e) {
+    e.preventDefault();
+    const title = impTitle.trim();
+    if (!title) {
+      toast.error('Enter a title for this important day.');
+      return;
+    }
+    try {
+      await createImportantDay.mutateAsync({
+        title,
+        day_date: impDate || todayISO,
+        category: impCategory,
+        recurring_yearly: impRecurring,
+        note: impNote.trim(),
+        custom_nudge: '',
+      });
+      setImpTitle('');
+      setImpDate(todayISO);
+      setImpCategory('personal');
+      setImpRecurring(true);
+      setImpNote('');
+      setShowImportantForm(false);
+      toast.success('Important day saved.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save important day.');
+    }
+  }
+
+  async function handleDeleteImportantDay(day) {
+    try {
+      await deleteImportantDay.mutateAsync(day.id);
+      toast.success('Important day removed.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not remove important day.');
+    }
   }
 
   async function handleAddEvent(e) {
@@ -385,6 +462,173 @@ export default function Workspace() {
           {isRefreshing ? 'Refreshing…' : 'Refresh'}
         </Button>
       </div>
+
+      {/* Upcoming Important Days (next 14 days) */}
+      <Card className="min-w-0 space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <CalendarDays className="h-5 w-5 shrink-0 text-[#F2A61D]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-semibold text-[var(--text)]">
+              Upcoming Important Days
+            </h2>
+            <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
+              Next 14 days
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant={showImportantForm ? 'outline' : 'primary'}
+            onClick={() => setShowImportantForm((prev) => !prev)}
+            className="min-h-11"
+          >
+            {showImportantForm ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                Close
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Important Day
+              </>
+            )}
+          </Button>
+        </div>
+
+        {showImportantForm && (
+          <form
+            onSubmit={handleAddImportantDay}
+            className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Input
+                value={impTitle}
+                onChange={(e) => setImpTitle(e.target.value)}
+                placeholder="e.g. Mom’s Birthday"
+                aria-label="Important day title"
+                maxLength={120}
+                required
+              />
+              <Input
+                type="date"
+                value={impDate}
+                onChange={(e) => setImpDate(e.target.value)}
+                aria-label="Important day date"
+                required
+              />
+              <select
+                value={impCategory}
+                onChange={(e) => setImpCategory(e.target.value)}
+                aria-label="Important day category"
+                className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm capitalize text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-0"
+              >
+                {IMPORTANT_DAY_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                value={impNote}
+                onChange={(e) => setImpNote(e.target.value)}
+                placeholder="Optional note or gift idea"
+                aria-label="Important day note"
+                maxLength={500}
+                className="min-w-0 flex-1"
+              />
+              <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)]">
+                <input
+                  type="checkbox"
+                  checked={impRecurring}
+                  onChange={(e) => setImpRecurring(e.target.checked)}
+                  className="h-4 w-4 accent-[#F2A61D]"
+                />
+                <span>Repeat yearly</span>
+              </label>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={createImportantDay.isPending}
+                className="min-h-11"
+              >
+                {createImportantDay.isPending ? 'Saving…' : 'Save Day'}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {importantDaysQuery.isLoading ? (
+          <SectionLoading rows={2} label="Loading upcoming important days" />
+        ) : importantDaysQuery.isError ? (
+          <SectionError
+            message={importantDaysQuery.error?.message || 'Could not load important days.'}
+            onRetry={() => importantDaysQuery.refetch()}
+          />
+        ) : upcomingImportantDays.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-4 text-center text-sm text-[var(--text-muted)]">
+            No important days in the next 14 days.
+            {laterImportantCount > 0
+              ? ` ${laterImportantCount} saved later in the year.`
+              : ' Add birthdays, exams, festivals, or milestones above.'}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <ul className="flex flex-wrap gap-2">
+              {upcomingImportantDays.map((day) => {
+                const isToday = day.daysUntil === 0;
+                const badge =
+                  day.daysUntil === 0
+                    ? 'Today'
+                    : day.daysUntil === 1
+                      ? 'Tomorrow'
+                      : `In ${day.daysUntil}d`;
+                return (
+                  <li
+                    key={day.id}
+                    className={`inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border pl-3.5 pr-1 text-xs font-semibold ${
+                      isToday
+                        ? 'border-[#F2A61D]/60 bg-[#F2A61D]/18 text-[var(--text)]'
+                        : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text)]'
+                    }`}
+                  >
+                    <span className="max-w-[160px] truncate">{day.title}</span>
+                    <span className="hidden text-[11px] font-medium capitalize text-[var(--text-muted)] sm:inline">
+                      {day.category}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        isToday
+                          ? 'bg-[#F2A61D] text-[#14213D]'
+                          : 'bg-[var(--surface)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteImportantDay(day)}
+                      disabled={deleteImportantDay.isPending}
+                      aria-label={`Delete important day ${day.title}`}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--rose-text)] cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {laterImportantCount > 0 && (
+              <p className="text-xs text-[var(--text-muted)]">
+                + {laterImportantCount} more important day{laterImportantCount === 1 ? '' : 's'}{' '}
+                saved beyond 14 days.
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* 1. Calendar Events */}

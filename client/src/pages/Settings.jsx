@@ -20,6 +20,8 @@ import { dispatchTestReminder } from '../components/ReminderManager.jsx';
 import { SettingsCircleExtras } from '../components/SettingsCircleExtras.jsx';
 import { FeedbackCard } from '../components/FeedbackCard.jsx';
 import { BlueprintStudioCard } from '../components/BlueprintStudioCard.jsx';
+import { ImportantDaysCard } from '../components/ImportantDaysCard.jsx';
+import { SettingsVibeCard } from '../components/SettingsVibeCard.jsx';
 import { dispatchReplayTour } from '../lib/tour.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
 import {
@@ -622,6 +624,10 @@ export default function Settings({ user }) {
           </form>
         </div>
       </section>
+
+      <SettingsVibeCard user={user} />
+
+      <ImportantDaysCard />
 
       {/* Change passcode */}
       <section className="flat-panel rounded-2xl p-5">

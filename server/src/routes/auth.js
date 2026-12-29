@@ -21,13 +21,24 @@ import {
 function publicUser(row, config) {
   const userOverrides =
     row.feature_flags && typeof row.feature_flags === 'object' ? row.feature_flags : {};
+  const rawPrefs = row.preferences && typeof row.preferences === 'object' ? row.preferences : {};
+  const normalizedPrefs = normalizeUserPreferences(rawPrefs);
+  const preferences = {
+    ...normalizedPrefs,
+    ...(rawPrefs.vibeCompanion && typeof rawPrefs.vibeCompanion === 'object'
+      ? { vibeCompanion: rawPrefs.vibeCompanion }
+      : {}),
+    ...(Array.isArray(rawPrefs.navHiddenModules)
+      ? { navHiddenModules: rawPrefs.navHiddenModules }
+      : {}),
+  };
   const base = {
     id: row.id,
     username: row.username,
     name: row.name,
     role: row.role,
     theme_mode: row.theme_mode,
-    preferences: normalizeUserPreferences(row.preferences),
+    preferences,
     feature_flags: userOverrides,
     features: resolveEffectiveFeatures(userOverrides),
     last_login_at: row.last_login_at,

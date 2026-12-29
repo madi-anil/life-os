@@ -31,6 +31,7 @@ import { createWorkspaceRouter } from './routes/workspace.js';
 import { createTrackerRouter } from './routes/tracker.js';
 import { createBlueprintRouter } from './routes/blueprint.js';
 import { createWardrobeRouter } from './routes/wardrobe.js';
+import { createImportantDaysRouter } from './routes/importantDays.js';
 import { verifyDbConnection } from './db.js';
 import { createCache } from './services/cache.js';
 
@@ -144,7 +145,7 @@ export function createApp({
 
   // Bearer-token Friend Circle Vault & Moderator Circle routes (mounted before cookie-auth routers).
   api.use(createCircleVaultRouter({ pool, config, apiLimiter }));
-  api.use('/ai', apiLimiter, createAiRouter({ config }));
+  api.use('/ai', apiLimiter, createAiRouter({ config, pool, requireAuth }));
 
   api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }));
   const adminRouter = createAdminRouter({
@@ -244,6 +245,11 @@ export function createApp({
     '/wardrobe',
     ...protectedMiddlewares,
     createWardrobeRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/important-days',
+    ...protectedMiddlewares,
+    createImportantDaysRouter({ pool, config, requireAuth: passThroughAuth }),
   );
 
   // Unknown /api routes return JSON 404 before the SPA fallback.

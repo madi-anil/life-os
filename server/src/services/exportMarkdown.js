@@ -254,6 +254,16 @@ export function formatExportMarkdown(data) {
     }
   }
 
+  if (Array.isArray(data.important_days) && data.important_days.length > 0) {
+    section(lines, `Important Days (${data.important_days.length})`);
+    for (const day of data.important_days) {
+      const cat = day.category ? ` (${mdEscape(day.category)})` : '';
+      const recur = day.recurring_yearly === false ? ' · one-time' : ' · yearly';
+      const note = day.note ? ` — ${mdEscape(day.note)}` : '';
+      lines.push(`- **${mdEscape(day.day_date)}:** ${mdEscape(day.title)}${cat}${recur}${note}`);
+    }
+  }
+
   lines.push('');
   return lines.join('\n');
 }

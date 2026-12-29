@@ -5,6 +5,7 @@ import {
   Ban,
   BookOpen,
   CalendarArrowUp,
+  CalendarDays,
   Check,
   CheckCircle2,
   Clock,
@@ -24,9 +25,14 @@ import {
   DEFAULT_WATER_TARGET,
   GOAL_COLOR_TOKENS,
   MAX_GOALS_PER_USER,
+  daysUntilImportantDay,
   getSkyBand,
   greetingForBand,
+  minutesNowInTz,
+  minutesToTime,
   monthInTz,
+  runLate,
+  timeToMinutes,
   todayInTz,
 } from '@life-os/shared';
 import {
@@ -55,7 +61,9 @@ import {
   useVision,
   useWeeklyReviewSummary,
 } from '../hooks/useQueries.js';
-import { Sky } from '../components/Sky.jsx';
+import { useImportantDays } from '../hooks/useImportantDaysQueries.js';
+import { PaperSkyHero } from '../components/effects/PaperSkyHero.jsx';
+import { CloseDayModal, burst } from '../components/effects/motionUtils.js';
 import { WaterWidget } from '../components/widgets/WaterWidget.jsx';
 import { MoodWidget } from '../components/widgets/MoodWidget.jsx';
 import { FocusTimerWidget } from '../components/widgets/FocusTimerWidget.jsx';
@@ -74,10 +82,31 @@ import { cn, formatINR, formatMonthLabel, formatReadableDate } from '../lib/util
 
 const STARTER_HABITS = ['Move 20 minutes', 'Drink 2L water', 'Read 15 pages'];
 const NO_GOAL_VALUE = '__none__';
+const LATE_SHIFT_OPTIONS = [
+  { minutes: 15, label: '+15m' },
+  { minutes: 30, label: '+30m' },
+  { minutes: 45, label: '+45m' },
+  { minutes: 60, label: '+1h' },
+];
 const WEEK_TARGET_OPTIONS = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
   value: String(n),
   label: `${n} day${n === 1 ? '' : 's'} / week`,
 }));
+
+function triggerBurstFromEvent(event, opts) {
+  const rect = event?.currentTarget?.getBoundingClientRect?.();
+  if (rect && (rect.width > 0 || rect.height > 0)) {
+    burst(rect.left + rect.width / 2, rect.top + rect.height / 2, opts);
+    return;
+  }
+  burst(undefined, undefined, opts);
+}
+
+function formatCountdownLabel(daysUntil) {
+  if (daysUntil === 0) return 'Today';
+  if (daysUntil === 1) return 'Tomorrow';
+  return `In ${daysUntil}d`;
+}
 
 const GOAL_COLOR_STYLES = {
   marigold: {
@@ -145,6 +174,7 @@ export default function Today({ user }) {
   const visionQuery = useVision(2027);
   const summaryQuery = useExpenseSummary(month);
   const budgetsQuery = useBudgets();
+  const importantDaysQuery = useImportantDays();
 
   const moveStatus = useMoveTaskStatus();
   const updateTask = useUpdateTask();
@@ -161,6 +191,7 @@ export default function Today({ user }) {
 
   const [preview, setPreview] = useState(null);
   const [undoSnapshot, setUndoSnapshot] = useState(null);
+  const [lateUndoState, setLateUndoState] = useState(null);
 
   const [goalsSheetOpen, setGoalsSheetOpen] = useState(false);
   const [goalTitle, setGoalTitle] = useState('');
@@ -173,6 +204,8 @@ export default function Today({ user }) {
 
   const [wrapSheetOpen, setWrapSheetOpen] = useState(false);
   const [reflectionNote, setReflectionNote] = useState('');
+  const [closeDayOpen, setCloseDayOpen] = useState(false);
+  const [closeReflection, setCloseReflection] = useState('');
 
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
   const [reviewStep, setReviewStep] = useState(1);
@@ -201,8 +234,24 @@ export default function Today({ user }) {
   const habits = useMemo(() => habitsQuery.data?.habits || [], [habitsQuery.data]);
   const replanTasks = replanQuery.data?.tasks || [];
 
+  const upcomingImportantDays = useMemo(() => {
+    const raw = importantDaysQuery.data?.days || [];
+    return raw
+      .map((day) => {
+        const computed =
+          typeof day.daysUntil === 'number'
+            ? day.daysUntil
+            : daysUntilImportantDay(day.day_date, today, Boolean(day.recurring_yearly));
+        return { ...day, daysUntil: computed };
+      })
+      .filter((day) => typeof day.daysUntil === 'number' && day.daysUntil >= 0 && day.daysUntil <= 14)
+      .sort((a, b) => a.daysUntil - b.daysUntil || String(a.title || '').localeCompare(String(b.title || '')));
+  }, [importantDaysQuery.data, today]);
+
   const scheduledTasks = todayTasks.filter((t) => t.start_time);
+  const scheduledOpenTasks = scheduledTasks.filter((t) => t.status !== 'DONE');
   const doneTodayCount = todayTasks.filter((t) => t.status === 'DONE').length;
+  const habitsDoneCount = habits.filter((h) => h.today_status === 'DONE').length;
   const doingNow = boardQuery.data?.columns?.IN_PROGRESS || [];
   const mountain = boardQuery.data?.mountain || { linkedDone: 0, linkedTotal: 0, percent: 0 };
   const logs = logsQuery.data?.logs || [];
@@ -296,6 +345,116 @@ export default function Today({ user }) {
       toast.success('Restored previous schedule');
     } catch (err) {
       toast.error(err.message || 'Could not undo schedule');
+    }
+  }
+
+  async function handleRunLate(shiftMin) {
+    const movableBlocks = scheduledOpenTasks
+      .map((task) => {
+        const startMin = timeToMinutes(task.start_time);
+        if (startMin === null) return null;
+        const parsedEnd = timeToMinutes(task.end_time);
+        const durationMin =
+          parsedEnd !== null && parsedEnd > startMin
+            ? parsedEnd - startMin
+            : Math.max(5, Number(task.duration_min) || 30);
+        const endMin = parsedEnd !== null && parsedEnd > startMin ? parsedEnd : startMin + durationMin;
+        return {
+          id: task.id,
+          startMin,
+          endMin,
+          durationMin,
+          locked: false,
+          task_date: task.task_date || today,
+          orig_start_time: task.start_time,
+          orig_end_time: task.end_time || null,
+        };
+      })
+      .filter(Boolean);
+
+    if (movableBlocks.length === 0) {
+      toast.message('No open scheduled blocks to shift right now.');
+      return;
+    }
+
+    const nowMin = minutesNowInTz(new Date(), 'Asia/Kolkata');
+    const result = runLate(movableBlocks, shiftMin, nowMin, [], 23 * 60);
+    const originalById = new Map(result.snapshot.map((block) => [block.id, block]));
+
+    const updates = [];
+    const previous = [];
+    for (const block of result.blocks) {
+      const orig = originalById.get(block.id);
+      if (!orig) continue;
+      if (block.startMin === orig.startMin && block.endMin === orig.endMin) continue;
+      if (block.endMin <= block.startMin || block.startMin < 0 || block.endMin > 1439) continue;
+      updates.push({
+        id: block.id,
+        task_date: orig.task_date,
+        start_time: minutesToTime(block.startMin),
+        end_time: minutesToTime(block.endMin),
+      });
+      previous.push({
+        id: orig.id,
+        task_date: orig.task_date,
+        start_time: orig.orig_start_time,
+        end_time: orig.orig_end_time,
+      });
+    }
+
+    if (updates.length === 0) {
+      toast.message(
+        result.overflow.length > 0
+          ? 'No space left before 23:00 — adjust remaining blocks manually.'
+          : 'No upcoming scheduled blocks needed shifting.',
+      );
+      return;
+    }
+
+    try {
+      await applySchedule.mutateAsync(updates);
+      setLateUndoState({
+        previous,
+        shiftMin,
+        shiftedCount: updates.length,
+        overflowCount: result.overflow.length,
+      });
+      toast.success(
+        `Shifted ${updates.length} block${updates.length === 1 ? '' : 's'} by +${shiftMin === 60 ? '1h' : `${shiftMin}m`}`,
+      );
+    } catch (err) {
+      toast.error(err.message || 'Could not shift schedule');
+    }
+  }
+
+  async function handleUndoLate() {
+    if (!lateUndoState?.previous?.length) return;
+    try {
+      await applySchedule.mutateAsync(lateUndoState.previous);
+      setLateUndoState(null);
+      toast.success('Restored previous block times');
+    } catch (err) {
+      toast.error(err.message || 'Could not undo shift');
+    }
+  }
+
+  function handleOpenCloseDay() {
+    setCloseReflection(todayLog.reflection_note || '');
+    setCloseDayOpen(true);
+  }
+
+  async function handleSaveCloseDay(event) {
+    event?.preventDefault?.();
+    try {
+      await updateLog.mutateAsync({
+        date: today,
+        reflection_note: closeReflection.trim() || null,
+        wrapped_up: true,
+      });
+      setCloseDayOpen(false);
+      toast.success('Postcard saved. Rest well.');
+    } catch (err) {
+      toast.error(err.message || 'Could not save evening postcard');
     }
   }
 
@@ -440,8 +599,11 @@ export default function Today({ user }) {
     }
   }
 
-  async function handleToggleHabitDone(habit) {
+  async function handleToggleHabitDone(habit, event) {
     const nextStatus = habit.today_status === 'DONE' ? null : 'DONE';
+    if (nextStatus === 'DONE') {
+      triggerBurstFromEvent(event, { count: 10, word: 'Nice!' });
+    }
     try {
       await logHabit.mutateAsync({ id: habit.id, date: today, status: nextStatus });
     } catch (err) {
@@ -473,7 +635,7 @@ export default function Today({ user }) {
   return (
     <div className="space-y-6">
       <div data-tour-step="sky-hero">
-        <Sky
+        <PaperSkyHero
           band={band}
           progress={mountain.percent}
           linkedDone={mountain.linkedDone}
@@ -507,6 +669,14 @@ export default function Today({ user }) {
               >
                 <MoonStar className="h-4 w-4" aria-hidden="true" />
                 {todayLog.wrapped_up_at ? 'Wrapped up' : 'Wrap Up Day'}
+              </Button>
+              <Button
+                variant="secondary"
+                className="bg-[#0e1730]/82 text-[#f4f7fc] border border-white/20 hover:bg-[#0e1730]"
+                onClick={handleOpenCloseDay}
+              >
+                <MoonStar className="h-4 w-4 text-[#f6d98e]" aria-hidden="true" />
+                Close the Day
               </Button>
               <Button
                 variant="secondary"
@@ -609,8 +779,72 @@ export default function Today({ user }) {
               </p>
             </button>
           </div>
-        </Sky>
+        </PaperSkyHero>
       </div>
+
+      {/* Upcoming Important Days (next 14 days) countdown pills */}
+      {(upcomingImportantDays.length > 0 || importantDaysQuery.isError) && (
+        <section
+          aria-label="Important Days in the next 14 days"
+          className="flat-panel rounded-2xl px-4 py-3.5 sm:px-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 shrink-0 text-[#F2A61D]" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold text-[var(--text)]">
+                Important Days
+              </h2>
+              <span className="text-xs font-medium text-[var(--text-muted)]">Next 14 days</span>
+            </div>
+            <Link
+              to="/workspace"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-[var(--text-muted)] underline-offset-4 hover:text-[var(--text)] hover:underline"
+            >
+              <span>Manage</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {importantDaysQuery.isError ? (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[var(--rose-text)]">Could not load upcoming dates.</p>
+              <Button variant="outline" size="sm" onClick={() => importantDaysQuery.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {upcomingImportantDays.map((day) => {
+                const isToday = day.daysUntil === 0;
+                return (
+                  <Link
+                    key={day.id}
+                    to="/workspace"
+                    className={cn(
+                      'inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                      isToday
+                        ? 'border-[#F2A61D]/60 bg-[#F2A61D]/20 text-[var(--text)]'
+                        : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text)] hover:border-[#F2A61D]/50',
+                    )}
+                  >
+                    <span className="truncate max-w-[160px]">{day.title}</span>
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+                        isToday
+                          ? 'bg-[#F2A61D] text-[#14213D]'
+                          : 'bg-[var(--surface)] text-[var(--text-muted)]',
+                      )}
+                    >
+                      {formatCountdownLabel(day.daysUntil)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 2027 Goals progress bar strip */}
       <section aria-label="2027 Goals" className="flat-panel rounded-2xl p-4 sm:p-5">
@@ -756,7 +990,7 @@ export default function Today({ user }) {
       {/* Main layout: Timeline + Doing now (max 3) */}
       <div data-tour-step="today-work" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="flat-panel min-w-0 rounded-2xl p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <Link
               to="/tasks"
               className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
@@ -771,6 +1005,60 @@ export default function Today({ user }) {
               {scheduledTasks.length} scheduled
             </span>
           </div>
+
+          {/* Running Late quick-shift pill bar + 1-click Undo notice */}
+          {(scheduledOpenTasks.length > 0 || lateUndoState) && (
+            <div className="mb-4 space-y-2">
+              {scheduledOpenTasks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    Running late?
+                  </span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shift remaining tasks later">
+                    {LATE_SHIFT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.minutes}
+                        type="button"
+                        disabled={applySchedule.isPending}
+                        onClick={() => handleRunLate(opt.minutes)}
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold tabular-nums text-[var(--text)] transition-colors hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 disabled:opacity-50 cursor-pointer"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {lateUndoState && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2A61D]/45 bg-[#F2A61D]/12 px-3.5 py-2 text-xs text-[var(--text)]"
+                >
+                  <span className="min-w-0">
+                    Shifted {lateUndoState.shiftedCount} block
+                    {lateUndoState.shiftedCount === 1 ? '' : 's'} by +
+                    {lateUndoState.shiftMin === 60 ? '1h' : `${lateUndoState.shiftMin}m`}
+                    {lateUndoState.overflowCount > 0
+                      ? ` · ${lateUndoState.overflowCount} stayed unshifted past 23:00`
+                      : ''}
+                    .
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={applySchedule.isPending}
+                    onClick={handleUndoLate}
+                    className="min-h-11"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Undo
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
           {scheduledTasks.length === 0 ? (
             <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-8 text-center">
@@ -809,9 +1097,12 @@ export default function Today({ user }) {
                       <Button
                         variant={isDone ? 'leaf' : 'outline'}
                         size="sm"
-                        onClick={() =>
-                          moveStatus.mutate({ id: task.id, status: isDone ? 'TODO' : 'DONE' })
-                        }
+                        onClick={(event) => {
+                          if (!isDone) {
+                            triggerBurstFromEvent(event, { count: 12, word: 'Done!' });
+                          }
+                          moveStatus.mutate({ id: task.id, status: isDone ? 'TODO' : 'DONE' });
+                        }}
                       >
                         {isDone ? 'Done' : 'Complete'}
                       </Button>
@@ -872,7 +1163,10 @@ export default function Today({ user }) {
                       <Button
                         size="sm"
                         variant="leaf"
-                        onClick={() => moveStatus.mutate({ id: card.id, status: 'DONE' })}
+                        onClick={(event) => {
+                          triggerBurstFromEvent(event, { count: 14, word: 'One less thing' });
+                          moveStatus.mutate({ id: card.id, status: 'DONE' });
+                        }}
                       >
                         Mark done
                       </Button>
@@ -1037,7 +1331,7 @@ export default function Today({ user }) {
                       size="sm"
                       variant={isDone ? 'leaf' : 'outline'}
                       disabled={logHabit.isPending}
-                      onClick={() => handleToggleHabitDone(habit)}
+                      onClick={(event) => handleToggleHabitDone(habit, event)}
                       aria-pressed={isDone}
                     >
                       <Check className="h-4 w-4" aria-hidden="true" />
@@ -1650,6 +1944,28 @@ export default function Today({ user }) {
           </div>
         )}
       </ResponsiveSheet>
+
+      <CloseDayModal
+        open={closeDayOpen}
+        onClose={() => setCloseDayOpen(false)}
+        date={today}
+        stats={{
+          tasksDone: doneTodayCount,
+          tasksTotal: todayTasks.length,
+          habitsDone: habitsDoneCount,
+          habitsTotal: habits.length,
+          focusMinutes: todayLog.focus_minutes || 0,
+          waterCount: todayLog.water_count || 0,
+          waterTarget,
+          spendingTotal: summaryQuery.data?.total ?? 0,
+          spendingLabel: `${formatMonthLabel(month)} spending`,
+        }}
+        reflection={closeReflection}
+        onReflectionChange={setCloseReflection}
+        onSaveReflection={handleSaveCloseDay}
+        saving={updateLog.isPending}
+        alreadyWrapped={Boolean(todayLog.wrapped_up_at)}
+      />
     </div>
   );
 }
