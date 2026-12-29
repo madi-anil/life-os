@@ -824,3 +824,76 @@ export const userFeatureFlagsPatchSchema = z
   .refine((d) => Object.keys(d).length > 0, {
     error: 'Provide at least one feature flag to update',
   });
+
+const visionAreaItemSchema = z.object({
+  id: z.string().min(1).max(80),
+  type: z.enum(['text', 'image', 'sticker']),
+  content: z.string().max(1000),
+  caption: z.string().max(160).optional(),
+  x: z.number().finite().min(0).max(100).optional(),
+  y: z.number().finite().min(0).max(100).optional(),
+  w: z.number().finite().min(4).max(100).optional(),
+  h: z.number().finite().min(4).max(100).optional(),
+  rotate: z.number().finite().min(-180).max(180).optional(),
+});
+
+const visionAreaSchema = z.object({
+  id: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(60),
+  items: z.array(visionAreaItemSchema).max(40).default([]),
+});
+
+export const visionBoardCreateSchema = z.object({
+  title: z.string().trim().min(1, { error: 'Board title is required' }).max(80),
+  template_id: z.string().trim().max(80).optional().default('editorial-clean'),
+  anchor_quote: z.string().trim().max(240).optional().default(''),
+  palette: z.record(z.string(), z.string().max(32)).optional().default({}),
+  areas: z.array(visionAreaSchema).min(1).max(6).optional(),
+  wallpaper_mode: z.enum(WALLPAPER_MODES).optional().default('dots'),
+});
+
+export const visionBoardPatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    template_id: z.string().trim().max(80).optional(),
+    anchor_quote: z.string().trim().max(240).optional(),
+    palette: z.record(z.string(), z.string().max(32)).optional(),
+    areas: z.array(visionAreaSchema).min(1).max(6).optional(),
+    wallpaper_mode: z.enum(WALLPAPER_MODES).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one board field to update',
+  });
+
+export const visionTemplateCreateSchema = z.object({
+  name: z.string().trim().min(2, { error: 'Template name is required' }).max(60),
+  mood: z.string().trim().max(200).optional().default(''),
+  palette: z.record(z.string(), z.string().max(32)).optional().default({}),
+  areas: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(40).optional(),
+        name: z.string().trim().min(1).max(50),
+      }),
+    )
+    .min(1, { error: 'Add at least 1 focus area' })
+    .max(5, { error: 'At most 5 focus areas allowed' }),
+  questions: z.array(z.string().trim().min(3).max(200)).max(6).optional().default([]),
+});
+
+export const visionCoachSchema = z.object({
+  template_id: z.string().trim().max(80).optional().default('editorial-clean'),
+  template_name: z.string().trim().max(60).optional().default(''),
+  mood: z.string().trim().max(200).optional().default(''),
+  areas: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) })).max(6).optional(),
+  palette: z.record(z.string(), z.string().max(32)).optional(),
+  answers: z
+    .array(
+      z.object({
+        question: z.string().trim().max(300),
+        answer: z.string().trim().max(1000),
+      }),
+    )
+    .min(1, { error: 'Answer at least one interview question' })
+    .max(8),
+});

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ImagePlus, Save, Smile, Sparkles, Trash2, Type } from 'lucide-react';
 import { toast } from 'sonner';
 import { DEFAULT_VISION_CATEGORIES, DEFAULT_VISION_YEAR, WALLPAPER_MODES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useSaveVision, useVision } from '../hooks/useQueries.js';
 import { ErrorState, VisionSkeleton } from '../components/states/States.jsx';
+import { VisionBoardsToolbar } from '../components/VisionBoardsToolbar.jsx';
 import {
   WALLPAPER_MODE_LABELS,
   exportWallpaperPng,
@@ -17,6 +18,10 @@ import { cloudinaryOptimizedUrl, newUuid } from '../lib/utils.js';
 export default function VisionBoard() {
   const visionQuery = useVision(DEFAULT_VISION_YEAR);
   const saveVision = useSaveVision();
+
+  const [activeBoardId, setActiveBoardId] = useState(null);
+  const [activeBoardMeta, setActiveBoardMeta] = useState(null);
+  const [savingMulti, setSavingMulti] = useState(false);
 
   const [anchorQuote, setAnchorQuote] = useState('');
   const [categories, setCategories] = useState(DEFAULT_VISION_CATEGORIES);
@@ -35,6 +40,60 @@ export default function VisionBoard() {
   const fileInputRef = useRef(null);
   const previewCanvasRef = useRef(null);
   const dirtyRef = useRef(dirty);
+  const activeBoardIdRef = useRef(activeBoardId);
+
+  useEffect(() => {
+    activeBoardIdRef.current = activeBoardId;
+  }, [activeBoardId]);
+
+  const applyBoard = useCallback((board) => {
+    if (!board) {
+      setActiveBoardId(null);
+      setActiveBoardMeta(null);
+      return;
+    }
+    const nextAreas =
+      Array.isArray(board.areas) && board.areas.length > 0
+        ? board.areas.map((a, idx) => ({
+            id: a.id || `area-${idx + 1}`,
+            name: a.name || `Area ${idx + 1}`,
+            items: Array.isArray(a.items) ? a.items : [],
+          }))
+        : DEFAULT_VISION_CATEGORIES;
+    setActiveBoardId(board.id);
+    setActiveBoardMeta({
+      title: board.title,
+      template_id: board.template_id,
+      palette: board.palette || {},
+    });
+    setAnchorQuote(board.anchor_quote || '');
+    setCategories(nextAreas);
+    setActiveCatId(nextAreas[0].id);
+    if (board.wallpaper_mode && WALLPAPER_MODES.includes(board.wallpaper_mode)) {
+      setWallpaperMode(board.wallpaper_mode);
+    }
+    setDirty(false);
+  }, []);
+
+  const handleBoardsLoaded = useCallback(
+    (boards) => {
+      if (!Array.isArray(boards) || boards.length === 0) return;
+      const currentId = activeBoardIdRef.current;
+      if (!currentId && !dirtyRef.current) {
+        applyBoard(boards[0]);
+      } else if (currentId) {
+        const refreshed = boards.find((b) => b.id === currentId);
+        if (refreshed) {
+          setActiveBoardMeta({
+            title: refreshed.title,
+            template_id: refreshed.template_id,
+            palette: refreshed.palette || {},
+          });
+        }
+      }
+    },
+    [applyBoard],
+  );
 
   const visionSnapshot = useMemo(
     () => ({
@@ -51,7 +110,7 @@ export default function VisionBoard() {
 
   useEffect(() => {
     const v = visionQuery.data?.vision;
-    if (!v || dirtyRef.current) return;
+    if (!v || dirtyRef.current || activeBoardIdRef.current) return;
     setAnchorQuote(v.anchor_quote || '');
     const cats =
       Array.isArray(v.categories) && v.categories.length > 0
@@ -123,6 +182,31 @@ export default function VisionBoard() {
   }
 
   async function handleSave() {
+    if (activeBoardId) {
+      setSavingMulti(true);
+      try {
+        const res = await api.patch(`/api/vision/boards/${activeBoardId}`, {
+          anchor_quote: anchorQuote.trim(),
+          areas: categories,
+          wallpaper_mode: wallpaperMode,
+        });
+        if (res?.board) {
+          setActiveBoardMeta({
+            title: res.board.title,
+            template_id: res.board.template_id,
+            palette: res.board.palette || {},
+          });
+        }
+        setDirty(false);
+        toast.success('Vision board saved');
+      } catch (err) {
+        toast.error(err.message || 'Could not save vision board');
+      } finally {
+        setSavingMulti(false);
+      }
+      return;
+    }
+
     try {
       await saveVision.mutateAsync({
         year: DEFAULT_VISION_YEAR,
@@ -258,12 +342,41 @@ export default function VisionBoard() {
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting === 'landscape' ? 'Exporting…' : '1920×1080'}
           </Button>
-          <Button onClick={handleSave} disabled={saveVision.isPending}>
+          <Button onClick={handleSave} disabled={saveVision.isPending || savingMulti}>
             <Save className="h-4 w-4" aria-hidden="true" />
-            {saveVision.isPending ? 'Saving…' : dirty ? 'Save board*' : 'Saved'}
+            {saveVision.isPending || savingMulti ? 'Saving…' : dirty ? 'Save board*' : 'Saved'}
           </Button>
         </div>
       </div>
+
+      {/* Multi-board switcher & templates */}
+      <VisionBoardsToolbar
+        activeBoardId={activeBoardId}
+        onSelectBoard={applyBoard}
+        onBoardsLoaded={handleBoardsLoaded}
+      />
+
+      {activeBoardMeta && (
+        <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
+          <span>
+            Active board: <strong className="text-[var(--text)]">{activeBoardMeta.title}</strong>
+          </span>
+          {activeBoardMeta.palette && Object.values(activeBoardMeta.palette).length > 0 && (
+            <span className="inline-flex items-center gap-1" aria-label="Board palette">
+              {Object.values(activeBoardMeta.palette)
+                .slice(0, 5)
+                .map((hex, i) => (
+                  <span
+                    key={`${hex}-${i}`}
+                    className="h-3 w-3 rounded-full border border-black/15"
+                    style={{ backgroundColor: hex }}
+                    aria-hidden="true"
+                  />
+                ))}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Anchor quote */}
       <div className="flat-panel rounded-2xl p-4">

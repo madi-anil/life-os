@@ -179,6 +179,12 @@
   - **PWA Manifest polish (`client/vite.config.js`):** Exported `PWA_MANIFEST` with `display_override`, 4 quick-jump shortcuts (`/today`, `/morning-brief`, `/tasks`, `/board`), `/pwa-192x192.png`, `/pwa-512x512.png`, and dedicated `/pwa-maskable-512x512.png` (`purpose: 'maskable'`).
   - **Alarm & Snooze polish (`AlarmWatcher.jsx`, `SettingsCircleExtras.jsx`, `shared/reminders.js`):** Added configurable snooze duration (1–60 min) and repeat toggle on settings and ringing alarm banners persisted in `vaultState.prefs`, with `/pwa-192x192.png` notification icons.
   - **Boundaries & Verification:** `Money.jsx`, `_ai_studio_ref/`, and `.env` untouched; `?qa=1` controls remain gated; `CirclePinGate.jsx` heading distinct from `<h1>Circle</h1>`; `npm run lint`, `ADMIN_PASSCODE=testsecret npm run test:unit` (`23/23` files, `97/97` tests), and `npm run build` (`92` PWA precache entries) verified.
+- **Multi-Board Vision Studio, Custom Templates & 2027 Vision Coach (`011_vision_boards_and_templates.sql`):**
+  - Added `shared/visionTemplates.js` (`PRESET_VISION_TEMPLATES`: Editorial Clean, Soft Scrapbook, Minimalist Neutral; `getVisionTemplateById`; `buildLocalVisionCoachDraft`) exported from `shared/index.js`, and Zod schemas in `shared/schemas.js` preserving optional canvas layout metadata.
+  - Added additive migration `server/migrations/011_vision_boards_and_templates.sql` (`vision_templates` + `vision_multi_boards`), keeping the existing single-board `vision_boards` table and `GET/PUT /api/vision` untouched.
+  - Extended `server/src/routes/vision.js` with `GET/POST /api/vision/boards` (auto-seeding once from legacy `vision_boards`), `PATCH/DELETE /api/vision/boards/:id`, `GET/POST/DELETE /api/vision/templates` (with cross-user `404` isolation), and `server/src/routes/ai.js` with `POST /api/ai/vision-coach` (`gemini-2.0-flash` + clean `local-fallback` when `GEMINI_API_KEY` is unset).
+  - Wired `VisionBoardsToolbar.jsx` into `client/src/pages/VisionBoard.jsx` (board switcher, create/rename/delete, custom template modal, palette swatches, Build with AI Coach link) and `VisionCoachPanel.jsx` into `client/src/pages/AiStudio.jsx` (`?mode=vision-coach` tab toggle, template picker, interview form, draft preview, 1-click Create Vision Board).
+  - Added unit tests in `server/tests/unit/vision-boards-coach.test.js`.
 
 ## Next (Ready for Owner Review & Push)
 

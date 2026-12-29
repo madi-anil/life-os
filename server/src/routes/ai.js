@@ -1,7 +1,10 @@
 import express from 'express';
 import {
+  buildLocalVisionCoachDraft,
   buildMorningBriefPrompt,
+  getVisionTemplateById,
   normalizeMorningBriefCards,
+  visionCoachSchema,
 } from '@life-os/shared';
 
 function cosineSimilarity(a, b) {
@@ -246,6 +249,83 @@ export function createAiRouter({ config }) {
       return res.send(buf);
     } catch (err) {
       return handleGeminiError(err, res, 'Speech synthesis failed.');
+    }
+  });
+
+  router.post('/vision-coach', async (req, res) => {
+    const parsedInput = visionCoachSchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid input' });
+    }
+    const input = parsedInput.data;
+    const baseTemplate = getVisionTemplateById(input.template_id);
+    const effectiveTemplate = {
+      ...baseTemplate,
+      id: input.template_id || baseTemplate.id,
+      name: input.template_name || baseTemplate.name,
+      mood: input.mood || baseTemplate.mood,
+      palette: input.palette && Object.keys(input.palette).length > 0 ? input.palette : baseTemplate.palette,
+      areas: input.areas && input.areas.length > 0 ? input.areas : baseTemplate.areas,
+    };
+
+    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.json({
+        model: 'local-fallback',
+        draft: buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }),
+      });
+    }
+
+    try {
+      const prompt = [
+        'You are a calm, practical 2027 Dream-Life Vision Coach.',
+        `Template: ${effectiveTemplate.name} (${effectiveTemplate.mood}).`,
+        `Focus areas: ${effectiveTemplate.areas.map((a) => a.name).join(', ')}.`,
+        'Based on the user interview answers below, return ONLY valid JSON with keys:',
+        '{ "title": string (max 70 chars), "anchor_quote": string (max 180 chars), "areas": [{ "id": string, "name": string, "items": [{ "id": string, "type": "text", "content": string }] }] }',
+        `Interview answers: ${JSON.stringify(input.answers)}`,
+      ].join('\n');
+
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        },
+      });
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = JSON.parse(rawText);
+      const areas = Array.isArray(parsed.areas) && parsed.areas.length > 0
+        ? parsed.areas.slice(0, 6).map((a, idx) => ({
+            id: String(a.id || effectiveTemplate.areas[idx]?.id || `area-${idx + 1}`),
+            name: String(a.name || effectiveTemplate.areas[idx]?.name || `Area ${idx + 1}`).slice(0, 60),
+            items: Array.isArray(a.items)
+              ? a.items.slice(0, 6).map((it, j) => ({
+                  id: String(it.id || `coach-${idx + 1}-${j + 1}`),
+                  type: 'text',
+                  content: String(it.content || '').slice(0, 260),
+                })).filter((it) => it.content.length > 0)
+              : [],
+          }))
+        : buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }).areas;
+
+      return res.json({
+        model: 'gemini-2.0-flash',
+        draft: {
+          title: String(parsed.title || `2027 Vision — ${effectiveTemplate.name}`).slice(0, 80),
+          template_id: effectiveTemplate.id,
+          anchor_quote: String(parsed.anchor_quote || '').slice(0, 240),
+          palette: effectiveTemplate.palette,
+          areas,
+          wallpaper_mode: 'collage',
+        },
+      });
+    } catch {
+      return res.json({
+        model: 'local-fallback',
+        draft: buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }),
+      });
     }
   });
 

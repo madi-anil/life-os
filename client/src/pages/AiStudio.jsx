@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { FileText, Search, Sparkles, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -8,12 +9,25 @@ import {
   synthesizeSpeechWav,
 } from '../lib/aiClient.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
+import { VisionCoachPanel } from '../components/VisionCoachPanel.jsx';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 const VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede'];
 
 export default function AiStudio() {
   const { vaultState } = useCircleVault();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = searchParams.get('mode') === 'vision-coach' ? 'vision-coach' : 'tools';
+
+  function setMode(nextMode) {
+    const next = new URLSearchParams(searchParams);
+    if (nextMode === 'vision-coach') {
+      next.set('mode', 'vision-coach');
+    } else {
+      next.delete('mode');
+    }
+    setSearchParams(next, { replace: true });
+  }
 
   // 1. Document & Note Analyzer
   const [docText, setDocText] = useState('');
@@ -144,16 +158,53 @@ export default function AiStudio() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-bold flex items-center gap-2">
-          <Sparkles className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
-          AI Studio
-        </h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          Server-side free-tier Gemini helpers. Keys never leave the backend.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold flex items-center gap-2">
+            <Sparkles className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
+            AI Studio
+          </h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Server-side free-tier Gemini helpers. Keys never leave the backend.
+          </p>
+        </div>
+        <div
+          role="tablist"
+          aria-label="AI Studio mode"
+          className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'tools'}
+            onClick={() => setMode('tools')}
+            className={`min-h-11 rounded-lg px-3.5 text-xs font-semibold transition cursor-pointer ${
+              mode === 'tools'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Gemini Tools
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'vision-coach'}
+            onClick={() => setMode('vision-coach')}
+            className={`min-h-11 rounded-lg px-3.5 text-xs font-semibold transition cursor-pointer ${
+              mode === 'vision-coach'
+                ? 'bg-[#F2A61D] text-[#14213D] shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            2027 Vision Coach
+          </button>
+        </div>
       </div>
 
+      {mode === 'vision-coach' ? (
+        <VisionCoachPanel />
+      ) : (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* 1. Document & Note Analyzer */}
         <Card className="min-w-0 p-5 space-y-3">
@@ -321,6 +372,7 @@ export default function AiStudio() {
           {audioUrl && <audio controls src={audioUrl} className="w-full" />}
         </Card>
       </div>
+      )}
     </div>
   );
 }
