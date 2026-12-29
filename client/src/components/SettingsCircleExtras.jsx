@@ -12,7 +12,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { isValidHHMM, isValidPin } from '@life-os/shared';
+import { clampSnoozeMinutes, getAlarmRepeatPref, isValidHHMM, isValidPin } from '@life-os/shared';
 import { ALARM_SOUNDS, alarmAudio } from '../lib/alarmAudio.js';
 import {
   bindInstallPromptListener,
@@ -50,6 +50,13 @@ export function SettingsCircleExtras() {
   const [nextPin, setNextPin] = useState('');
   const [deletePin, setDeletePin] = useState('');
   const [installPromptReady, setInstallPromptReady] = useState(false);
+  const [snoozeDraft, setSnoozeDraft] = useState(() =>
+    String(clampSnoozeMinutes(prefs.snoozeMinutes)),
+  );
+
+  useEffect(() => {
+    setSnoozeDraft(String(clampSnoozeMinutes(prefs.snoozeMinutes)));
+  }, [prefs.snoozeMinutes]);
 
   useEffect(() => {
     bindInstallPromptListener(() => setInstallPromptReady(true));
@@ -163,15 +170,19 @@ export function SettingsCircleExtras() {
           </Button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+            <label
+              htmlFor="settings-alarm-sound"
+              className="mb-1 block text-xs font-medium text-[var(--text-muted)]"
+            >
               Default Alarm Song (Web Audio, Offline)
             </label>
             <select
+              id="settings-alarm-sound"
               value={prefs.alarmSound || 'sunrise_melody'}
               onChange={(e) => updatePrefs({ alarmSound: e.target.value })}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]"
+              className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]"
             >
               {ALARM_SOUNDS.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -183,10 +194,14 @@ export function SettingsCircleExtras() {
 
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              <label
+                htmlFor="settings-alarm-volume"
+                className="mb-1 block text-xs font-medium text-[var(--text-muted)]"
+              >
                 Volume ({Math.round((prefs.alarmVolume ?? 0.7) * 100)}%)
               </label>
               <input
+                id="settings-alarm-volume"
                 type="range"
                 min="0.1"
                 max="1"
@@ -211,16 +226,56 @@ export function SettingsCircleExtras() {
               Preview
             </Button>
           </div>
+
+          <div>
+            <label
+              htmlFor="settings-snooze-minutes"
+              className="mb-1 block text-xs font-medium text-[var(--text-muted)]"
+            >
+              Snooze Duration (1–60 min)
+            </label>
+            <Input
+              id="settings-snooze-minutes"
+              type="number"
+              min={1}
+              max={60}
+              value={snoozeDraft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSnoozeDraft(next);
+                if (next.trim() === '') return;
+                const parsed = Number(next);
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 60) {
+                  updatePrefs({ snoozeMinutes: clampSnoozeMinutes(parsed) });
+                }
+              }}
+              onBlur={() => {
+                const clamped = clampSnoozeMinutes(snoozeDraft);
+                setSnoozeDraft(String(clamped));
+                updatePrefs({ snoozeMinutes: clamped });
+              }}
+            />
+          </div>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-          <input
-            type="checkbox"
-            checked={prefs.vibrate !== false}
-            onChange={(e) => updatePrefs({ vibrate: e.target.checked })}
-          />
-          Vibrate phone when an alarm rings
-        </label>
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-sm text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={getAlarmRepeatPref(prefs)}
+              onChange={(e) => updatePrefs({ alarmRepeat: e.target.checked })}
+            />
+            Repeat alarm song gently until stopped or snoozed
+          </label>
+          <label className="flex items-center gap-2 text-sm text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={prefs.vibrate !== false}
+              onChange={(e) => updatePrefs({ vibrate: e.target.checked })}
+            />
+            Vibrate phone when an alarm rings
+          </label>
+        </div>
       </section>
 
       {/* Custom Alarms Builder */}

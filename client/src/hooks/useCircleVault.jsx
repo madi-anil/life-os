@@ -1,8 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  clampSnoozeMinutes,
   createDefaultMorningBriefState,
   getUserStorageKey,
+  rateBriefCardInState,
   todayInTz,
+  toggleSaveBriefCardInState,
   validateBackupJson,
 } from '@life-os/shared';
 import {
@@ -21,8 +24,12 @@ const DEFAULT_VAULT_STATE = {
     weeklyRecapOptIn: false,
     alarmSound: 'sunrise_melody',
     alarmVolume: 0.7,
+    snoozeMinutes: 10,
+    alarmRepeat: true,
     notifyDesktop: false,
     vibrate: true,
+    likedTopics: [],
+    dislikedTopics: [],
     mealBreaks: {
       lunchEnabled: false,
       lunchTime: '13:00',
@@ -50,28 +57,46 @@ const DEFAULT_VAULT_STATE = {
   focusSessions: [],
 };
 
+function normalizeVaultSlice(base, raw) {
+  const rawPrefs = raw?.prefs && typeof raw.prefs === 'object' ? raw.prefs : {};
+  const rawBrief =
+    raw?.morningBrief && typeof raw.morningBrief === 'object' ? raw.morningBrief : {};
+  const defaultBrief = createDefaultMorningBriefState();
+
+  return {
+    ...base,
+    ...(raw || {}),
+    prefs: {
+      ...DEFAULT_VAULT_STATE.prefs,
+      ...rawPrefs,
+      snoozeMinutes: clampSnoozeMinutes(rawPrefs.snoozeMinutes),
+      alarmRepeat: typeof rawPrefs.alarmRepeat === 'boolean' ? rawPrefs.alarmRepeat : true,
+      likedTopics: Array.isArray(rawPrefs.likedTopics) ? rawPrefs.likedTopics.filter(Boolean) : [],
+      dislikedTopics: Array.isArray(rawPrefs.dislikedTopics)
+        ? rawPrefs.dislikedTopics.filter(Boolean)
+        : [],
+      mealBreaks: {
+        ...DEFAULT_VAULT_STATE.prefs.mealBreaks,
+        ...(rawPrefs.mealBreaks || {}),
+      },
+    },
+    morningBrief: {
+      ...defaultBrief,
+      ...rawBrief,
+      cards: Array.isArray(rawBrief.cards) ? rawBrief.cards : [],
+      library: Array.isArray(rawBrief.library) ? rawBrief.library : [],
+      selfies: Array.isArray(rawBrief.selfies) ? rawBrief.selfies : [],
+    },
+  };
+}
+
 function loadLocalVaultState(username) {
   try {
     const key = getUserStorageKey(username);
     const raw = localStorage.getItem(key);
     if (!raw) return structuredClone(DEFAULT_VAULT_STATE);
     const parsed = JSON.parse(raw);
-    return {
-      ...structuredClone(DEFAULT_VAULT_STATE),
-      ...parsed,
-      prefs: {
-        ...DEFAULT_VAULT_STATE.prefs,
-        ...(parsed.prefs || {}),
-        mealBreaks: {
-          ...DEFAULT_VAULT_STATE.prefs.mealBreaks,
-          ...(parsed.prefs?.mealBreaks || {}),
-        },
-      },
-      morningBrief: {
-        ...createDefaultMorningBriefState(),
-        ...(parsed.morningBrief || {}),
-      },
-    };
+    return normalizeVaultSlice(structuredClone(DEFAULT_VAULT_STATE), parsed);
   } catch {
     return structuredClone(DEFAULT_VAULT_STATE);
   }
@@ -126,22 +151,7 @@ export function CircleVaultProvider({ children }) {
     const { user, hydratedState } = await loginFriendAccount(username, pin);
     setCircleUser(user);
     if (hydratedState) {
-      setVaultState((prev) => ({
-        ...prev,
-        ...hydratedState,
-        prefs: {
-          ...DEFAULT_VAULT_STATE.prefs,
-          ...(hydratedState.prefs || {}),
-          mealBreaks: {
-            ...DEFAULT_VAULT_STATE.prefs.mealBreaks,
-            ...(hydratedState.prefs?.mealBreaks || {}),
-          },
-        },
-        morningBrief: {
-          ...createDefaultMorningBriefState(),
-          ...(hydratedState.morningBrief || {}),
-        },
-      }));
+      setVaultState((prev) => normalizeVaultSlice(prev, hydratedState));
     }
     return user;
   }, []);
@@ -179,12 +189,46 @@ export function CircleVaultProvider({ children }) {
     (rawText) => {
       const check = validateBackupJson(rawText);
       if (!check.ok) return check;
-      updateVault((prev) => ({
-        ...prev,
-        ...check.data,
-        prefs: { ...prev.prefs, ...(check.data?.prefs || {}) },
-      }));
+      updateVault((prev) =>
+        normalizeVaultSlice(prev, {
+          ...check.data,
+          prefs: { ...prev.prefs, ...(check.data?.prefs || {}) },
+        }),
+      );
       return check;
+    },
+    [updateVault],
+  );
+
+  const toggleSaveMorningBriefCard = useCallback(
+    (cardId) => {
+      const preview = toggleSaveBriefCardInState(vaultState.morningBrief, cardId);
+      if (preview.changed) {
+        updateVault((prev) => {
+          const res = toggleSaveBriefCardInState(prev.morningBrief, cardId);
+          return res.changed ? { ...prev, morningBrief: res.morningBrief } : prev;
+        });
+      }
+      return preview.saved;
+    },
+    [updateVault, vaultState.morningBrief],
+  );
+
+  const rateMorningBriefCard = useCallback(
+    (cardId, rating) => {
+      updateVault((prev) => {
+        const res = rateBriefCardInState(prev.morningBrief, cardId, rating);
+        if (!res.changed) return prev;
+        return {
+          ...prev,
+          morningBrief: res.morningBrief,
+          prefs: {
+            ...prev.prefs,
+            likedTopics: res.likedTopics,
+            dislikedTopics: res.dislikedTopics,
+          },
+        };
+      });
     },
     [updateVault],
   );
@@ -220,6 +264,8 @@ export function CircleVaultProvider({ children }) {
         resetLocalWorkspace,
         importBackupJson,
         markCustomAlarmDoneToday,
+        toggleSaveMorningBriefCard,
+        rateMorningBriefCard,
       }}
     >
       {children}

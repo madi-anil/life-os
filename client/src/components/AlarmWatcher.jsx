@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellRing, Check, Clock, VolumeX } from 'lucide-react';
 import {
+  clampSnoozeMinutes,
   evaluateCustomAlarms,
   evaluateMealBreaks,
+  getAlarmRepeatPref,
   getNextAlarmTrigger,
   todayInTz,
 } from '@life-os/shared';
@@ -15,6 +17,9 @@ export function AlarmWatcher() {
   const [activeAlert, setActiveAlert] = useState(null);
   const snoozedRef = useRef({});
   const dismissedRef = useRef(new Set());
+
+  const snoozeMinutes = clampSnoozeMinutes(vaultState.prefs?.snoozeMinutes);
+  const alarmRepeat = getAlarmRepeatPref(vaultState.prefs);
 
   useEffect(() => {
     const check = () => {
@@ -31,6 +36,13 @@ export function AlarmWatcher() {
         'Asia/Kolkata',
       );
       const allAlerts = [...customAlerts, ...mealAlerts];
+
+      if (activeAlert && !allAlerts.some((a) => a.id === activeAlert.id)) {
+        alarmAudio.stop();
+        setActiveAlert(null);
+        return;
+      }
+
       const next = getNextAlarmTrigger(
         allAlerts,
         snoozedRef.current,
@@ -42,7 +54,7 @@ export function AlarmWatcher() {
         setActiveAlert(next);
         const soundId = next.sound || vaultState.prefs?.alarmSound || 'sunrise_melody';
         const volume = vaultState.prefs?.alarmVolume ?? 0.7;
-        alarmAudio.startRinging(soundId, volume, true);
+        alarmAudio.startRinging(soundId, volume, alarmRepeat);
 
         if (vaultState.prefs?.vibrate !== false && typeof navigator !== 'undefined') {
           navigator.vibrate?.([220, 120, 220, 120, 320]);
@@ -67,7 +79,7 @@ export function AlarmWatcher() {
     check();
     const timer = window.setInterval(check, 15_000);
     return () => window.clearInterval(timer);
-  }, [vaultState, activeAlert]);
+  }, [vaultState, activeAlert, alarmRepeat]);
 
   if (!activeAlert) return null;
 
@@ -79,7 +91,7 @@ export function AlarmWatcher() {
 
   const snoozeAlarm = () => {
     alarmAudio.stop();
-    snoozedRef.current[activeAlert.id] = Date.now() + 5 * 60_000;
+    snoozedRef.current[activeAlert.id] = Date.now() + snoozeMinutes * 60_000;
     setActiveAlert(null);
   };
 
@@ -114,17 +126,40 @@ export function AlarmWatcher() {
     setActiveAlert(null);
   };
 
+  const soundId = activeAlert.sound || vaultState.prefs?.alarmSound || 'sunrise_melody';
+  const volume = vaultState.prefs?.alarmVolume ?? 0.7;
+
   return (
     <div
       role="alertdialog"
       aria-live="assertive"
-      className="fixed inset-x-3 top-3 z-50 mx-auto max-w-lg rounded-2xl border border-[#F2A61D]/60 bg-[var(--surface)] p-4 shadow-2xl"
+      aria-label={`Alarm: ${activeAlert.title}`}
+      className="flat-panel fixed inset-x-3 top-3 z-50 mx-auto max-w-lg rounded-2xl border border-[#F2A61D]/60 bg-[var(--surface)] p-4 shadow-2xl"
     >
       <div className="flex items-start gap-3">
         <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-[#F2A61D]" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-[var(--text)]">{activeAlert.title}</p>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">{activeAlert.message}</p>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{activeAlert.message}</p>
+          <label className="mt-2.5 inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={alarmRepeat}
+              onChange={(e) => {
+                const nextRepeat = e.target.checked;
+                updateVault((prev) => ({
+                  ...prev,
+                  prefs: { ...prev.prefs, alarmRepeat: nextRepeat },
+                }));
+                if (!nextRepeat) {
+                  alarmAudio.stop();
+                } else if (!alarmAudio.isPlaying()) {
+                  alarmAudio.startRinging(soundId, volume, true);
+                }
+              }}
+            />
+            Repeat alarm song until stopped or snoozed
+          </label>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" onClick={doneTodayAndStop}>
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -132,7 +167,7 @@ export function AlarmWatcher() {
             </Button>
             <Button size="sm" variant="secondary" onClick={snoozeAlarm}>
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              Snooze 5m
+              Snooze {snoozeMinutes}m
             </Button>
             <Button size="sm" variant="ghost" onClick={stopAlarm}>
               <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />

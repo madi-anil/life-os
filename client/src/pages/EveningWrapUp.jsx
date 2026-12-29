@@ -1,78 +1,279 @@
-import { useState } from 'react';
-import { CheckCircle2, MoonStar, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, MoonStar, Sparkles, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { MOOD_PIXELS, todayInTz } from '@life-os/shared';
+import { MOOD_PIXELS, shiftDays, todayInTz } from '@life-os/shared';
 import { alarmAudio } from '../lib/alarmAudio.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
+import { useCreateTask, useHabits, useLogs, useTasksList } from '../hooks/useQueries.js';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 export default function EveningWrapUp() {
   const { vaultState, updateVault } = useCircleVault();
   const todayISO = todayInTz(new Date(), 'Asia/Kolkata');
+  const tomorrowISO = shiftDays(todayISO, 1);
   const history = vaultState.eveningWrapUps || [];
   const existing = history.find((w) => w.date === todayISO);
 
-  const [winsText, setWinsText] = useState(
-    existing?.wins?.join('\n') || '',
+  const tasksQuery = useTasksList({ date: todayISO, limit: 50 });
+  const habitsQuery = useHabits();
+  const logsQuery = useLogs({ from: todayISO, to: todayISO });
+  const createTask = useCreateTask();
+
+  const {
+    completedTodayTitles,
+    completedTasksCount,
+    habitsDoneToday,
+    totalHabits,
+    focusMinutesToday,
+    waterGlassesToday,
+  } = useMemo(() => {
+    const liveTasks = tasksQuery.data?.pages?.flatMap((p) => p.tasks || []) || [];
+    const vaultTasks = vaultState.tasks || [];
+
+    const completedTasksById = new Map();
+    for (const t of liveTasks) {
+      if (t?.id && t.status === 'DONE') {
+        completedTasksById.set(t.id, t.title || '');
+      }
+    }
+    for (const t of vaultTasks) {
+      if (t?.id && t.completed && t.dueDate === todayISO && !completedTasksById.has(t.id)) {
+        completedTasksById.set(t.id, t.title || '');
+      }
+    }
+
+    const seenTitles = new Set();
+    const titles = [];
+    for (const rawTitle of completedTasksById.values()) {
+      const clean = rawTitle.trim();
+      if (clean && !seenTitles.has(clean)) {
+        seenTitles.add(clean);
+        titles.push(clean);
+      }
+    }
+
+    const liveHabits = habitsQuery.data?.habits || [];
+    const vaultHabits = vaultState.habits || [];
+    const habitsById = new Map();
+    for (const h of liveHabits) {
+      if (h?.id) {
+        habitsById.set(h.id, h.today_status === 'DONE');
+      }
+    }
+    for (const h of vaultHabits) {
+      if (h?.id && !habitsById.has(h.id)) {
+        habitsById.set(
+          h.id,
+          Array.isArray(h.completedDates) && h.completedDates.includes(todayISO),
+        );
+      }
+    }
+    let doneHabits = 0;
+    for (const isDone of habitsById.values()) {
+      if (isDone) doneHabits += 1;
+    }
+
+    const todayLog = logsQuery.data?.logs?.find((l) => l.log_date === todayISO);
+    const vaultFocusMinutes = (vaultState.focusSessions || [])
+      .filter((s) => (s.endedAt || '').slice(0, 10) === todayISO)
+      .reduce((sum, s) => sum + (Number(s.durationMinutes) || 0), 0);
+    const vaultWaterGlasses =
+      (vaultState.healthLogs || []).find((l) => l.date === todayISO)?.waterGlasses ?? 0;
+
+    return {
+      completedTodayTitles: titles,
+      completedTasksCount: completedTasksById.size,
+      habitsDoneToday: doneHabits,
+      totalHabits: habitsById.size,
+      focusMinutesToday: todayLog?.focus_minutes ?? vaultFocusMinutes,
+      waterGlassesToday: todayLog?.water_count ?? vaultWaterGlasses,
+    };
+  }, [
+    tasksQuery.data,
+    habitsQuery.data,
+    logsQuery.data,
+    vaultState.tasks,
+    vaultState.habits,
+    vaultState.focusSessions,
+    vaultState.healthLogs,
+    todayISO,
+  ]);
+
+  const [winsText, setWinsText] = useState(() =>
+    existing?.wins?.length ? existing.wins.join('\n') : '',
   );
+  const [winsDirty, setWinsDirty] = useState(false);
   const [tomorrowFocus, setTomorrowFocus] = useState(existing?.tomorrowFocus || '');
+  const [autoAddTomorrow, setAutoAddTomorrow] = useState(!existing);
   const [reflection, setReflection] = useState(existing?.reflection || '');
   const [mood, setMood] = useState(existing?.mood || 'good');
+  const [saving, setSaving] = useState(false);
 
-  function handleSave(e) {
+  useEffect(() => {
+    if (!existing && !winsDirty && completedTodayTitles.length > 0) {
+      setWinsText(completedTodayTitles.join('\n'));
+    }
+  }, [existing, winsDirty, completedTodayTitles]);
+
+  async function handleSave(e) {
     e.preventDefault();
-    const wins = winsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 12);
-    const entry = {
-      date: todayISO,
-      wins,
-      tomorrowFocus: tomorrowFocus.trim().slice(0, 140),
-      reflection: reflection.trim().slice(0, 600),
-      mood,
-      updatedAt: new Date().toISOString(),
-    };
-    updateVault((prev) => {
-      const rest = (prev.eveningWrapUps || []).filter((w) => w.date !== todayISO);
-      return { ...prev, eveningWrapUps: [entry, ...rest].slice(0, 366) };
-    });
-    alarmAudio.preview('calm_ceg', vaultState.prefs?.alarmVolume ?? 0.6);
-    toast.success('Evening Wrap-Up saved.');
+    if (saving) return;
+    setSaving(true);
+    try {
+      const wins = winsText
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 12);
+      const trimmedTomorrowFocus = tomorrowFocus.trim().slice(0, 140);
+      const shouldAddTomorrowTask = autoAddTomorrow && Boolean(trimmedTomorrowFocus);
+      const taskId = shouldAddTomorrowTask ? crypto.randomUUID() : null;
+
+      const entry = {
+        date: todayISO,
+        wins,
+        tomorrowFocus: trimmedTomorrowFocus,
+        reflection: reflection.trim().slice(0, 600),
+        mood,
+        updatedAt: new Date().toISOString(),
+      };
+
+      updateVault((prev) => {
+        const rest = (prev.eveningWrapUps || []).filter((w) => w.date !== todayISO);
+        const nextTasks =
+          shouldAddTomorrowTask && taskId
+            ? (prev.tasks || []).some((t) => t.id === taskId)
+              ? prev.tasks || []
+              : [
+                  ...(prev.tasks || []),
+                  {
+                    id: taskId,
+                    title: trimmedTomorrowFocus,
+                    dueDate: tomorrowISO,
+                    column: 'todo',
+                    priority: 'high',
+                    completed: false,
+                    createdAt: new Date().toISOString(),
+                  },
+                ]
+            : prev.tasks || [];
+        return {
+          ...prev,
+          eveningWrapUps: [entry, ...rest].slice(0, 366),
+          tasks: nextTasks,
+        };
+      });
+
+      alarmAudio.preview('calm_ceg', vaultState.prefs?.alarmVolume ?? 0.6);
+
+      let taskApiFailed = false;
+      if (shouldAddTomorrowTask && taskId) {
+        try {
+          await createTask.mutateAsync({
+            id: taskId,
+            title: trimmedTomorrowFocus,
+            on_board: false,
+            task_date: tomorrowISO,
+            duration_min: 30,
+            energy_level: 'medium',
+          });
+        } catch (err) {
+          taskApiFailed = true;
+          toast.error(
+            err?.message || 'Wrap-up saved, but could not sync tomorrow’s task to server.',
+          );
+        }
+        setAutoAddTomorrow(false);
+      }
+
+      if (!taskApiFailed) {
+        toast.success(
+          shouldAddTomorrowTask
+            ? `Evening Wrap-Up saved and added focus to ${tomorrowISO} tasks.`
+            : 'Evening Wrap-Up saved.',
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-bold flex items-center gap-2">
-          <MoonStar className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
-          Evening Wrap-Up
-        </h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          Close {todayISO} calmly, name tomorrow’s #1 focus, and save one reflection.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold flex items-center gap-2">
+            <MoonStar className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
+            Evening Wrap-Up
+          </h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Close {todayISO} calmly, name tomorrow’s #1 focus, and save one reflection.
+          </p>
+        </div>
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+            existing
+              ? 'border-[#2F9E74]/40 bg-[#2F9E74]/15 text-[var(--leaf-text)]'
+              : 'border-[#F2A61D]/40 bg-[#F2A61D]/15 text-[var(--text)]'
+          }`}
+        >
+          {existing ? 'Saved today' : 'Open check-in'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="p-4">
+          <p className="text-xs font-medium text-[var(--text-muted)]">Tasks Done</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+            {completedTasksCount}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-[var(--text-muted)]">Habits Checked</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+            {habitsDoneToday}/{totalHabits}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-[var(--text-muted)]">Focus Time</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+            {focusMinutesToday}m
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-[var(--text-muted)]">Water Glasses</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+            {waterGlassesToday}
+          </p>
+        </Card>
       </div>
 
       <Card className="p-5">
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+            <label
+              htmlFor="wrapup-wins"
+              className="mb-1 block text-xs font-semibold text-[var(--text-muted)]"
+            >
               Today’s Wins (one per line)
             </label>
             <textarea
+              id="wrapup-wins"
               rows={3}
               value={winsText}
-              onChange={(e) => setWinsText(e.target.value)}
-              placeholder="Finished deep work block&#10;Drank 8 glasses of water"
+              onChange={(e) => {
+                setWinsDirty(true);
+                setWinsText(e.target.value);
+              }}
+              placeholder="One win per line (auto-filled from today’s completed tasks)…"
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+            <span className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
               Evening Mood
-            </label>
+            </span>
             <div className="flex flex-wrap gap-2">
               {MOOD_PIXELS.map((m) => (
                 <button
@@ -91,23 +292,44 @@ export default function EveningWrapUp() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-              Tomorrow’s #1 Focus
+          <div className="space-y-2">
+            <label
+              htmlFor="wrapup-tomorrow-focus"
+              className="mb-1 block text-xs font-semibold text-[var(--text-muted)]"
+            >
+              Tomorrow’s #1 Focus ({tomorrowISO})
             </label>
             <Input
+              id="wrapup-tomorrow-focus"
               value={tomorrowFocus}
               onChange={(e) => setTomorrowFocus(e.target.value)}
-              placeholder="What single outcome makes tomorrow a win?"
+              placeholder={`What single outcome makes ${tomorrowISO} a win?`}
               maxLength={140}
             />
+            <label
+              htmlFor="wrapup-auto-add-tomorrow"
+              className="flex items-center gap-2.5 pt-1 text-xs font-medium text-[var(--text)] cursor-pointer select-none"
+            >
+              <input
+                id="wrapup-auto-add-tomorrow"
+                type="checkbox"
+                checked={autoAddTomorrow}
+                onChange={(e) => setAutoAddTomorrow(e.target.checked)}
+                className="h-4 w-4 rounded border-[var(--border)] accent-[#2F9E74] cursor-pointer"
+              />
+              <span>Auto-add to tomorrow's tasks ({tomorrowISO})</span>
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+            <label
+              htmlFor="wrapup-reflection"
+              className="mb-1 block text-xs font-semibold text-[var(--text-muted)]"
+            >
               One-line Reflection
             </label>
             <Input
+              id="wrapup-reflection"
               value={reflection}
               onChange={(e) => setReflection(e.target.value)}
               placeholder="What did today teach you?"
@@ -115,10 +337,20 @@ export default function EveningWrapUp() {
             />
           </div>
 
-          <Button type="submit">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Save Evening Wrap-Up
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => alarmAudio.preview('calm_ceg', vaultState.prefs?.alarmVolume ?? 0.65)}
+            >
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              Play Calm Chime
+            </Button>
+            <Button type="submit" disabled={saving}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Save Evening Wrap-Up
+            </Button>
+          </div>
         </form>
       </Card>
 

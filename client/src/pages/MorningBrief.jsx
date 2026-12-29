@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Camera, CheckSquare, Copy, Lock, Plus, Sparkles, Sun, Trash2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   MORNING_BRIEF_LANGUAGES,
   MORNING_BRIEF_MAX_SELFIES,
   buildLocalPreviewBrief,
+  extractBriefTopicPreferences,
   isLanguageEnabled,
   normalizeMorningBriefCards,
   sanitizeMorningBriefSources,
@@ -20,6 +21,7 @@ import {
 } from '../lib/workspaceClient.js';
 import { compressSelfieImage, drawMorningBriefArtwork } from '../lib/morningBriefCanvas.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
+import { useHabits, useTasksList, useVision } from '../hooks/useQueries.js';
 import { GoogleWorkspaceBadge } from '../components/GoogleWorkspaceBadge.jsx';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
@@ -43,12 +45,24 @@ function BriefCardCanvas({ card, selfieDataUrl }) {
 }
 
 export default function MorningBrief() {
-  const { vaultState, updateVault } = useCircleVault();
+  const {
+    vaultState,
+    updateVault,
+    toggleSaveMorningBriefCard,
+    rateMorningBriefCard,
+  } = useCircleVault();
   const brief = vaultState.morningBrief || {};
   const sources = sanitizeMorningBriefSources(brief.sources);
   const selfies = Array.isArray(brief.selfies) ? brief.selfies : [];
   const cards = Array.isArray(brief.cards) ? brief.cards : [];
+  const library = Array.isArray(brief.library) ? brief.library : [];
 
+  const todayISO = todayInTz(new Date(), 'Asia/Kolkata');
+  const tasksQuery = useTasksList({ date: todayISO, limit: 50 });
+  const habitsQuery = useHabits();
+  const visionQuery = useVision(2027);
+
+  const [viewMode, setViewMode] = useState('today');
   const [tuneNote, setTuneNote] = useState(brief.tuneNote || '');
   const [brewing, setBrewing] = useState(false);
   const [speakingCardId, setSpeakingCardId] = useState(null);
@@ -65,7 +79,46 @@ export default function MorningBrief() {
     };
   }, [audioUrl]);
 
-  const todayISO = todayInTz(new Date(), 'Asia/Kolkata');
+  const openTasksCount = useMemo(() => {
+    const liveTasks = (tasksQuery.data?.pages || []).flatMap((p) => p?.tasks || []);
+    const seenIds = new Set();
+    let open = 0;
+    for (const t of liveTasks) {
+      if (t?.id) {
+        if (seenIds.has(t.id)) continue;
+        seenIds.add(t.id);
+      }
+      if (t && t.status !== 'DONE') open += 1;
+    }
+    for (const t of vaultState.tasks || []) {
+      if (t?.id && seenIds.has(t.id)) continue;
+      if (t && !t.completed) open += 1;
+    }
+    return open;
+  }, [tasksQuery.data, vaultState.tasks]);
+
+  const habitsCount = useMemo(() => {
+    const liveHabits = habitsQuery.data?.habits || [];
+    const seenIds = new Set();
+    let count = 0;
+    for (const h of liveHabits) {
+      if (h?.id) {
+        if (seenIds.has(h.id)) continue;
+        seenIds.add(h.id);
+      }
+      if (h) count += 1;
+    }
+    for (const h of vaultState.habits || []) {
+      if (h?.id && seenIds.has(h.id)) continue;
+      if (h) count += 1;
+    }
+    return count;
+  }, [habitsQuery.data, vaultState.habits]);
+
+  const northStarTitle =
+    vaultState.visionCards?.find((v) => v.isNorthStar)?.title ||
+    visionQuery.data?.vision?.anchor_quote ||
+    '';
 
   async function handleListenCard(card) {
     setSpeakingCardId(card.id);
@@ -82,6 +135,24 @@ export default function MorningBrief() {
     } finally {
       setSpeakingCardId(null);
     }
+  }
+
+  async function handleCopyPrompt(scenePrompt) {
+    if (!navigator.clipboard?.writeText) {
+      toast.info('Select and copy the scene prompt text manually.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(scenePrompt || '');
+      toast.success('Copied scene prompt.');
+    } catch {
+      toast.info('Select and copy the scene prompt text manually.');
+    }
+  }
+
+  function handleToggleSaveCard(cardId) {
+    const saved = toggleSaveMorningBriefCard(cardId);
+    toast.success(saved ? 'Saved story to Library.' : 'Removed from Library.');
   }
 
   function handleAddLocalTask(stepText) {
@@ -114,31 +185,51 @@ export default function MorningBrief() {
     }));
   }
 
+  function handleBuildLocalPreview() {
+    const previewCards = buildLocalPreviewBrief(
+      todayISO,
+      openTasksCount,
+      habitsCount,
+      northStarTitle,
+    );
+    updateBrief({ cards: previewCards, lastBrewedDate: todayISO });
+    setViewMode('today');
+    toast.success('Created a 3-card local brief from your planner.');
+  }
+
   async function handleBrew() {
     setBrewing(true);
     try {
+      const { likedTopics, dislikedTopics } = extractBriefTopicPreferences(
+        cards,
+        library,
+        vaultState.prefs?.likedTopics,
+        vaultState.prefs?.dislikedTopics,
+      );
       const res = await generateMorningBrief({
         language: 'en',
         tuneNote,
-        likedTopics: [],
-        dislikedTopics: [],
+        likedTopics,
+        dislikedTopics,
         context: {
-          tasksCount: (vaultState.tasks || []).length,
-          habitsCount: (vaultState.habits || []).length,
+          tasksCount: openTasksCount,
+          habitsCount,
           sources,
         },
       });
       const nextCards = normalizeMorningBriefCards(res.cards, todayISO);
       updateBrief({ cards: nextCards, tuneNote, lastBrewedDate: todayISO });
+      setViewMode('today');
       toast.success(`Brewed ${nextCards.length} Morning Brief cards.`);
     } catch {
       const fallback = buildLocalPreviewBrief(
         todayISO,
-        (vaultState.tasks || []).length,
-        (vaultState.habits || []).length,
-        '',
+        openTasksCount,
+        habitsCount,
+        northStarTitle,
       );
       updateBrief({ cards: fallback, tuneNote, lastBrewedDate: todayISO });
+      setViewMode('today');
       toast.info('Generated offline Morning Brief preview cards.');
     } finally {
       setBrewing(false);
@@ -164,22 +255,45 @@ export default function MorningBrief() {
     }
   }
 
+  const displayedCards = viewMode === 'today' ? cards : library;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-3xl font-bold flex items-center gap-2">
-            <Sun className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
+            <Sun className="h-7 w-7 shrink-0 text-[#F2A61D]" aria-hidden="true" />
             Morning Brief
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
             Finite 3–4 card daily drop · zero endless feed
           </p>
         </div>
-        <Button onClick={handleBrew} disabled={brewing}>
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {brewing ? 'Brewing…' : 'Brew Today’s Brief'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant={viewMode === 'today' ? 'primary' : 'outline'}
+            aria-pressed={viewMode === 'today'}
+            onClick={() => setViewMode('today')}
+          >
+            {`Today's Drop (${cards.length})`}
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === 'library' ? 'primary' : 'outline'}
+            aria-pressed={viewMode === 'library'}
+            onClick={() => setViewMode('library')}
+          >
+            {`Saved Library (${library.length})`}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={handleBuildLocalPreview}>
+            Build Local 3-Card Brief
+          </Button>
+          <Button onClick={handleBrew} disabled={brewing}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            {brewing ? 'Brewing…' : 'Brew Today’s Brief'}
+          </Button>
+        </div>
       </div>
 
       {/* Languages (English Active, Telugu & Hindi Locked) */}
@@ -262,7 +376,7 @@ export default function MorningBrief() {
             type="file"
             accept="image/*"
             onChange={handleSelfieUpload}
-            className="text-xs text-[var(--text-muted)]"
+            className="max-w-full text-xs text-[var(--text-muted)]"
           />
         </div>
         {selfies.length > 0 && (
@@ -290,92 +404,161 @@ export default function MorningBrief() {
         )}
       </Card>
 
-      {/* 3-4 Story Cards */}
+      {/* 3-4 Story Cards (Today's Drop or Saved Library) */}
       {audioUrl && (
         <Card className="p-3">
           <audio controls autoPlay src={audioUrl} className="w-full" />
         </Card>
       )}
-      {cards.length > 0 && (
+      {displayedCards.length === 0 ? (
+        <Card className="p-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            {viewMode === 'today'
+              ? 'No Morning Brief cards yet. Click "Brew Today’s Brief" or "Build Local 3-Card Brief" above to create your calm 3–4 card drop.'
+              : 'No saved stories in your Library yet. Click Save to Library on any card to keep it here.'}
+          </p>
+        </Card>
+      ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {cards.map((card, idx) => (
-            <Card key={card.id} className="min-w-0 p-4 space-y-3">
-              <BriefCardCanvas
-                card={card}
-                selfieDataUrl={selfies[idx % Math.max(1, selfies.length)]?.dataUrl}
-              />
-              <p className="text-sm text-[var(--text)]">{card.summary}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={speakingCardId === card.id}
-                  onClick={() => handleListenCard(card)}
-                >
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {speakingCardId === card.id ? 'Synthesizing…' : 'Listen'}
-                </Button>
-              </div>
-              <ul className="space-y-2 text-xs text-[var(--text-muted)]">
-                {(card.checklist || []).map((step, i) => (
-                  <li
-                    key={i}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-2.5 py-1.5"
+          {displayedCards.map((card, idx) => {
+            const isSaved = Boolean(card.saved) || library.some((item) => item.id === card.id);
+            return (
+              <Card
+                key={card.id}
+                className="min-w-0 p-4 space-y-3"
+                style={
+                  card.accentColor
+                    ? { borderTopColor: card.accentColor, borderTopWidth: '3px' }
+                    : undefined
+                }
+              >
+                <BriefCardCanvas
+                  card={card}
+                  selfieDataUrl={selfies[idx % Math.max(1, selfies.length)]?.dataUrl}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-full border border-[#F2A61D]/40 bg-[#F2A61D]/15 px-2.5 py-0.5 text-xs font-semibold text-[var(--text)]">
+                    {card.category || 'Daily Plan'}
+                  </span>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {card.date || todayISO} · EN
+                  </span>
+                </div>
+                <h3 className="font-display text-lg font-semibold leading-snug text-[var(--text)]">
+                  {card.headline}
+                </h3>
+                <p className="text-sm text-[var(--text)]">{card.summary}</p>
+                <ul className="space-y-2 text-xs text-[var(--text-muted)]">
+                  {(card.checklist || []).map((step, i) => (
+                    <li
+                      key={i}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-2.5 py-1.5"
+                    >
+                      <span className="min-w-0 flex-1 text-[var(--text)]">{step}</span>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleAddLocalTask(step)}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" aria-hidden="true" />
+                          Task
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!wsAuth.connected}
+                          title={wsAuth.connected ? 'Send to Google Calendar' : 'Connect Google first'}
+                          onClick={async () => {
+                            try {
+                              await createCalendarAllDayEvent({
+                                summary: step,
+                                date: todayISO,
+                                description: card.headline,
+                              });
+                              toast.success('Sent to Google Calendar.');
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Calendar sync failed.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
+                        >
+                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                          Cal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!wsAuth.connected}
+                          title={wsAuth.connected ? 'Send to Google Tasks' : 'Connect Google first'}
+                          onClick={async () => {
+                            try {
+                              await createGoogleTask({ title: step, notes: card.headline, due: todayISO });
+                              toast.success('Sent to Google Tasks.');
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Google Tasks sync failed.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
+                        >
+                          <CheckSquare className="h-3 w-3" aria-hidden="true" />
+                          GTask
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {card.scenePrompt && (
+                  <p className="text-xs text-[var(--text-muted)] break-words">
+                    {`Scene prompt: ${card.scenePrompt}`}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={speakingCardId === card.id}
+                    onClick={() => handleListenCard(card)}
                   >
-                    <span className="min-w-0 flex-1 text-[var(--text)]">{step}</span>
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleAddLocalTask(step)}
-                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" aria-hidden="true" />
-                        Task
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!wsAuth.connected}
-                        title={wsAuth.connected ? 'Send to Google Calendar' : 'Connect Google first'}
-                        onClick={async () => {
-                          try {
-                            await createCalendarAllDayEvent({
-                              summary: step,
-                              date: todayISO,
-                              description: card.headline,
-                            });
-                            toast.success('Sent to Google Calendar.');
-                          } catch (err) {
-                            toast.error(err instanceof Error ? err.message : 'Calendar sync failed.');
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
-                      >
-                        <Calendar className="h-3 w-3" aria-hidden="true" />
-                        Cal
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!wsAuth.connected}
-                        title={wsAuth.connected ? 'Send to Google Tasks' : 'Connect Google first'}
-                        onClick={async () => {
-                          try {
-                            await createGoogleTask({ title: step, notes: card.headline, due: todayISO });
-                            toast.success('Sent to Google Tasks.');
-                          } catch (err) {
-                            toast.error(err instanceof Error ? err.message : 'Google Tasks sync failed.');
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
-                      >
-                        <CheckSquare className="h-3 w-3" aria-hidden="true" />
-                        GTask
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ))}
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {speakingCardId === card.id ? 'Synthesizing…' : 'Listen'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleCopyPrompt(card.scenePrompt)}
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copy Prompt
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={isSaved ? 'primary' : 'secondary'}
+                    aria-pressed={isSaved}
+                    onClick={() => handleToggleSaveCard(card.id)}
+                  >
+                    {isSaved ? 'Saved ★' : 'Save to Library'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={card.rating === 'up' ? 'leaf' : 'outline'}
+                    aria-label={`Like ${card.headline}`}
+                    aria-pressed={card.rating === 'up'}
+                    onClick={() => rateMorningBriefCard(card.id, 'up')}
+                  >
+                    👍
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={card.rating === 'down' ? 'danger' : 'outline'}
+                    aria-label={`Dislike ${card.headline}`}
+                    aria-pressed={card.rating === 'down'}
+                    onClick={() => rateMorningBriefCard(card.id, 'down')}
+                  >
+                    👎
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
 

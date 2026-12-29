@@ -2,6 +2,8 @@ import { DEFAULT_TIMEZONE, todayInTz } from './dates.js';
 
 export const MORNING_BRIEF_MIN_CARDS = 3;
 export const MORNING_BRIEF_MAX_CARDS = 4;
+export const MORNING_BRIEF_MAX_LIBRARY = 40;
+export const MORNING_BRIEF_MAX_TOPICS = 20;
 export const MORNING_BRIEF_MAX_SELFIES = 3;
 export const MORNING_BRIEF_MAX_SELFIE_PX = 512;
 
@@ -170,4 +172,173 @@ export function buildMorningBriefPrompt({
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+function sanitizeTopicList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const topic = typeof item === 'string' ? item.trim() : '';
+    if (!topic || seen.has(topic)) continue;
+    seen.add(topic);
+    out.push(topic);
+    if (out.length >= MORNING_BRIEF_MAX_TOPICS) break;
+  }
+  return out;
+}
+
+/**
+ * Derives unique liked and disliked card categories from cards + saved library,
+ * with `cards` overriding `library` on duplicate IDs. Falls back to explicit
+ * fallback lists only when neither `cards` nor `library` contains any rated card.
+ */
+export function extractBriefTopicPreferences(
+  cards = [],
+  library = [],
+  fallbackLiked = [],
+  fallbackDisliked = [],
+) {
+  const byId = new Map();
+  for (const card of Array.isArray(cards) ? cards : []) {
+    if (card && typeof card === 'object' && card.id) {
+      byId.set(card.id, card);
+    }
+  }
+  for (const card of Array.isArray(library) ? library : []) {
+    if (card && typeof card === 'object' && card.id && !byId.has(card.id)) {
+      byId.set(card.id, card);
+    }
+  }
+
+  let hasRated = false;
+  const liked = [];
+  const disliked = [];
+  const likedSeen = new Set();
+  const dislikedSeen = new Set();
+
+  for (const card of byId.values()) {
+    if (card.rating !== 'up' && card.rating !== 'down') continue;
+    hasRated = true;
+    const topic = typeof card.category === 'string' ? card.category.trim() : '';
+    if (!topic) continue;
+    if (card.rating === 'up') {
+      if (!likedSeen.has(topic) && liked.length < MORNING_BRIEF_MAX_TOPICS) {
+        likedSeen.add(topic);
+        liked.push(topic);
+      }
+    } else if (!dislikedSeen.has(topic) && disliked.length < MORNING_BRIEF_MAX_TOPICS) {
+      dislikedSeen.add(topic);
+      disliked.push(topic);
+    }
+  }
+
+  if (!hasRated) {
+    return {
+      likedTopics: sanitizeTopicList(fallbackLiked),
+      dislikedTopics: sanitizeTopicList(fallbackDisliked),
+    };
+  }
+
+  return {
+    likedTopics: liked,
+    dislikedTopics: disliked,
+  };
+}
+
+/**
+ * Toggles saving a Morning Brief card into `morningBrief.library` (capped at 40 items)
+ * and keeps `saved` in sync across `cards`.
+ */
+export function toggleSaveBriefCardInState(morningBriefState, cardId) {
+  const safeState =
+    morningBriefState && typeof morningBriefState === 'object'
+      ? morningBriefState
+      : createDefaultMorningBriefState();
+  const cards = Array.isArray(safeState.cards) ? safeState.cards : [];
+  const library = Array.isArray(safeState.library) ? safeState.library : [];
+
+  if (!cardId) {
+    return { morningBrief: morningBriefState ?? safeState, changed: false, saved: false };
+  }
+
+  const target = cards.find((c) => c?.id === cardId) || library.find((c) => c?.id === cardId);
+  if (!target) {
+    return { morningBrief: morningBriefState ?? safeState, changed: false, saved: false };
+  }
+
+  const alreadySaved = library.some((c) => c?.id === cardId);
+  if (alreadySaved) {
+    const nextLibrary = library.filter((c) => c?.id !== cardId);
+    const nextCards = cards.map((c) => (c?.id === cardId ? { ...c, saved: false } : c));
+    return {
+      morningBrief: { ...safeState, cards: nextCards, library: nextLibrary },
+      changed: true,
+      saved: false,
+    };
+  }
+
+  const nextLibrary = [{ ...target, saved: true }, ...library].slice(0, MORNING_BRIEF_MAX_LIBRARY);
+  const nextCards = cards.map((c) => (c?.id === cardId ? { ...c, saved: true } : c));
+  return {
+    morningBrief: { ...safeState, cards: nextCards, library: nextLibrary },
+    changed: true,
+    saved: true,
+  };
+}
+
+/**
+ * Toggles a card's `'up'` / `'down'` rating across both `cards` and `library`,
+ * and strictly recomputes `{ likedTopics, dislikedTopics }` with no fallback.
+ */
+export function rateBriefCardInState(morningBriefState, cardId, rating) {
+  const safeState =
+    morningBriefState && typeof morningBriefState === 'object'
+      ? morningBriefState
+      : createDefaultMorningBriefState();
+  const cards = Array.isArray(safeState.cards) ? safeState.cards : [];
+  const library = Array.isArray(safeState.library) ? safeState.library : [];
+
+  if (!cardId || (rating !== 'up' && rating !== 'down')) {
+    const prefs = extractBriefTopicPreferences(cards, library);
+    return {
+      morningBrief: morningBriefState ?? safeState,
+      changed: false,
+      ...prefs,
+    };
+  }
+
+  let found = false;
+  const nextCards = cards.map((c) => {
+    if (c?.id !== cardId) return c;
+    found = true;
+    return { ...c, rating: c.rating === rating ? null : rating };
+  });
+  const nextLibrary = library.map((c) => {
+    if (c?.id !== cardId) return c;
+    found = true;
+    return { ...c, rating: c.rating === rating ? null : rating };
+  });
+
+  if (!found) {
+    const prefs = extractBriefTopicPreferences(cards, library);
+    return {
+      morningBrief: morningBriefState ?? safeState,
+      changed: false,
+      ...prefs,
+    };
+  }
+
+  const nextMorningBrief = {
+    ...safeState,
+    cards: nextCards,
+    library: nextLibrary,
+  };
+  const { likedTopics, dislikedTopics } = extractBriefTopicPreferences(nextCards, nextLibrary);
+  return {
+    morningBrief: nextMorningBrief,
+    changed: true,
+    likedTopics,
+    dislikedTopics,
+  };
 }

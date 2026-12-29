@@ -316,6 +316,30 @@ export function getNextAlarmTrigger(
 }
 
 /**
+ * Clamps configurable snooze duration in minutes to [1, 60], falling back on non-finite/empty input.
+ */
+export function clampSnoozeMinutes(value, fallback = 10) {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return fallback;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(1, Math.min(60, Math.round(num)));
+}
+
+/**
+ * Returns whether ringing alarms should repeat gently until stopped or snoozed (default true).
+ */
+export function getAlarmRepeatPref(prefs) {
+  return prefs?.alarmRepeat !== false;
+}
+
+/**
  * Evaluates user-defined custom alarms (Wake Up, Yoga, Medicine, etc.)
  * honoring Mon–Sun weekday repeats and firing at most once per day once logged/stopped.
  */

@@ -36,6 +36,74 @@ export function readRootTurnstileSiteKey(
   return resolved;
 }
 
+export const PWA_MANIFEST = {
+  name: '2027 Life-OS',
+  short_name: 'Life-OS',
+  description: 'Private planner for 2027: Ick List, Vision Board, Tasks, Board, and Money.',
+  theme_color: '#14213D',
+  background_color: '#F7F9FC',
+  display: 'standalone',
+  display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
+  start_url: '/today',
+  scope: '/',
+  icons: [
+    {
+      src: '/icons/icon.svg',
+      sizes: 'any',
+      type: 'image/svg+xml',
+      purpose: 'any',
+    },
+    {
+      src: '/pwa-192x192.png',
+      sizes: '192x192',
+      type: 'image/png',
+      purpose: 'any',
+    },
+    {
+      src: '/pwa-512x512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'any',
+    },
+    {
+      src: '/pwa-maskable-512x512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
+  ],
+  shortcuts: [
+    {
+      name: 'Today',
+      short_name: 'Today',
+      description: 'Open your daily Life-OS overview',
+      url: '/today',
+      icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Morning Brief',
+      short_name: 'Brief',
+      description: 'Read your daily 3–4 story Morning Brief',
+      url: '/morning-brief',
+      icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Tasks',
+      short_name: 'Tasks',
+      description: 'Jump straight to your tasks list',
+      url: '/tasks',
+      icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Kanban Board',
+      short_name: 'Board',
+      description: 'Manage To Do, In Progress, and Done cards',
+      url: '/board',
+      icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+    },
+  ],
+};
+
 export default defineConfig({
   define: {
     'import.meta.env.VITE_TURNSTILE_SITE_KEY': JSON.stringify(readRootTurnstileSiteKey()),
@@ -55,29 +123,7 @@ export default defineConfig({
         'pwa-512x512.png',
         'pwa-maskable-512x512.png',
       ],
-      manifest: {
-        name: '2027 Life-OS',
-        short_name: 'Life-OS',
-        description: 'Private planner for 2027: Ick List, Vision Board, Tasks, Board, and Money.',
-        theme_color: '#14213D',
-        background_color: '#F7F9FC',
-        display: 'standalone',
-        start_url: '/today',
-        scope: '/',
-        icons: [
-          {
-            src: '/icons/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: '/icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-        ],
-      },
+      manifest: PWA_MANIFEST,
       workbox: {
         cleanupOutdatedCaches: true,
         skipWaiting: true,

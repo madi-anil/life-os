@@ -173,6 +173,12 @@
   - Added `UI_VARIANT_KEY` (`lifeos_ui_variant`), `UI_VARIANT_EVENT`, `getUiVariant`, `applyUiVariant`, and `setUiVariant` to `client/src/lib/utils.js` (keeping `userPreferencesUpdateSchema` unchanged so existing preference tests stay intact).
   - Wired `document.documentElement.dataset.ui` initialization and live event sync in `client/src/App.jsx`, and added the **"AI Studio XR UI (Optional Add-on)"** switch (`default: false`) inside `client/src/pages/Settings.jsx`.
   - Verified `npm run lint` (`0` errors), `npm run test:unit` (`22/22` files, `87/87` tests), `npm run build` (`92` PWA precache entries), and Playwright toggle/persistence/layout QA at `390×844` and `1440×900` in Light & Dark modes (`0` overflow, `0` console/page errors).
+- **Reference Merge Extras (Items 1–4 from `_ai_studio_ref/`):**
+  - **Morning Brief extras (`MorningBrief.jsx`, `useCircleVault.jsx`, `shared/morningBrief.js`):** Added `Today's Drop` / `Saved Library` tabs, **Save to Library / Saved ★** button (40-card cap), 👍/👎 ratings wired into `vaultState.prefs.likedTopics`/`dislikedTopics` passed to `generateMorningBrief`, `scenePrompt` display + **Copy Prompt** button, and **Build Local 3-Card Brief** button; kept Telugu (`te`) and Hindi (`hi`) locked.
+  - **Evening Wrap-Up extras (`EveningWrapUp.jsx`):** Added 4-card Daily Stats row + auto-pre-filled wins (merging live React Query hooks with `vaultState` fallback) and optional **"Auto-add to tomorrow's tasks"** checkbox (`Asia/Kolkata` `shiftDays(todayISO, 1)`).
+  - **PWA Manifest polish (`client/vite.config.js`):** Exported `PWA_MANIFEST` with `display_override`, 4 quick-jump shortcuts (`/today`, `/morning-brief`, `/tasks`, `/board`), `/pwa-192x192.png`, `/pwa-512x512.png`, and dedicated `/pwa-maskable-512x512.png` (`purpose: 'maskable'`).
+  - **Alarm & Snooze polish (`AlarmWatcher.jsx`, `SettingsCircleExtras.jsx`, `shared/reminders.js`):** Added configurable snooze duration (1–60 min) and repeat toggle on settings and ringing alarm banners persisted in `vaultState.prefs`, with `/pwa-192x192.png` notification icons.
+  - **Boundaries & Verification:** `Money.jsx`, `_ai_studio_ref/`, and `.env` untouched; `?qa=1` controls remain gated; `CirclePinGate.jsx` heading distinct from `<h1>Circle</h1>`; `npm run lint`, `ADMIN_PASSCODE=testsecret npm run test:unit` (`23/23` files, `97/97` tests), and `npm run build` (`92` PWA precache entries) verified.
 
 ## Next (Ready for Owner Review & Push)
 
@@ -191,3 +197,4 @@
 - **Not run in this environment (requires owner accounts/devices/live deployment):** live Render web service + Neon Postgres deploy, real Cloudflare Turnstile verification against prod keys, real Cloudinary upload against live credentials, live Redis cache benchmark against Render Key Value, real iPhone Safari (WebKit) wallpaper export test, `npm run smoke:live`, and live `k6` load run against Render.
 - **Explicit Waves 2–3 exclusions (do not build):** NO Gamified Rarity Badges, NO Week/Month Calendar views, NO `.ics` calendar import.
 - **Per Section 13 (do not build in v1):** load balancer / extra instances, job queue, circuit breaker library, OpenTelemetry, payments, microservices, AI features, Student/Athlete/Traveler modules, savings jar, chore wheel, Redis-backed rate limit counters.
+- **Reference Merge Items 5 and 6 (`_ai_studio_ref/`):** Explicitly skipped in this batch.
