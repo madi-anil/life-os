@@ -226,7 +226,7 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
                 fill="#F2A61D"
               />
             ))}
-            <circle cx="0" cy="0" r="4" fill="#14213D" />
+            <circle cx="0" cy="0" r="4" fill="var(--text)" />
           </g>
         </svg>
 

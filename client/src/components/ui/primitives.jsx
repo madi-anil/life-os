@@ -20,13 +20,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-[#F2A61D] text-[#14213D] hover:bg-[#DF9614]',
+        primary: 'bg-[#F2A61D] text-[var(--text)] hover:bg-[#DF9614]',
         secondary:
           'bg-[var(--surface-muted)] text-[var(--text)] border border-[var(--border)] hover:opacity-90',
         outline:
           'bg-transparent text-[var(--text)] border border-[var(--border)] hover:bg-[var(--surface-muted)]',
         ghost: 'bg-transparent text-[var(--text)] hover:bg-[var(--surface-muted)]',
-        leaf: 'bg-[#2F9E74] text-[#14213D] hover:bg-[#278A65]',
+        leaf: 'bg-[#2F9E74] text-[var(--text)] hover:bg-[#278A65]',
         danger: 'bg-[#D6455D] text-white hover:bg-[#BE3950]',
       },
       size: {
