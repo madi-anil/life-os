@@ -29,6 +29,8 @@ import { createLogsRouter } from './routes/logs.js';
 import { createMeRouter } from './routes/me.js';
 import { createWorkspaceRouter } from './routes/workspace.js';
 import { createTrackerRouter } from './routes/tracker.js';
+import { createBlueprintRouter } from './routes/blueprint.js';
+import { createWardrobeRouter } from './routes/wardrobe.js';
 import { verifyDbConnection } from './db.js';
 import { createCache } from './services/cache.js';
 
@@ -85,7 +87,14 @@ export function createApp({
   app.use(compression());
   app.use(createHttpLogger(logger));
   app.use(cookieParser());
-  app.use(express.json({ limit: config.maxBodyBytes }));
+  const defaultJsonParser = express.json({ limit: config.maxBodyBytes });
+  const wardrobeScanJsonParser = express.json({ limit: '512kb' });
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && req.path === '/api/wardrobe/scan-photo') {
+      return wardrobeScanJsonParser(req, res, next);
+    }
+    return defaultJsonParser(req, res, next);
+  });
 
   // Record 15-minute request, error and p95 metrics (skip lightweight /health probe).
   app.use((req, res, next) => {
@@ -225,6 +234,16 @@ export function createApp({
     '/tracker',
     ...protectedMiddlewares,
     createTrackerRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/blueprint',
+    ...protectedMiddlewares,
+    createBlueprintRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/wardrobe',
+    ...protectedMiddlewares,
+    createWardrobeRouter({ pool, config, requireAuth: passThroughAuth }),
   );
 
   // Unknown /api routes return JSON 404 before the SPA fallback.

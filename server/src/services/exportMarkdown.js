@@ -204,6 +204,56 @@ export function formatExportMarkdown(data) {
     }
   }
 
+  if (Array.isArray(data.wardrobe_items) && data.wardrobe_items.length > 0) {
+    section(lines, `Wardrobe Items (${data.wardrobe_items.length})`);
+    for (const item of data.wardrobe_items) {
+      const colors =
+        Array.isArray(item.colors) && item.colors.length > 0
+          ? ` · ${item.colors.map((c) => mdEscape(c)).join(', ')}`
+          : '';
+      const brand = item.brand ? ` · ${mdEscape(item.brand)}` : '';
+      const wears = Number(item.wear_count) || 0;
+      const price =
+        item.purchase_price !== null && item.purchase_price !== undefined
+          ? ` · ₹${mdEscape(item.purchase_price)}`
+          : '';
+      lines.push(
+        `- **${mdEscape(item.name)}** (${mdEscape(item.category)})${colors}${brand}${price} — ${wears} wears`,
+      );
+    }
+  }
+
+  if (Array.isArray(data.wardrobe_outfits) && data.wardrobe_outfits.length > 0) {
+    section(lines, `Wardrobe Outfits (${data.wardrobe_outfits.length})`);
+    for (const outfit of data.wardrobe_outfits) {
+      const count = Array.isArray(outfit.item_ids) ? outfit.item_ids.length : 0;
+      const note = outfit.notes ? ` — ${mdEscape(outfit.notes)}` : '';
+      lines.push(
+        `- **${mdEscape(outfit.name)}** (${mdEscape(outfit.occasion || 'casual')}, ${count} pieces)${note}`,
+      );
+    }
+  }
+
+  if (Array.isArray(data.wardrobe_plans) && data.wardrobe_plans.length > 0) {
+    section(lines, `Wardrobe Plans (${data.wardrobe_plans.length})`);
+    for (const plan of data.wardrobe_plans) {
+      const weather = plan.weather_tag ? ` (${mdEscape(plan.weather_tag)})` : '';
+      const state = plan.worn ? 'worn' : 'planned';
+      const count = Array.isArray(plan.item_ids) ? plan.item_ids.length : 0;
+      lines.push(`- **${mdEscape(plan.plan_date)}**${weather}: ${state}, ${count} pieces`);
+    }
+  }
+
+  if (Array.isArray(data.wardrobe_packing_lists) && data.wardrobe_packing_lists.length > 0) {
+    section(lines, `Wardrobe Packing Lists (${data.wardrobe_packing_lists.length})`);
+    for (const list of data.wardrobe_packing_lists) {
+      const itemCount = Array.isArray(list.items) ? list.items.length : 0;
+      lines.push(
+        `- **${mdEscape(list.title)}** — ${mdEscape(list.days)} days, ${mdEscape(list.weather || 'mild')} (${itemCount} items)`,
+      );
+    }
+  }
+
   lines.push('');
   return lines.join('\n');
 }

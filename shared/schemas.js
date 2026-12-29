@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidDateString } from './dates.js';
+import { WARDROBE_CATEGORIES, WARDROBE_SEASONS, WARDROBE_OCCASIONS } from './wardrobe.js';
 
 // Skip Zod's `new Function` JIT probe so strict CSPs without 'unsafe-eval' report zero violations.
 z.config({ jitless: true });
@@ -1130,3 +1131,158 @@ export const trackerConfigUpdateSchema = z
       d.mind !== undefined || d.body !== undefined || d.career !== undefined || d.ai !== undefined,
     { error: 'Provide at least one tracker area to update' },
   );
+
+// Stages 3 & 4: Private Wardrobe schemas
+const wardrobePriceSchema = z.preprocess(
+  parseDecimalInput,
+  z
+    .number({ error: 'Must be a valid price' })
+    .finite({ error: 'Must be a valid price' })
+    .min(0, { error: 'Price must be 0 or greater' })
+    .max(9999999.99, { error: 'Price is too large' })
+    .refine(hasAtMostTwoDecimals, { error: 'At most 2 decimal places' })
+    .transform((val) => Number(val.toFixed(2))),
+);
+
+const wardrobeWearCountSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Wear count must be a whole number' })
+    .int({ error: 'Wear count must be a whole number' })
+    .min(0, { error: 'Wear count must be 0 or greater' })
+    .max(100000, { error: 'Wear count is too large' }),
+);
+
+const safeWardrobeImageUrlSchema = z
+  .string()
+  .trim()
+  .max(1000, { error: 'Image URL must be 1000 characters or fewer' })
+  .refine(isSafeHttpsUrl, { error: 'Only https:// image URLs are allowed' });
+
+export const wardrobeItemCreateSchema = z.object({
+  id: uuidSchema.optional(),
+  name: z
+    .string({ error: 'Item name is required' })
+    .trim()
+    .min(1, { error: 'Item name is required' })
+    .max(120, { error: 'Item name must be 120 characters or fewer' }),
+  category: z.enum(WARDROBE_CATEGORIES, { error: 'Select a valid category' }),
+  color: z.string().trim().max(40).default(''),
+  brand: z.string().trim().max(80).default(''),
+  size: z.string().trim().max(40).default(''),
+  season: z.enum(WARDROBE_SEASONS, { error: 'Select a valid season' }).default('all'),
+  occasions: z.array(z.enum(WARDROBE_OCCASIONS)).max(WARDROBE_OCCASIONS.length).default([]),
+  purchase_price: wardrobePriceSchema.nullable().optional(),
+  wear_count: wardrobeWearCountSchema.optional().default(0),
+  last_worn_at: dateStringSchema.nullable().optional(),
+  notes: z.string().trim().max(1000).default(''),
+  image_url: safeWardrobeImageUrlSchema.nullable().optional(),
+  is_active: z.boolean().optional().default(true),
+});
+
+export const wardrobeItemUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    category: z.enum(WARDROBE_CATEGORIES).optional(),
+    color: z.string().trim().max(40).optional(),
+    brand: z.string().trim().max(80).optional(),
+    size: z.string().trim().max(40).optional(),
+    season: z.enum(WARDROBE_SEASONS).optional(),
+    occasions: z.array(z.enum(WARDROBE_OCCASIONS)).max(WARDROBE_OCCASIONS.length).optional(),
+    purchase_price: wardrobePriceSchema.nullable().optional(),
+    wear_count: wardrobeWearCountSchema.optional(),
+    last_worn_at: dateStringSchema.nullable().optional(),
+    notes: z.string().trim().max(1000).optional(),
+    image_url: safeWardrobeImageUrlSchema.nullable().optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
+
+export const wardrobeItemsBulkSchema = z.object({
+  items: z
+    .array(wardrobeItemCreateSchema)
+    .min(1, { error: 'Provide at least one item' })
+    .max(50, { error: 'Import at most 50 items at a time' }),
+});
+
+export const wardrobeOutfitCreateSchema = z.object({
+  id: uuidSchema.optional(),
+  name: z
+    .string({ error: 'Outfit name is required' })
+    .trim()
+    .min(1, { error: 'Outfit name is required' })
+    .max(120, { error: 'Outfit name must be 120 characters or fewer' }),
+  item_ids: z
+    .array(uuidSchema)
+    .min(1, { error: 'Select at least one item' })
+    .max(12, { error: 'An outfit can include at most 12 items' }),
+  occasion: z.enum(WARDROBE_OCCASIONS).optional().default('casual'),
+  season: z.enum(WARDROBE_SEASONS).optional().default('all'),
+  notes: z.string().trim().max(600).default(''),
+});
+
+export const wardrobePlanUpsertSchema = z.object({
+  plan_date: dateStringSchema,
+  item_ids: z.array(uuidSchema).max(12, { error: 'Select at most 12 items' }).default([]),
+  outfit_id: uuidSchema.nullable().optional(),
+  weather_tag: z.string().trim().max(40).nullable().optional(),
+  worn: z.boolean().optional(),
+  notes: z.string().trim().max(600).optional(),
+});
+
+export const wardrobePackingListCreateSchema = z.object({
+  id: uuidSchema.optional(),
+  title: z
+    .string({ error: 'Trip title is required' })
+    .trim()
+    .min(1, { error: 'Trip title is required' })
+    .max(120, { error: 'Trip title must be 120 characters or fewer' }),
+  days: z.preprocess(parseIntInput, z.number().int().min(1).max(30)).default(5),
+  weather: z.string().trim().max(40).default('mild'),
+  item_ids: z.array(uuidSchema).max(60).default([]),
+  packed_item_ids: z.array(uuidSchema).max(60).default([]),
+  checklist: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  notes: z.string().trim().max(1000).default(''),
+});
+
+export const wardrobePackingListUpdateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+    days: z.preprocess(parseIntInput, z.number().int().min(1).max(30)).optional(),
+    weather: z.string().trim().max(40).optional(),
+    item_ids: z.array(uuidSchema).max(60).optional(),
+    packed_item_ids: z.array(uuidSchema).max(60).optional(),
+    checklist: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
+
+export const wardrobeStylistRequestSchema = z.object({
+  prompt: z
+    .string({ error: 'Describe the occasion or vibe' })
+    .trim()
+    .min(1, { error: 'Describe the occasion or vibe' })
+    .max(400, { error: 'Prompt must be 400 characters or fewer' }),
+  weather: z.string().trim().max(40).optional().default('mild'),
+  occasion: z.enum(WARDROBE_OCCASIONS).optional(),
+  season: z.enum(WARDROBE_SEASONS).optional(),
+  locked_ids: z.array(uuidSchema).max(12).optional().default([]),
+});
+
+const COMPRESSED_IMAGE_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export const wardrobePhotoScanSchema = z.object({
+  imageDataUrl: z
+    .string({ error: 'Photo data is required' })
+    .trim()
+    .min(32, { error: 'Invalid photo data' })
+    .max(400000, { error: 'Compressed photo must be 400,000 characters or fewer' })
+    .regex(COMPRESSED_IMAGE_DATA_URL_RE, {
+      error: 'Use a compressed JPEG, PNG, or WebP base64 image data URL',
+    }),
+  hint: z.string().trim().max(160).optional().default(''),
+});

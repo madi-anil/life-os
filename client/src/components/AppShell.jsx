@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
+import { CloudUpload, RefreshCw, WifiOff } from 'lucide-react';
 import { Nav } from './Nav.jsx';
 import { CarryOverFlashcard } from './CarryOverFlashcard.jsx';
 import { QuickCaptureBar } from './QuickCaptureBar.jsx';
@@ -8,12 +9,31 @@ import { ReminderManager } from './ReminderManager.jsx';
 import { AlarmWatcher } from './AlarmWatcher.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
 import { subscribeSlowServer } from '../api/client.js';
+import {
+  flushOutbox,
+  getOfflineStatus,
+  initOfflineSync,
+  subscribeOfflineStatus,
+} from '../lib/offlineSync.js';
 
 export function AppShell({ user }) {
   const [slowServer, setSlowServer] = useState(false);
+  const [offlineStatus, setOfflineStatus] = useState(getOfflineStatus);
   const location = useLocation();
 
   useEffect(() => subscribeSlowServer(setSlowServer), []);
+
+  useEffect(() => {
+    const cleanupSync = initOfflineSync();
+    const unsubscribeStatus = subscribeOfflineStatus(setOfflineStatus);
+    return () => {
+      unsubscribeStatus();
+      cleanupSync();
+    };
+  }, []);
+
+  const showOfflineBadge = !offlineStatus.online || offlineStatus.pendingCount > 0;
+  const pendingLabel = `${offlineStatus.pendingCount} change${offlineStatus.pendingCount === 1 ? '' : 's'}`;
 
   return (
     <div className="flex min-h-screen w-full bg-[var(--bg)] text-[var(--text)]">
@@ -27,6 +47,50 @@ export function AppShell({ user }) {
             className="border-b border-[var(--border)] bg-[#F2A61D] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-sm font-medium text-[var(--text)]"
           >
             Warming up your circle...
+          </div>
+        )}
+
+        {showOfflineBadge && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 pb-2 text-center text-xs font-medium text-[var(--text)] sm:text-sm ${
+              slowServer ? 'pt-2' : 'pt-[max(0.5rem,env(safe-area-inset-top))]'
+            }`}
+          >
+            {!offlineStatus.online ? (
+              <>
+                <WifiOff className="h-4 w-4 shrink-0 text-[var(--marigold)]" aria-hidden="true" />
+                <span>
+                  {offlineStatus.pendingCount > 0
+                    ? `Offline — ${pendingLabel} queued to sync`
+                    : 'Offline — showing saved data'}
+                </span>
+              </>
+            ) : offlineStatus.syncing ? (
+              <>
+                <RefreshCw
+                  className="h-4 w-4 shrink-0 animate-spin text-[var(--leaf-text)]"
+                  aria-hidden="true"
+                />
+                <span>Syncing {pendingLabel}…</span>
+              </>
+            ) : (
+              <>
+                <CloudUpload
+                  className="h-4 w-4 shrink-0 text-[var(--marigold)]"
+                  aria-hidden="true"
+                />
+                <span>{pendingLabel} pending sync</span>
+                <button
+                  type="button"
+                  onClick={() => void flushOutbox()}
+                  className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] hover:opacity-90 cursor-pointer"
+                >
+                  Sync now
+                </button>
+              </>
+            )}
           </div>
         )}
 

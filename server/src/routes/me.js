@@ -40,7 +40,13 @@ export function createMeRouter({ pool, config, requireAuth }) {
         throw new AppError(404, 'User not found');
       }
 
-      const current = normalizeUserPreferences(existingRes.rows[0].preferences);
+      const rawPrefs =
+        existingRes.rows[0].preferences &&
+        typeof existingRes.rows[0].preferences === 'object' &&
+        !Array.isArray(existingRes.rows[0].preferences)
+          ? existingRes.rows[0].preferences
+          : {};
+      const current = normalizeUserPreferences(rawPrefs);
       const nextWater = body.waterReminder
         ? { ...current.waterReminder, ...body.waterReminder }
         : current.waterReminder;
@@ -59,11 +65,20 @@ export function createMeRouter({ pool, config, requireAuth }) {
         ? { ...DEFAULT_DIARY_PREFERENCES, ...(current.diary || {}), ...body.diary }
         : current.diary;
 
-      const merged = normalizeUserPreferences({
-        waterReminder: nextWater,
-        bathReminder: nextBath,
-        ...(nextDiary ? { diary: nextDiary } : {}),
-      });
+      const preserved = {};
+      for (const [key, value] of Object.entries(rawPrefs)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        preserved[key] = value;
+      }
+
+      const merged = {
+        ...preserved,
+        ...normalizeUserPreferences({
+          waterReminder: nextWater,
+          bathReminder: nextBath,
+          ...(nextDiary ? { diary: nextDiary } : {}),
+        }),
+      };
 
       const { rows } = await client.query(
         `UPDATE users SET preferences = $1::jsonb WHERE id = $2
@@ -175,6 +190,10 @@ export function createMeRouter({ pool, config, requireAuth }) {
       workspaceFormsRes,
       yearTrackerEntriesRes,
       yearTrackerConfigsRes,
+      wardrobeItemsRes,
+      wardrobeOutfitsRes,
+      wardrobePlansRes,
+      wardrobePackingListsRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
@@ -287,6 +306,28 @@ export function createMeRouter({ pool, config, requireAuth }) {
            FROM year_tracker_configs WHERE user_id = $1 ORDER BY year ASC`,
         [userId],
       ),
+      pool.query(
+        `SELECT id, name, category, colors, seasons, occasions, brand,
+                purchase_price::text AS purchase_price, wear_count, last_worn_at,
+                local_image_id, favorite, notes, created_at
+           FROM wardrobe_items WHERE user_id = $1 ORDER BY created_at DESC, id DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, name, item_ids, occasion, notes, layout, created_at
+           FROM wardrobe_outfits WHERE user_id = $1 ORDER BY created_at DESC, id DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, plan_date, outfit_id, item_ids, weather_tag, worn
+           FROM wardrobe_plans WHERE user_id = $1 ORDER BY plan_date DESC, id DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, days, weather, items, created_at
+           FROM wardrobe_packing_lists WHERE user_id = $1 ORDER BY created_at DESC, id DESC`,
+        [userId],
+      ),
     ]);
 
     const profile = userRes.rows[0]
@@ -321,6 +362,10 @@ export function createMeRouter({ pool, config, requireAuth }) {
       workspace_forms: workspaceFormsRes.rows,
       year_tracker_entries: yearTrackerEntriesRes.rows,
       year_tracker_configs: yearTrackerConfigsRes.rows,
+      wardrobe_items: wardrobeItemsRes.rows,
+      wardrobe_outfits: wardrobeOutfitsRes.rows,
+      wardrobe_plans: wardrobePlansRes.rows,
+      wardrobe_packing_lists: wardrobePackingListsRes.rows,
     };
 
     if (rawFormat === 'md') {
