@@ -1,7 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, ImagePlus, Save, Smile, Sparkles, Trash2, Type } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  ImagePlus,
+  RefreshCw,
+  Save,
+  Smile,
+  Sparkles,
+  Star,
+  Trash2,
+  Type,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { DEFAULT_VISION_CATEGORIES, DEFAULT_VISION_YEAR, WALLPAPER_MODES } from '@life-os/shared';
+import {
+  DEFAULT_VISION_CATEGORIES,
+  DEFAULT_VISION_YEAR,
+  VISION_STUDIO_MODES,
+  buildBonusBoardPrompt,
+  buildMasterImagePrompt,
+  getVisionTemplateById,
+} from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useSaveVision, useVision } from '../hooks/useQueries.js';
 import { ErrorState, VisionSkeleton } from '../components/states/States.jsx';
@@ -22,6 +42,11 @@ export default function VisionBoard() {
   const [activeBoardId, setActiveBoardId] = useState(null);
   const [activeBoardMeta, setActiveBoardMeta] = useState(null);
   const [savingMulti, setSavingMulti] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [masterImagePrompt, setMasterImagePrompt] = useState('');
+  const [northStar, setNorthStar] = useState({});
+  const [boardProfile, setBoardProfile] = useState([]);
+  const [styleLine, setStyleLine] = useState('');
 
   const [anchorQuote, setAnchorQuote] = useState('');
   const [categories, setCategories] = useState(DEFAULT_VISION_CATEGORIES);
@@ -65,11 +90,17 @@ export default function VisionBoard() {
       title: board.title,
       template_id: board.template_id,
       palette: board.palette || {},
+      north_star: board.north_star || {},
+      style_line: board.style_line || '',
     });
     setAnchorQuote(board.anchor_quote || '');
     setCategories(nextAreas);
     setActiveCatId(nextAreas[0].id);
-    if (board.wallpaper_mode && WALLPAPER_MODES.includes(board.wallpaper_mode)) {
+    setBoardProfile(Array.isArray(board.profile) ? board.profile : []);
+    setNorthStar(board.north_star || {});
+    setStyleLine(board.style_line || '');
+    setMasterImagePrompt(board.master_image_prompt || '');
+    if (board.wallpaper_mode && VISION_STUDIO_MODES.includes(board.wallpaper_mode)) {
       setWallpaperMode(board.wallpaper_mode);
     }
     setDirty(false);
@@ -88,7 +119,13 @@ export default function VisionBoard() {
             title: refreshed.title,
             template_id: refreshed.template_id,
             palette: refreshed.palette || {},
+            north_star: refreshed.north_star || {},
+            style_line: refreshed.style_line || '',
           });
+          setBoardProfile(Array.isArray(refreshed.profile) ? refreshed.profile : []);
+          setNorthStar(refreshed.north_star || {});
+          setStyleLine(refreshed.style_line || '');
+          setMasterImagePrompt(refreshed.master_image_prompt || '');
         }
       }
     },
@@ -133,6 +170,9 @@ export default function VisionBoard() {
         vision: visionSnapshot,
         orientation: previewOrientation,
         mode: wallpaperMode,
+        boardMeta: activeBoardMeta
+          ? { ...activeBoardMeta, north_star: northStar }
+          : { north_star: northStar },
       }).catch(() => {
         if (!cancelled) {
           // Ignore preview render glitches during rapid edits
@@ -144,7 +184,7 @@ export default function VisionBoard() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [visionSnapshot, previewOrientation, wallpaperMode]);
+  }, [visionSnapshot, previewOrientation, wallpaperMode, activeBoardMeta, northStar]);
 
   if (visionQuery.isLoading) return <VisionSkeleton />;
   if (visionQuery.isError) {
@@ -189,13 +229,20 @@ export default function VisionBoard() {
           anchor_quote: anchorQuote.trim(),
           areas: categories,
           wallpaper_mode: wallpaperMode,
+          profile: boardProfile,
+          north_star: northStar,
+          style_line: styleLine,
+          master_image_prompt: masterImagePrompt,
         });
         if (res?.board) {
           setActiveBoardMeta({
             title: res.board.title,
             template_id: res.board.template_id,
             palette: res.board.palette || {},
+            north_star: res.board.north_star || {},
+            style_line: res.board.style_line || '',
           });
+          setMasterImagePrompt(res.board.master_image_prompt || masterImagePrompt);
         }
         setDirty(false);
         toast.success('Vision board saved');
@@ -298,14 +345,24 @@ export default function VisionBoard() {
 
   async function handleExport(orientation) {
     setExporting(orientation);
+    const labelMap = {
+      portrait: '1320×2868',
+      iphone: '1290×2796',
+      android: '1080×1920',
+      landscape: '1920×1080',
+      a2: '4961×7016 A2',
+    };
     try {
       const result = await exportWallpaperPng({
         vision: visionSnapshot,
         orientation,
         mode: wallpaperMode,
+        boardMeta: activeBoardMeta
+          ? { ...activeBoardMeta, north_star: northStar }
+          : { north_star: northStar },
       });
       if (!result.cancelled) {
-        toast.success(`Exported ${orientation === 'portrait' ? '1320×2868' : '1920×1080'} PNG`);
+        toast.success(`Exported ${labelMap[orientation] || orientation} PNG`);
       }
     } catch (err) {
       toast.error(err.message || 'Could not export wallpaper');
@@ -314,13 +371,49 @@ export default function VisionBoard() {
     }
   }
 
+  function handleRefreshPrompt() {
+    const tpl = getVisionTemplateById(activeBoardMeta?.template_id);
+    const nextPrompt = buildMasterImagePrompt({
+      template: { ...tpl, palette: activeBoardMeta?.palette || tpl.palette },
+      anchorQuote: anchorQuote.trim(),
+      profile: boardProfile,
+      northStar,
+      styleLine: styleLine || undefined,
+    });
+    setMasterImagePrompt(nextPrompt);
+    setDirty(true);
+    toast.success('Prompt refreshed from board — tap Save to persist.');
+  }
+
+  async function handleCopyText(text, label) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(label);
+    } catch {
+      toast.error('Could not copy automatically — select the text manually.');
+    }
+  }
+
+  function handleSetNorthStarImage(url, caption) {
+    setNorthStar((prev) => ({
+      ...prev,
+      imageUrl: url,
+      sceneTitle: caption || prev.sceneTitle || 'North Star',
+    }));
+    setWallpaperMode('north-star');
+    setDirty(true);
+    toast.success('Set as North Star center image! Tap Save board to keep.');
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Vision Board</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Three focus areas for 2027. Save changes and export wallpapers.
+            {categories.length} focus area{categories.length === 1 ? '' : 's'} for 2027. Save
+            changes and export wallpapers.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -443,7 +536,7 @@ export default function VisionBoard() {
         </div>
 
         <div role="tablist" aria-label="Wallpaper mode" className="mt-4 flex flex-wrap gap-2">
-          {WALLPAPER_MODES.map((mode) => {
+          {VISION_STUDIO_MODES.map((mode) => {
             const active = wallpaperMode === mode;
             return (
               <button
@@ -463,6 +556,94 @@ export default function VisionBoard() {
             );
           })}
         </div>
+
+        {/* Additional Step 5 Multi-Size Exports */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[var(--text-muted)]">More export sizes:</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleExport('iphone')}
+            disabled={Boolean(exporting)}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {exporting === 'iphone' ? 'Exporting…' : 'iPhone 1290×2796'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleExport('android')}
+            disabled={Boolean(exporting)}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {exporting === 'android' ? 'Exporting…' : 'Phone 1080×1920'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleExport('a2')}
+            disabled={Boolean(exporting)}
+            title="Best exported on desktop browsers"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {exporting === 'a2' ? 'Rendering A2…' : 'A2 Print 4961×7016'}
+          </Button>
+        </div>
+
+        {activeBoardMeta && (
+          <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+            <button
+              type="button"
+              onClick={() => setPromptOpen((p) => !p)}
+              className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-semibold text-[var(--text)] cursor-pointer"
+            >
+              <span>9:16 AI Image Prompt &amp; Step 5 Guide</span>
+              {promptOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            {promptOpen && (
+              <div className="mt-2 space-y-2.5 border-t border-[var(--border)] pt-3">
+                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--text-muted)]">
+                  {masterImagePrompt ||
+                    'No saved prompt yet — click "Refresh Prompt from Board" or use AI Coach.'}
+                </pre>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!masterImagePrompt}
+                    onClick={() => handleCopyText(masterImagePrompt, '9:16 prompt copied!')}
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copy 9:16 Prompt
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={handleRefreshPrompt}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Refresh Prompt from Board
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      handleCopyText(
+                        buildBonusBoardPrompt({
+                          quote: anchorQuote || 'Make 2027 yours.',
+                          style:
+                            activeBoardMeta?.template_id === 'near-black-editorial'
+                              ? 'near-black'
+                              : 'editorial',
+                        }),
+                        'Step 5 arrange prompt copied!',
+                      )
+                    }
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copy Step 5 Arrange Prompt
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-4 flex justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
           <canvas
@@ -568,14 +749,25 @@ export default function VisionBoard() {
                 </button>
 
                 {item.type === 'image' && (
-                  <div className="aspect-square w-full overflow-hidden rounded-lg bg-[var(--surface)]">
-                    <img
-                      src={cloudinaryOptimizedUrl(item.content, 600)}
-                      alt={item.caption || 'Vision board image'}
-                      loading="lazy"
-                      crossOrigin="anonymous"
-                      className="h-full w-full object-cover"
-                    />
+                  <div className="space-y-2">
+                    <div className="aspect-square w-full overflow-hidden rounded-lg bg-[var(--surface)]">
+                      <img
+                        src={cloudinaryOptimizedUrl(item.content, 600)}
+                        alt={item.caption || 'Vision board image'}
+                        loading="lazy"
+                        crossOrigin="anonymous"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={northStar?.imageUrl === item.content ? 'primary' : 'outline'}
+                      className="w-full"
+                      onClick={() => handleSetNorthStarImage(item.content, item.caption)}
+                    >
+                      <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                      {northStar?.imageUrl === item.content ? 'North Star Center' : 'Set as North Star'}
+                    </Button>
                   </div>
                 )}
 

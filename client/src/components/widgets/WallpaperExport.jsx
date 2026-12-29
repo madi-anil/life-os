@@ -1,9 +1,12 @@
-import { WALLPAPER_MODES, dayOfYear2027, getSeason, getSkyBand } from '@life-os/shared';
+import { VISION_STUDIO_MODES, dayOfYear2027, getSeason, getSkyBand } from '@life-os/shared';
 import { cloudinaryOptimizedUrl } from '../../lib/utils.js';
 
 export const WALLPAPER_DIMENSIONS = {
   portrait: { width: 1320, height: 2868 },
+  iphone: { width: 1290, height: 2796 },
+  android: { width: 1080, height: 1920 },
   landscape: { width: 1920, height: 1080 },
+  a2: { width: 4961, height: 7016 },
 };
 
 // Middle 60% vertical safe zone for 1320x2868 portrait wallpapers:
@@ -20,6 +23,7 @@ export const WALLPAPER_MODE_LABELS = {
   collage: 'Vision Collage',
   dots: '365-Day Grid',
   hybrid: 'Hybrid',
+  'north-star': 'North Star Grid',
 };
 
 const BAND_COLORS = {
@@ -30,10 +34,179 @@ const BAND_COLORS = {
 };
 
 const DISPLAY_FONT = '"Bricolage Grotesque", system-ui, -apple-system, sans-serif';
+const SERIF_FONT = 'Georgia, "Times New Roman", serif';
 const SANS_FONT = 'Figtree, system-ui, -apple-system, sans-serif';
 
 function normalizeMode(mode) {
-  return WALLPAPER_MODES.includes(mode) ? mode : 'collage';
+  return VISION_STUDIO_MODES.includes(mode) ? mode : 'collage';
+}
+
+function getDimensionsForPreset(presetOrOrientation) {
+  return WALLPAPER_DIMENSIONS[presetOrOrientation] || WALLPAPER_DIMENSIONS.portrait;
+}
+
+function drawNorthStarGrid(
+  ctx,
+  { width, height, vision, categories, imagesByUrl, boardMeta },
+) {
+  const isWide = width > height;
+  const bg =
+    boardMeta?.template_id === 'near-black-editorial'
+      ? boardMeta?.palette?.background || '#0B0D12'
+      : '#0B0D12';
+  const tileBg = '#141720';
+  const accent = boardMeta?.palette?.accent || '#D8C39E';
+  const textLight = '#F4F1EA';
+  const textMuted = 'rgba(244, 241, 234, 0.72)';
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+
+  const scale = width / 1290;
+  const padX = Math.round((isWide ? 96 : 56) * (isWide ? width / 1920 : scale));
+  const topSpace = isWide ? Math.round(height * 0.08) : Math.round(height * 0.2);
+  const bottomQuoteSpace = isWide ? Math.round(height * 0.12) : Math.round(height * 0.1);
+  const gap = Math.max(8, Math.round(14 * (isWide ? width / 1920 : scale)));
+  const radius = Math.max(6, Math.round(14 * (isWide ? width / 1920 : scale)));
+
+  const gridX = padX;
+  const gridY = topSpace;
+  const gridW = width - padX * 2;
+  const gridH = height - topSpace - bottomQuoteSpace;
+
+  // Gather tiles from all focus areas (no 3-area truncation!)
+  const allItems = categories.flatMap((cat) =>
+    (cat.items || []).map((item) => ({ ...item, areaName: cat.name })),
+  );
+  const images = allItems.filter((i) => i.type === 'image');
+  const texts = allItems.filter((i) => i.type !== 'image');
+  const ordered = [...images, ...texts];
+
+  // North Star hero = explicitly picked north_star image/title, else first image or anchor quote
+  const nsInfo = boardMeta?.north_star || {};
+  const heroImg = nsInfo.imageUrl ? imagesByUrl.get(nsInfo.imageUrl) : images[0] ? imagesByUrl.get(images[0].content) : null;
+  const surroundItems = ordered.filter((it) => !nsInfo.imageUrl || it.content !== nsInfo.imageUrl);
+  if (!nsInfo.imageUrl && images[0]) {
+    const idx = surroundItems.indexOf(images[0]);
+    if (idx !== -1) surroundItems.splice(idx, 1);
+  }
+
+  // 4x5 or 3x3 layout with central 2x2 hero (~4x larger than each surrounding tile)
+  const cols = isWide ? 6 : 4;
+  const rows = isWide ? 3 : 4;
+  const cellW = (gridW - gap * (cols - 1)) / cols;
+  const cellH = (gridH - gap * (rows - 1)) / rows;
+
+  const heroColStart = isWide ? 2 : 1;
+  const heroRowStart = isWide ? 0 : 1;
+  const heroColSpan = 2;
+  const heroRowSpan = 2;
+
+  const heroX = gridX + heroColStart * (cellW + gap);
+  const heroY = gridY + heroRowStart * (cellH + gap);
+  const heroW = cellW * heroColSpan + gap * (heroColSpan - 1);
+  const heroH = cellH * heroRowSpan + gap * (heroRowSpan - 1);
+
+  // Fill surrounding grid slots
+  let sIdx = 0;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const insideHero =
+        c >= heroColStart &&
+        c < heroColStart + heroColSpan &&
+        r >= heroRowStart &&
+        r < heroRowStart + heroRowSpan;
+      if (insideHero) continue;
+
+      const tx = gridX + c * (cellW + gap);
+      const ty = gridY + r * (cellH + gap);
+      const item = surroundItems[sIdx++];
+
+      drawRoundedRectPath(ctx, tx, ty, cellW, cellH, radius);
+      ctx.fillStyle = tileBg;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(244, 241, 234, 0.08)';
+      ctx.stroke();
+
+      if (!item) continue;
+      if (item.type === 'image') {
+        const img = imagesByUrl.get(item.content);
+        if (img) {
+          drawCoverImage(ctx, img, tx, ty, cellW, cellH, radius);
+          continue;
+        }
+      }
+      ctx.save();
+      drawRoundedRectPath(ctx, tx, ty, cellW, cellH, radius);
+      ctx.clip();
+      ctx.textBaseline = 'top';
+      const fontPx = Math.max(12, Math.round(Math.min(cellW, cellH) * 0.1));
+      ctx.fillStyle = item.type === 'sticker' ? accent : textLight;
+      ctx.font = `600 ${fontPx}px ${SANS_FONT}`;
+      const lines = wrapTextLines(ctx, item.content || item.areaName, cellW - 20, 4);
+      lines.forEach((line, li) => {
+        ctx.fillText(line, tx + 10, ty + 14 + li * (fontPx * 1.35));
+      });
+      ctx.restore();
+    }
+  }
+
+  // Draw central North Star hero (~4x larger)
+  if (heroImg) {
+    drawCoverImage(ctx, heroImg, heroX, heroY, heroW, heroH, radius * 1.2);
+    ctx.save();
+    drawRoundedRectPath(ctx, heroX, heroY, heroW, heroH, radius * 1.2);
+    ctx.lineWidth = Math.max(2, Math.round(3 * (isWide ? width / 1920 : scale)));
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.save();
+    drawRoundedRectPath(ctx, heroX, heroY, heroW, heroH, radius * 1.2);
+    const grad = ctx.createLinearGradient(heroX, heroY, heroX + heroW, heroY + heroH);
+    grad.addColorStop(0, '#1B2130');
+    grad.addColorStop(1, '#10131A');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, Math.round(2 * (isWide ? width / 1920 : scale)));
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+
+    const labelPx = Math.max(14, Math.round(heroW * 0.042));
+    const titlePx = Math.max(22, Math.round(heroW * 0.088));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = accent;
+    ctx.font = `600 ${labelPx}px ${SANS_FONT}`;
+    ctx.fillText('2027 · NORTH STAR', heroX + heroW / 2, heroY + heroH * 0.34);
+
+    ctx.fillStyle = textLight;
+    ctx.font = `400 ${titlePx}px ${SERIF_FONT}`;
+    const heroTitle = nsInfo.sceneTitle || vision?.anchor_quote || '2027';
+    const heroLines = wrapTextLines(ctx, heroTitle, heroW * 0.84, 3);
+    const lh = titlePx * 1.25;
+    const startY = heroY + heroH * 0.56 - ((heroLines.length - 1) * lh) / 2;
+    heroLines.forEach((line, li) => {
+      ctx.fillText(line, heroX + heroW / 2, startY + li * lh);
+    });
+    ctx.restore();
+  }
+
+  // Subtle small serif caption underneath the grid
+  const quoteText = String(vision?.anchor_quote || nsInfo.quote || 'Make 2027 yours.').trim();
+  const quotePx = Math.max(18, Math.round(28 * (isWide ? width / 1920 : scale)));
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textMuted;
+  ctx.font = `italic 400 ${quotePx}px ${SERIF_FONT}`;
+  const captionY = gridY + gridH + bottomQuoteSpace * 0.45;
+  const captionLines = wrapTextLines(ctx, quoteText, gridW * 0.9, 2);
+  captionLines.forEach((line, li) => {
+    ctx.fillText(line, width / 2, captionY + li * quotePx * 1.3);
+  });
+  ctx.restore();
 }
 
 function drawRoundedRectPath(ctx, x, y, width, height, radius) {
@@ -542,13 +715,11 @@ function drawVisionStrip(
 
 export async function renderWallpaperToCanvas(
   canvas,
-  { vision, orientation = 'portrait', mode = 'collage', now = new Date() },
+  { vision, orientation = 'portrait', mode = 'collage', boardMeta = null, now = new Date() },
 ) {
   const activeMode = normalizeMode(mode);
-  const isPortrait = orientation === 'portrait';
-  const { width, height } = isPortrait
-    ? WALLPAPER_DIMENSIONS.portrait
-    : WALLPAPER_DIMENSIONS.landscape;
+  const { width, height } = getDimensionsForPreset(orientation);
+  const isPortrait = height >= width;
 
   canvas.width = width;
   canvas.height = height;
@@ -566,14 +737,43 @@ export async function renderWallpaperToCanvas(
     }
   }
 
+  // Render up to 6 focus areas (fixes prior slice(0, 3) truncation for 4-area templates!).
+  const categories = (vision?.categories || vision?.areas || []).slice(0, 6);
+  const needsImages =
+    activeMode === 'collage' || activeMode === 'hybrid' || activeMode === 'north-star';
+  const candidateUrls = needsImages
+    ? [
+        ...categories
+          .flatMap((cat) => cat.items || [])
+          .filter((item) => item?.type === 'image' && item?.content)
+          .map((item) => item.content),
+        ...(boardMeta?.north_star?.imageUrl ? [boardMeta.north_star.imageUrl] : []),
+      ]
+    : [];
+  const uniqueImageUrls = [...new Set(candidateUrls)];
+
+  const loadedImages = await Promise.all(
+    uniqueImageUrls.map(async (url) => [url, await loadCorsImage(url)]),
+  );
+  const imagesByUrl = new Map(loadedImages);
+
+  if (activeMode === 'north-star') {
+    drawNorthStarGrid(ctx, { width, height, vision, categories, imagesByUrl, boardMeta });
+    return;
+  }
+
   const band = getSkyBand(now, 'Asia/Kolkata');
   const season = getSeason(now, 'Asia/Kolkata');
   const dayInfo = dayOfYear2027(now, 'Asia/Kolkata');
   const palette = BAND_COLORS[band] || BAND_COLORS.night;
   const textColor = palette.darkText ? 'rgba(20, 33, 61, 1)' : '#F7F9FC';
   const mutedTextColor = palette.darkText ? 'rgba(20, 33, 61, 0.8)' : 'rgba(247, 249, 252, 0.85)';
+  const displayFont =
+    boardMeta?.template_id === 'soft-scrapbook' || boardMeta?.template_id === 'near-black-editorial'
+      ? SERIF_FONT
+      : DISPLAY_FONT;
 
-  // Full-bleed seasonal sky gradient across entire canvas
+  // Full-bleed seasonal sky gradient across entire canvas (tinted subtly by board palette when present)
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
   skyGrad.addColorStop(0, palette.stops[0]);
   skyGrad.addColorStop(1, palette.stops[1]);
@@ -582,26 +782,17 @@ export async function renderWallpaperToCanvas(
 
   drawSeasonalSkyAccent(ctx, { width, height, season, darkText: palette.darkText });
 
-  const categories = (vision?.categories || []).slice(0, 3);
-  const needsImages = activeMode === 'collage' || activeMode === 'hybrid';
-  const uniqueImageUrls = needsImages
-    ? [
-        ...new Set(
-          categories
-            .flatMap((cat) => cat.items || [])
-            .filter((item) => item?.type === 'image' && item?.content)
-            .map((item) => item.content),
-        ),
-      ]
-    : [];
-
-  const loadedImages = await Promise.all(
-    uniqueImageUrls.map(async (url) => [url, await loadCorsImage(url)]),
-  );
-  const imagesByUrl = new Map(loadedImages);
-
   ctx.textBaseline = 'top';
   const dayFooterText = formatDayProgressLabel(dayInfo);
+
+  // Normalize coordinate system to 1320x2868 (portrait) or 1920x1080 (landscape)
+  // so 1290x2796, 1080x1920, and 4961x7016 A2 exports scale cleanly with zero clipping.
+  const baseW = isPortrait ? 1320 : 1920;
+  const baseH = isPortrait ? 2868 : 1080;
+  const sx = width / baseW;
+  const sy = height / baseH;
+  ctx.save();
+  ctx.scale(sx, sy);
 
   if (isPortrait) {
     // Strictly inside middle 60% vertical safe zone: y = 574..2294
@@ -623,7 +814,7 @@ export async function renderWallpaperToCanvas(
     ctx.fillText(eyebrow, safeX, safeTop);
 
     ctx.fillStyle = textColor;
-    ctx.font = `700 ${activeMode === 'collage' ? 60 : 54}px ${DISPLAY_FONT}`;
+    ctx.font = `700 ${activeMode === 'collage' ? 60 : 54}px ${displayFont}`;
     const quoteLines = wrapTextLines(ctx, vision?.anchor_quote || 'Make 2027 yours.', safeW, 2);
     const quoteLineStep = activeMode === 'collage' ? 70 : 64;
     quoteLines.forEach((line, idx) => {
@@ -639,21 +830,42 @@ export async function renderWallpaperToCanvas(
     if (activeMode === 'collage') {
       if (categories.length > 0 && bodyTotalH > 120) {
         const cardGap = 24;
-        const cardH = Math.floor(
-          (bodyTotalH - cardGap * (categories.length - 1)) / categories.length,
-        );
-        categories.forEach((cat, idx) => {
-          drawCategoryCard(ctx, {
-            cat,
-            x: safeX,
-            y: bodyTop + idx * (cardH + cardGap),
-            width: safeW,
-            height: cardH,
-            darkText: palette.darkText,
-            imagesByUrl,
-            isPortrait: true,
+        if (categories.length >= 4) {
+          const cols = 2;
+          const rows = Math.ceil(categories.length / cols);
+          const cardW = Math.floor((safeW - cardGap) / cols);
+          const cardH = Math.floor((bodyTotalH - cardGap * (rows - 1)) / rows);
+          categories.forEach((cat, idx) => {
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            drawCategoryCard(ctx, {
+              cat,
+              x: safeX + col * (cardW + cardGap),
+              y: bodyTop + row * (cardH + cardGap),
+              width: cardW,
+              height: cardH,
+              darkText: palette.darkText,
+              imagesByUrl,
+              isPortrait: true,
+            });
           });
-        });
+        } else {
+          const cardH = Math.floor(
+            (bodyTotalH - cardGap * (categories.length - 1)) / categories.length,
+          );
+          categories.forEach((cat, idx) => {
+            drawCategoryCard(ctx, {
+              cat,
+              x: safeX,
+              y: bodyTop + idx * (cardH + cardGap),
+              width: safeW,
+              height: cardH,
+              darkText: palette.darkText,
+              imagesByUrl,
+              isPortrait: true,
+            });
+          });
+        }
       }
     } else if (activeMode === 'dots') {
       draw365DotGrid(ctx, {
@@ -706,7 +918,7 @@ export async function renderWallpaperToCanvas(
       safeX,
       footerY + 8,
     );
-    ctx.font = `700 24px ${DISPLAY_FONT}`;
+    ctx.font = `700 24px ${displayFont}`;
     const rightLabel = activeMode === 'collage' ? '2027' : 'Drop the icks · Do today';
     const rightWidth = ctx.measureText(rightLabel).width;
     ctx.fillText(rightLabel, safeX + safeW - rightWidth, footerY + 8);
@@ -714,7 +926,7 @@ export async function renderWallpaperToCanvas(
     // 1920x1080 landscape layout
     const padX = 80;
     const padY = 64;
-    const contentW = width - padX * 2;
+    const contentW = baseW - padX * 2;
 
     const eyebrow =
       activeMode === 'dots'
@@ -728,32 +940,53 @@ export async function renderWallpaperToCanvas(
     ctx.fillText(eyebrow, padX, padY);
 
     ctx.fillStyle = textColor;
-    ctx.font = `700 52px ${DISPLAY_FONT}`;
+    ctx.font = `700 52px ${displayFont}`;
     const quoteLines = wrapTextLines(ctx, vision?.anchor_quote || 'Make 2027 yours.', contentW, 2);
     quoteLines.forEach((line, idx) => {
       ctx.fillText(line, padX, padY + 36 + idx * 60);
     });
 
     const bodyTop = padY + 36 + Math.max(1, quoteLines.length) * 60 + 26;
-    const footerY = height - padY - 30;
+    const footerY = baseH - padY - 30;
     const bodyH = footerY - 26 - bodyTop;
 
     if (activeMode === 'collage') {
       if (categories.length > 0 && bodyH > 120) {
-        const colGap = 32;
-        const colW = Math.floor((contentW - colGap * (categories.length - 1)) / categories.length);
-        categories.forEach((cat, idx) => {
-          drawCategoryCard(ctx, {
-            cat,
-            x: padX + idx * (colW + colGap),
-            y: bodyTop,
-            width: colW,
-            height: bodyH,
-            darkText: palette.darkText,
-            imagesByUrl,
-            isPortrait: false,
+        const colGap = 28;
+        if (categories.length >= 4) {
+          const cols = Math.ceil(categories.length / 2);
+          const rows = 2;
+          const cardW = Math.floor((contentW - colGap * (cols - 1)) / cols);
+          const cardH = Math.floor((bodyH - colGap) / rows);
+          categories.forEach((cat, idx) => {
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            drawCategoryCard(ctx, {
+              cat,
+              x: padX + col * (cardW + colGap),
+              y: bodyTop + row * (cardH + colGap),
+              width: cardW,
+              height: cardH,
+              darkText: palette.darkText,
+              imagesByUrl,
+              isPortrait: false,
+            });
           });
-        });
+        } else {
+          const colW = Math.floor((contentW - colGap * (categories.length - 1)) / categories.length);
+          categories.forEach((cat, idx) => {
+            drawCategoryCard(ctx, {
+              cat,
+              x: padX + idx * (colW + colGap),
+              y: bodyTop,
+              width: colW,
+              height: bodyH,
+              darkText: palette.darkText,
+              imagesByUrl,
+              isPortrait: false,
+            });
+          });
+        }
       }
     } else if (activeMode === 'dots') {
       draw365DotGrid(ctx, {
@@ -805,11 +1038,12 @@ export async function renderWallpaperToCanvas(
       padX,
       footerY,
     );
-    ctx.font = `700 22px ${DISPLAY_FONT}`;
+    ctx.font = `700 22px ${displayFont}`;
     const rightLabel = activeMode === 'collage' ? '2027' : 'Drop the icks · Do today';
     const rightWidth = ctx.measureText(rightLabel).width;
     ctx.fillText(rightLabel, padX + contentW - rightWidth, footerY);
   }
+  ctx.restore();
 }
 
 function triggerBlobDownload(blob, filename) {
@@ -826,17 +1060,35 @@ function triggerBlobDownload(blob, filename) {
   }
 }
 
-export async function exportWallpaperPng({ vision, orientation = 'portrait', mode = 'collage' }) {
+export async function exportWallpaperPng({
+  vision,
+  orientation = 'portrait',
+  mode = 'collage',
+  boardMeta = null,
+}) {
   const activeMode = normalizeMode(mode);
+  const dims = getDimensionsForPreset(orientation);
   const canvas = document.createElement('canvas');
   let blob;
 
   try {
-    await renderWallpaperToCanvas(canvas, { vision, orientation, mode: activeMode });
+    await renderWallpaperToCanvas(canvas, {
+      vision,
+      orientation,
+      mode: activeMode,
+      boardMeta,
+    });
     blob = await new Promise((resolve, reject) => {
       canvas.toBlob((result) => {
         if (result) resolve(result);
-        else reject(new Error('Could not encode PNG wallpaper'));
+        else
+          reject(
+            new Error(
+              orientation === 'a2'
+                ? 'A2 export (4961×7016) exceeded browser memory — try on desktop Chrome/Edge.'
+                : 'Could not encode PNG wallpaper',
+            ),
+          );
       }, 'image/png');
     });
   } finally {
@@ -844,10 +1096,7 @@ export async function exportWallpaperPng({ vision, orientation = 'portrait', mod
     canvas.height = 0;
   }
 
-  const filename =
-    orientation === 'portrait'
-      ? `life-os-2027-${activeMode}-1320x2868.png`
-      : `life-os-2027-${activeMode}-1920x1080.png`;
+  const filename = `life-os-2027-${activeMode}-${dims.width}x${dims.height}.png`;
 
   const file =
     typeof File !== 'undefined' ? new File([blob], filename, { type: 'image/png' }) : null;

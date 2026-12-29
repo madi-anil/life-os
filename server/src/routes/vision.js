@@ -124,7 +124,8 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
   // ---- Multi-Board Vision Studio ----
   router.get('/boards', async (req, res) => {
     let { rows } = await pool.query(
-      `SELECT id, title, template_id, anchor_quote, palette, areas, wallpaper_mode, created_at, updated_at
+      `SELECT id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+              profile, north_star, style_line, master_image_prompt, created_at, updated_at
        FROM vision_multi_boards
        WHERE user_id = $1
        ORDER BY updated_at DESC`,
@@ -143,10 +144,13 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
           Array.isArray(leg.categories) && leg.categories.length > 0
             ? leg.categories
             : DEFAULT_VISION_CATEGORIES;
+        // Keep exact 6-parameter signature for legacy auto-seed compatibility;
+        // migration 012 columns default cleanly in SQL.
         const seeded = await pool.query(
           `INSERT INTO vision_multi_boards (user_id, title, template_id, anchor_quote, palette, areas, wallpaper_mode)
            VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, 'dots')
-           RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode, created_at, updated_at`,
+           RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+                     profile, north_star, style_line, master_image_prompt, created_at, updated_at`,
           [
             req.user.id,
             `${leg.year || DEFAULT_VISION_YEAR} Vision Board`,
@@ -182,9 +186,13 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
       body.palette && Object.keys(body.palette).length > 0 ? body.palette : tpl.palette || {};
 
     const { rows } = await pool.query(
-      `INSERT INTO vision_multi_boards (user_id, title, template_id, anchor_quote, palette, areas, wallpaper_mode)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
-       RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode, created_at, updated_at`,
+      `INSERT INTO vision_multi_boards (
+         user_id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+         profile, north_star, style_line, master_image_prompt
+       )
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8::jsonb, $9::jsonb, $10, $11)
+       RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+                 profile, north_star, style_line, master_image_prompt, created_at, updated_at`,
       [
         req.user.id,
         body.title,
@@ -193,6 +201,10 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
         JSON.stringify(palette),
         JSON.stringify(areas),
         body.wallpaper_mode || 'dots',
+        JSON.stringify(body.profile || []),
+        JSON.stringify(body.north_star || {}),
+        body.style_line || '',
+        body.master_image_prompt || '',
       ],
     );
     return res.status(201).json({ board: rows[0] });
@@ -235,6 +247,10 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
       ['palette', body.palette, true],
       ['areas', body.areas, true],
       ['wallpaper_mode', body.wallpaper_mode, false],
+      ['profile', body.profile, true],
+      ['north_star', body.north_star, true],
+      ['style_line', body.style_line, false],
+      ['master_image_prompt', body.master_image_prompt, false],
     ]) {
       if (val !== undefined) {
         params.push(isJson ? JSON.stringify(val) : val);
@@ -246,7 +262,8 @@ export function createVisionRouter({ pool, config, cache, requireAuth }) {
       `UPDATE vision_multi_boards
        SET ${fields.join(', ')}
        WHERE id = $1 AND user_id = $2
-       RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode, created_at, updated_at`,
+       RETURNING id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+                 profile, north_star, style_line, master_image_prompt, created_at, updated_at`,
       params,
     );
     return res.json({ board: rows[0] });

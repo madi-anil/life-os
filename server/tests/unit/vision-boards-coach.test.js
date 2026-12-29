@@ -2,10 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import {
+  ALL_VISION_TEMPLATES,
+  NEAR_BLACK_VISION_THEME,
+  NORTH_STAR_QUESTIONS,
   PRESET_VISION_TEMPLATES,
   VISION_COACH_INTERVIEW_QUESTIONS,
+  VISION_STUDIO_MODES,
+  buildBonusBoardPrompt,
+  buildLocalNorthStarScenes,
   buildLocalVisionCoachDraft,
+  buildMasterImagePrompt,
+  buildSceneImagePrompt,
   buildVisionCoachProfile,
+  classifyHaveDoBe,
+  getClarificationHint,
   getInterviewQuestionsForTemplate,
   getVisionTemplateById,
   visionBoardCreateSchema,
@@ -362,5 +372,101 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
     expect(profile.length).toBeGreaterThanOrEqual(8);
     expect(profile.length).toBeLessThanOrEqual(12);
     expect(profile[0].visualIdea).toBeTruthy();
+  });
+
+  it('classifies Have/Do/Be, flags imbalances/clashes, builds North Star scenes & safe prompts', () => {
+    expect(VISION_STUDIO_MODES).toContain('north-star');
+    expect(ALL_VISION_TEMPLATES.some((t) => t.id === NEAR_BLACK_VISION_THEME.id)).toBe(true);
+    expect(NORTH_STAR_QUESTIONS).toHaveLength(3);
+
+    const hdb = classifyHaveDoBe([
+      { id: '1', topic: 'Finances', goal: 'Save ₹10 lakh cushion' },
+      { id: '2', topic: 'Travel', goal: 'Take 6 international trips' },
+      { id: '3', topic: 'Fitness', goal: 'Daily gym streak all year' },
+      { id: '4', topic: 'Lifestyle', goal: 'Buy a Jeep Wrangler' },
+    ]);
+    expect(hdb.counts.have).toBeGreaterThanOrEqual(2);
+    expect(hdb.clashes.some((c) => c.id === 'clash-travel-fitness')).toBe(true);
+    expect(hdb.clashes.some((c) => c.id === 'clash-saving-purchase')).toBe(true);
+
+    const scenes = buildLocalNorthStarScenes(hdb.items, [
+      { answer: 'Being calm and trusted by my family' },
+    ]);
+    expect(scenes).toHaveLength(3);
+    expect(scenes[0].why).toBeTruthy();
+
+    const scenePrompt = buildSceneImagePrompt({
+      goal: 'Run my first marathon',
+      answers: { where: 'Marine Drive', emotion: 'quiet pride' },
+      viewMode: 'from-behind',
+      hasReferencePhoto: false,
+    });
+    expect(scenePrompt).toMatch(/behind/i);
+    expect(scenePrompt).toMatch(/Do NOT invent/i);
+
+    const masterNoPhoto = buildMasterImagePrompt({
+      template: NEAR_BLACK_VISION_THEME,
+      anchorQuote: 'Build quietly',
+      profile: hdb.items,
+      hasReferencePhoto: false,
+    });
+    expect(masterNoPhoto).toMatch(/No-Invented-Face/i);
+    expect(masterNoPhoto).toMatch(/Anti-Stereotype/i);
+
+    const masterWithPhoto = buildMasterImagePrompt({
+      template: PRESET_VISION_TEMPLATES[1],
+      anchorQuote: 'Grow gently',
+      profile: hdb.items,
+      hasReferencePhoto: true,
+    });
+    expect(masterWithPhoto).toMatch(/attached reference photo/i);
+    expect(buildBonusBoardPrompt({ quote: 'Keep going' })).toContain('4961 × 7016');
+  });
+
+  it('preserves Colors/Mood/Anchor/Framing on custom templates and gives non-blocking clarification hints', () => {
+    const qs = getInterviewQuestionsForTemplate({
+      isCustom: true,
+      questions: ['Q custom 1', 'Q custom 2', 'Q custom 3'],
+    });
+    expect(qs.length).toBeLessThanOrEqual(12);
+    const ids = qs.map((q) => q.id);
+    expect(ids).toContain('mood-colors');
+    expect(ids).toContain('anchor-feeling');
+    expect(ids).toContain('self-depiction');
+
+    expect(getClarificationHint({ id: 'career' }, 'Good job')).toBeTruthy();
+    expect(getClarificationHint({ id: 'career' }, 'Launch my SaaS to 100 paying users')).toBeNull();
+    expect(getClarificationHint({ id: 'anchor-feeling' }, 'Steady')).toBeNull();
+  });
+
+  it('handles 5-step Vision Coach API endpoints (have-do-be, north-star, scene-prompt)', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const app = express();
+    app.use(express.json());
+    app.use('/api/ai', createAiRouter({ config: { geminiApiKey: '' } }));
+
+    const hdbRes = await request(app)
+      .post('/api/ai/vision-coach/have-do-be')
+      .send({
+        goals: [
+          { id: 'g1', goal: 'Save for a home', visualIdea: 'Calm living room' },
+          { id: 'g2', goal: 'Travel to Japan and daily gym streak', visualIdea: 'Trail' },
+        ],
+      });
+    expect(hdbRes.status).toBe(200);
+    expect(hdbRes.body.items).toHaveLength(2);
+    expect(hdbRes.body.counts).toBeDefined();
+
+    const nsRes = await request(app)
+      .post('/api/ai/vision-coach/north-star')
+      .send({ goals: [], answers: [{ question: 'Why?', answer: 'Freedom with family' }] });
+    expect(nsRes.status).toBe(200);
+    expect(nsRes.body.scenes).toHaveLength(3);
+
+    const sceneRes = await request(app)
+      .post('/api/ai/vision-coach/scene-prompt')
+      .send({ goal: 'Launch app', view_mode: 'from-behind', has_reference_photo: false });
+    expect(sceneRes.status).toBe(200);
+    expect(sceneRes.body.prompt).toMatch(/behind/i);
   });
 });

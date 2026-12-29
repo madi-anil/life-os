@@ -119,6 +119,24 @@ export function formatExportMarkdown(data) {
     }
   }
 
+  section(lines, `Vision Boards (${data.vision_multi_boards?.length || 0})`);
+  if (!data.vision_multi_boards || data.vision_multi_boards.length === 0) {
+    lines.push('_No multi-board vision studios yet._');
+  } else {
+    for (const board of data.vision_multi_boards) {
+      lines.push(`### ${mdEscape(board.title)} (${mdEscape(board.template_id)})`);
+      if (board.anchor_quote) lines.push(`> ${mdEscape(board.anchor_quote)}`);
+      if (board.north_star?.sceneTitle) {
+        lines.push(`- **North Star:** ${mdEscape(board.north_star.sceneTitle)}`);
+      }
+      if (board.style_line) lines.push(`- **Style line:** ${mdEscape(board.style_line)}`);
+      if (board.master_image_prompt) {
+        lines.push('', '```text', mdEscape(board.master_image_prompt), '```');
+      }
+      lines.push('');
+    }
+  }
+
   lines.push('');
   return lines.join('\n');
 }

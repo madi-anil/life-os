@@ -843,13 +843,38 @@ const visionAreaSchema = z.object({
   items: z.array(visionAreaItemSchema).max(40).default([]),
 });
 
+const visionProfileGoalSchema = z.object({
+  id: z.string().trim().max(60).optional(),
+  topic: z.string().trim().max(80).optional(),
+  bucket: z.enum(['have', 'do', 'be']).optional(),
+  goal: z.string().trim().min(1).max(240),
+  visualIdea: z.string().trim().max(320),
+  scenePrompt: z.string().trim().max(1500).optional(),
+  priority: z.number().int().min(1).max(20).optional(),
+  styleHint: z.string().trim().max(80).optional(),
+});
+
+const visionNorthStarSchemaObj = z.object({
+  quote: z.string().trim().max(240).optional(),
+  sceneTitle: z.string().trim().max(100).optional(),
+  scenePrompt: z.string().trim().max(1200).optional(),
+  imageUrl: z.string().trim().max(1000).optional(),
+  why: z.string().trim().max(400).optional(),
+});
+
+const visionStudioModeEnum = z.enum(['collage', 'dots', 'hybrid', 'north-star']);
+
 export const visionBoardCreateSchema = z.object({
   title: z.string().trim().min(1, { error: 'Board title is required' }).max(80),
   template_id: z.string().trim().max(80).optional().default('editorial-clean'),
   anchor_quote: z.string().trim().max(240).optional().default(''),
   palette: z.record(z.string(), z.string().max(32)).optional().default({}),
   areas: z.array(visionAreaSchema).min(1).max(6).optional(),
-  wallpaper_mode: z.enum(WALLPAPER_MODES).optional().default('dots'),
+  wallpaper_mode: visionStudioModeEnum.optional().default('dots'),
+  profile: z.array(visionProfileGoalSchema).max(12).optional().default([]),
+  north_star: visionNorthStarSchemaObj.optional().default({}),
+  style_line: z.string().trim().max(240).optional().default(''),
+  master_image_prompt: z.string().trim().max(4000).optional().default(''),
 });
 
 export const visionBoardPatchSchema = z
@@ -859,7 +884,11 @@ export const visionBoardPatchSchema = z
     anchor_quote: z.string().trim().max(240).optional(),
     palette: z.record(z.string(), z.string().max(32)).optional(),
     areas: z.array(visionAreaSchema).min(1).max(6).optional(),
-    wallpaper_mode: z.enum(WALLPAPER_MODES).optional(),
+    wallpaper_mode: visionStudioModeEnum.optional(),
+    profile: z.array(visionProfileGoalSchema).max(12).optional(),
+    north_star: visionNorthStarSchemaObj.optional(),
+    style_line: z.string().trim().max(240).optional(),
+    master_image_prompt: z.string().trim().max(4000).optional(),
   })
   .refine((d) => Object.keys(d).length > 0, {
     error: 'Provide at least one board field to update',
@@ -881,31 +910,55 @@ export const visionTemplateCreateSchema = z.object({
   questions: z.array(z.string().trim().min(3).max(200)).max(6).optional().default([]),
 });
 
-export const visionCoachSchema = z.object({
-  template_id: z.string().trim().max(80).optional().default('editorial-clean'),
-  template_name: z.string().trim().max(60).optional().default(''),
-  mood: z.string().trim().max(200).optional().default(''),
-  areas: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) })).max(6).optional(),
-  palette: z.record(z.string(), z.string().max(32)).optional(),
+export const visionCoachSchema = z
+  .object({
+    template_id: z.string().trim().max(80).optional().default('editorial-clean'),
+    template_name: z.string().trim().max(60).optional().default(''),
+    mood: z.string().trim().max(200).optional().default(''),
+    areas: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) })).max(6).optional(),
+    palette: z.record(z.string(), z.string().max(32)).optional(),
+    has_reference_photo: z.boolean().optional().default(false),
+    north_star: visionNorthStarSchemaObj.optional(),
+    style_line: z.string().trim().max(240).optional(),
+    answers: z
+      .array(
+        z.object({
+          id: z.string().trim().max(60).optional(),
+          topic: z.string().trim().max(80).optional(),
+          question: z.string().trim().max(300),
+          answer: z.string().trim().max(1000),
+        }),
+      )
+      .max(12)
+      .default([]),
+    profile: z.array(visionProfileGoalSchema).max(12).optional(),
+  })
+  .refine((d) => d.answers.length >= 1 || (d.profile?.length ?? 0) >= 1, {
+    error: 'Answer at least one interview question or confirm a goal in your profile',
+  });
+
+export const visionHaveDoBeSchema = z.object({
+  goals: z.array(visionProfileGoalSchema).min(1, { error: 'Provide at least one goal' }).max(12),
+});
+
+export const visionNorthStarSchema = z.object({
+  goals: z.array(visionProfileGoalSchema).max(12).default([]),
   answers: z
     .array(
       z.object({
-        topic: z.string().trim().max(80).optional(),
         question: z.string().trim().max(300),
         answer: z.string().trim().max(1000),
       }),
     )
-    .min(1, { error: 'Answer at least one interview question' })
-    .max(12),
-  profile: z
-    .array(
-      z.object({
-        id: z.string().trim().max(60).optional(),
-        topic: z.string().trim().max(80).optional(),
-        goal: z.string().trim().max(240),
-        visualIdea: z.string().trim().max(320),
-      }),
-    )
-    .max(12)
-    .optional(),
+    .max(3)
+    .default([]),
+});
+
+export const visionScenePromptSchema = z.object({
+  goal: z.string().trim().min(1).max(240),
+  answers: z.record(z.string(), z.string().max(500)).optional().default({}),
+  style_line: z.string().trim().max(240).optional().default(''),
+  view_mode: z.enum(['from-behind', 'environment', 'reference-photo']).optional().default('from-behind'),
+  has_reference_photo: z.boolean().optional().default(false),
+  palette: z.record(z.string(), z.string().max(32)).optional(),
 });

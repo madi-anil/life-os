@@ -161,6 +161,8 @@ export function createMeRouter({ pool, config, requireAuth }) {
       icksRes,
       ickEventsRes,
       visionRes,
+      visionMultiRes,
+      visionTemplatesRes,
       tasksRes,
       logsRes,
       expensesRes,
@@ -203,6 +205,17 @@ export function createMeRouter({ pool, config, requireAuth }) {
       pool.query(
         `SELECT id, year, anchor_quote, categories, updated_at
            FROM vision_boards WHERE user_id = $1 ORDER BY year ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, template_id, anchor_quote, palette, areas, wallpaper_mode,
+                profile, north_star, style_line, master_image_prompt, created_at, updated_at
+           FROM vision_multi_boards WHERE user_id = $1 ORDER BY updated_at DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, name, mood, palette, areas, questions, created_at
+           FROM vision_templates WHERE user_id = $1 ORDER BY created_at DESC`,
         [userId],
       ),
       pool.query(
@@ -264,6 +277,8 @@ export function createMeRouter({ pool, config, requireAuth }) {
       icks: icksRes.rows,
       ick_events: ickEventsRes.rows,
       vision_boards: visionRes.rows,
+      vision_multi_boards: visionMultiRes.rows,
+      vision_templates: visionTemplatesRes.rows,
       tasks: tasksRes.rows,
       daily_logs: logsRes.rows,
       expenses: expensesRes.rows,

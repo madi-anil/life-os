@@ -1,12 +1,19 @@
 import express from 'express';
 import {
+  DEFAULT_STYLE_LINE,
+  buildLocalNorthStarScenes,
   buildLocalVisionCoachDraft,
   buildMasterImagePrompt,
   buildMorningBriefPrompt,
+  buildSceneImagePrompt,
   buildVisionCoachProfile,
+  classifyHaveDoBe,
   getVisionTemplateById,
   normalizeMorningBriefCards,
   visionCoachSchema,
+  visionHaveDoBeSchema,
+  visionNorthStarSchema,
+  visionScenePromptSchema,
 } from '@life-os/shared';
 
 function cosineSimilarity(a, b) {
@@ -276,6 +283,10 @@ export function createAiRouter({ config }) {
         : buildVisionCoachProfile({ template: effectiveTemplate, answers: input.answers });
 
     const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    const hasReferencePhoto = Boolean(input.has_reference_photo);
+    const northStar = input.north_star || null;
+    const styleLine = input.style_line || DEFAULT_STYLE_LINE;
+
     if (!apiKey) {
       return res.json({
         model: 'local-fallback',
@@ -283,6 +294,9 @@ export function createAiRouter({ config }) {
           template: effectiveTemplate,
           answers: input.answers,
           profile: effectiveProfile,
+          hasReferencePhoto,
+          northStar,
+          styleLine,
         }),
       });
     }
@@ -290,13 +304,19 @@ export function createAiRouter({ config }) {
     try {
       const prompt = [
         'You are a calm, practical, stereotype-free 2027 Dream-Life Vision Coach.',
+        'Anti-Stereotype Rule: Never assume gender, income, appearance, marriage, or luxury tropes. Follow ONLY the user answers.',
+        hasReferencePhoto
+          ? 'Face Rule: ONLY depict the user using their attached reference photo or from behind. Never invent random strangers faces.'
+          : 'No-Invented-Face Rule: Do NOT invent or depict any human faces. Use environments, tactile objects, hands, or distant silhouettes.',
         `Template: ${effectiveTemplate.name} (${effectiveTemplate.mood}).`,
         `Focus areas: ${effectiveTemplate.areas.map((a) => a.name).join(', ')}.`,
+        northStar?.sceneTitle ? `Central North Star Hero: ${northStar.sceneTitle} — ${northStar.scenePrompt || ''}` : '',
+        `Consistent trailing style line: ${styleLine}`,
         'Using the user interview answers and confirmed profile below, return ONLY valid JSON with keys:',
-        '{ "title": string (max 70 chars), "anchor_quote": string (max 180 chars), "masterImagePrompt": string (detailed 9:16 vertical phone wallpaper collage prompt respecting safe zones & color palette), "areas": [{ "id": string, "name": string, "items": [{ "id": string, "type": "text", "content": string }] }] }',
+        '{ "title": string (max 70 chars), "anchor_quote": string (max 180 chars), "masterImagePrompt": string (detailed 9:16 vertical phone wallpaper collage prompt respecting safe zones, color palette, anti-stereotype & no-invented-face rules), "areas": [{ "id": string, "name": string, "items": [{ "id": string, "type": "text", "content": string }] }] }',
         `Interview answers: ${JSON.stringify(input.answers)}`,
         `Confirmed 2027 profile: ${JSON.stringify(effectiveProfile)}`,
-      ].join('\n');
+      ].filter(Boolean).join('\n');
 
       const data = await callGeminiRest({
         apiKey,
@@ -312,6 +332,9 @@ export function createAiRouter({ config }) {
         template: effectiveTemplate,
         answers: input.answers,
         profile: effectiveProfile,
+        hasReferencePhoto,
+        northStar,
+        styleLine,
       });
       const areas = Array.isArray(parsed.areas) && parsed.areas.length > 0
         ? parsed.areas.slice(0, 6).map((a, idx) => ({
@@ -335,6 +358,9 @@ export function createAiRouter({ config }) {
               template: effectiveTemplate,
               anchorQuote,
               profile: effectiveProfile,
+              hasReferencePhoto,
+              northStar,
+              styleLine,
             });
 
       return res.json({
@@ -346,8 +372,10 @@ export function createAiRouter({ config }) {
           palette: effectiveTemplate.palette,
           areas,
           profile: effectiveProfile,
+          north_star: northStar || {},
+          style_line: styleLine,
           masterImagePrompt,
-          wallpaper_mode: 'collage',
+          wallpaper_mode: effectiveTemplate.id === 'near-black-editorial' ? 'north-star' : 'collage',
         },
       });
     } catch {
@@ -357,9 +385,131 @@ export function createAiRouter({ config }) {
           template: effectiveTemplate,
           answers: input.answers,
           profile: effectiveProfile,
+          hasReferencePhoto,
+          northStar,
+          styleLine,
         }),
       });
     }
+  });
+
+  // Step 2: Have / Do / Be categorization + imbalance & clash detection
+  router.post('/vision-coach/have-do-be', async (req, res) => {
+    const parsedInput = visionHaveDoBeSchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid goals' });
+    }
+    const localResult = classifyHaveDoBe(parsedInput.data.goals);
+    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.json({ model: 'local-fallback', ...localResult });
+    }
+    try {
+      const prompt = [
+        'Sort these 2027 goals into HAVE (acquire/own), DO (experiences/actions/achievements), and BE (character/health/relationships/daily life).',
+        'Identify any major imbalance between HAVE, DO, and BE, plus 1-3 realistic goal clashes/contradictions (competing time or money). Do NOT decide priorities for the user.',
+        'Return ONLY valid JSON: { "buckets": [{ "id": string, "bucket": "have"|"do"|"be" }], "imbalances": [string], "clashes": [{ "id": string, "title": string, "note": string }] }',
+        `Goals: ${JSON.stringify(parsedInput.data.goals)}`,
+      ].join('\n');
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        },
+      });
+      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      const bucketMap = new Map(
+        (Array.isArray(parsed.buckets) ? parsed.buckets : []).map((b) => [b.id, b.bucket]),
+      );
+      const mergedGoals = localResult.items.map((item) => ({
+        ...item,
+        bucket: ['have', 'do', 'be'].includes(bucketMap.get(item.id))
+          ? bucketMap.get(item.id)
+          : item.bucket,
+      }));
+      const recomputed = classifyHaveDoBe(mergedGoals);
+      return res.json({
+        model: 'gemini-2.0-flash',
+        items: recomputed.items,
+        counts: recomputed.counts,
+        imbalances:
+          Array.isArray(parsed.imbalances) && parsed.imbalances.length > 0
+            ? parsed.imbalances.slice(0, 4).map(String)
+            : recomputed.imbalances,
+        clashes:
+          Array.isArray(parsed.clashes) && parsed.clashes.length > 0
+            ? parsed.clashes.slice(0, 4).map((c, idx) => ({
+                id: String(c.id || `clash-${idx + 1}`),
+                title: String(c.title || 'Competing priorities').slice(0, 80),
+                note: String(c.note || '').slice(0, 220),
+              }))
+            : recomputed.clashes,
+      });
+    } catch {
+      return res.json({ model: 'local-fallback', ...localResult });
+    }
+  });
+
+  // Step 3: North Star — 3 emotionally personal visual scene options
+  router.post('/vision-coach/north-star', async (req, res) => {
+    const parsedInput = visionNorthStarSchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid input' });
+    }
+    const localScenes = buildLocalNorthStarScenes(parsedInput.data.goals, parsedInput.data.answers);
+    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.json({ model: 'local-fallback', scenes: localScenes });
+    }
+    try {
+      const prompt = [
+        'Suggest exactly 3 distinct, emotionally personal, specific single-moment visual scenes to serve as the central North Star image on a 2027 vision board.',
+        'Prefer from-behind, over-the-shoulder, or object/environment framing (no invented random faces). Explain why each connects to the user answers.',
+        'Return ONLY valid JSON: { "scenes": [{ "id": string, "title": string, "scene": string, "why": string }] }',
+        `Goals: ${JSON.stringify(parsedInput.data.goals)}`,
+        `North Star Answers: ${JSON.stringify(parsedInput.data.answers)}`,
+      ].join('\n');
+      const data = await callGeminiRest({
+        apiKey,
+        path: 'v1beta/models/gemini-2.0-flash:generateContent',
+        body: {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        },
+      });
+      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      const scenes =
+        Array.isArray(parsed.scenes) && parsed.scenes.length >= 3
+          ? parsed.scenes.slice(0, 3).map((s, idx) => ({
+              id: String(s.id || `ns-scene-${idx + 1}`),
+              title: String(s.title || `Scene ${idx + 1}`).slice(0, 80),
+              scene: String(s.scene || '').slice(0, 800),
+              why: String(s.why || '').slice(0, 360),
+            }))
+          : localScenes;
+      return res.json({ model: 'gemini-2.0-flash', scenes });
+    } catch {
+      return res.json({ model: 'local-fallback', scenes: localScenes });
+    }
+  });
+
+  // Step 4: Per-goal scene image prompt using person + moment + place + emotion + details
+  router.post('/vision-coach/scene-prompt', async (req, res) => {
+    const parsedInput = visionScenePromptSchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid scene input' });
+    }
+    const localPrompt = buildSceneImagePrompt({
+      goal: parsedInput.data.goal,
+      answers: parsedInput.data.answers,
+      styleLine: parsedInput.data.style_line || DEFAULT_STYLE_LINE,
+      viewMode: parsedInput.data.view_mode,
+      hasReferencePhoto: parsedInput.data.has_reference_photo,
+      palette: parsedInput.data.palette,
+    });
+    return res.json({ model: 'local-prompt-builder', prompt: localPrompt });
   });
 
   return router;

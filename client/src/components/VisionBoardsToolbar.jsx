@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { LayoutTemplate, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { PRESET_VISION_TEMPLATES } from '@life-os/shared';
+import { ALL_VISION_TEMPLATES } from '@life-os/shared';
 import { api } from '../api/client.js';
 import { Button, Input, ResponsiveSheet } from './ui/primitives.jsx';
 
@@ -23,7 +23,7 @@ export function VisionBoardsToolbar({ activeBoardId, onSelectBoard, onBoardsLoad
   const [tplQuestions, setTplQuestions] = useState('');
   const [tplAccent, setTplAccent] = useState('#C49A45');
 
-  const allTemplates = [...PRESET_VISION_TEMPLATES, ...customTemplates];
+  const allTemplates = [...ALL_VISION_TEMPLATES, ...customTemplates];
 
   const loadAll = useCallback(async () => {
     try {

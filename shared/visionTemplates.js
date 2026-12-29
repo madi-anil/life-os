@@ -3,6 +3,8 @@
  * interview flow & draft helpers shared across server, AI Coach, and client UI.
  */
 
+export const VISION_STUDIO_MODES = Object.freeze(['collage', 'dots', 'hybrid', 'north-star']);
+
 export const VISION_COACH_INTERVIEW_QUESTIONS = Object.freeze([
   Object.freeze({
     id: 'life-stage',
@@ -13,8 +15,8 @@ export const VISION_COACH_INTERVIEW_QUESTIONS = Object.freeze([
   Object.freeze({
     id: 'career',
     topic: 'Career & Craft',
-    question: 'What meaningful career, study, or creative milestone would make 2027 feel successful?',
-    placeholder: 'e.g. Landing a role I enjoy, launching a side project, or deepening my core skill…',
+    question: 'What meaningful career, business, or skill milestone would make 2027 feel successful?',
+    placeholder: 'e.g. Landing a role I enjoy, launching a side project with numbers, or deepening my core craft…',
   }),
   Object.freeze({
     id: 'finances',
@@ -25,26 +27,26 @@ export const VISION_COACH_INTERVIEW_QUESTIONS = Object.freeze([
   Object.freeze({
     id: 'lifestyle',
     topic: 'Daily Lifestyle',
-    question: 'Describe your ideal ordinary weekday — morning to evening — when life feels balanced.',
+    question: 'Describe your ideal ordinary weekday — experiences, home, and daily routine — when life feels balanced.',
     placeholder: 'e.g. Slow coffee before deep work, daylight walk at lunch, screen-free evening…',
   }),
   Object.freeze({
     id: 'travel',
     topic: 'Travel & Experiences',
     question: 'Which trip, weekend escape, or new experience keeps calling your name for 2027?',
-    placeholder: 'e.g. Mountain trek, coastal town, visiting family, or exploring a new city…',
+    placeholder: 'e.g. Mountain trek, northern lights, coastal town, visiting family, or exploring a new city…',
   }),
   Object.freeze({
     id: 'health',
     topic: 'Health & Fitness',
-    question: 'How do you want your body and energy to feel in 2027, and what movement feels sustainable?',
+    question: 'How do you want your physical health, appearance, and energy to feel in 2027?',
     placeholder: 'e.g. Stronger and well-rested, 3x/week strength training, daily walking, or better sleep…',
   }),
   Object.freeze({
     id: 'skills',
     topic: 'Skills & Habits',
-    question: 'Which 1–2 skills, hobbies, or daily habits do you want to practice consistently?',
-    placeholder: 'e.g. Reading 20 min nightly, learning a language, cooking at home, or journaling…',
+    question: 'Which mental/spiritual well-being practices, skills, or daily habits will ground you in 2027?',
+    placeholder: 'e.g. Reading 20 min nightly, meditation, cooking at home, or journaling…',
   }),
   Object.freeze({
     id: 'relationships',
@@ -55,22 +57,61 @@ export const VISION_COACH_INTERVIEW_QUESTIONS = Object.freeze([
   Object.freeze({
     id: 'milestones',
     topic: '2027 Milestones',
-    question: 'Name 1–3 concrete dates or milestones you would love to celebrate before December 2027.',
+    question: 'Name 1–3 concrete dates, numbers, or purpose milestones you would love to celebrate by December 2027.',
     placeholder: 'e.g. First 10K by June, move to a calmer space by October, finish certification…',
   }),
   Object.freeze({
     id: 'mood-colors',
     topic: 'Colors & Mood',
     question: 'What colors, textures, or visual mood make you feel grounded and inspired?',
-    placeholder: 'e.g. Warm beige, olive, crisp white, matte charcoal, or sunlit minimal photography…',
+    placeholder: 'e.g. Near-black minimal grid, warm beige, olive, crisp white, or sunlit editorial photography…',
   }),
   Object.freeze({
     id: 'anchor-feeling',
     topic: 'Anchor Word',
-    question: 'If 2027 had one guiding word or quiet sentence at the top of your phone, what would it be?',
+    question: 'If 2027 had one guiding word or quiet sentence at the bottom of your phone, what would it be?',
     placeholder: 'e.g. Steady, intentional, curious — or a short motto you want to live by…',
   }),
+  Object.freeze({
+    id: 'self-depiction',
+    topic: 'Visual Framing',
+    question: 'For your wallpaper images, will you upload your own reference photo, or prefer faceless / from-behind scenes?',
+    placeholder: 'e.g. From behind / silhouette, objects & places only, or I will attach my reference photo…',
+  }),
 ]);
+
+export const NORTH_STAR_QUESTIONS = Object.freeze([
+  Object.freeze({
+    id: 'ns-nobody-knows',
+    topic: 'Quiet Truth',
+    question: 'Which of these 2027 goals would you still want even if nobody ever found out?',
+    placeholder: 'e.g. Feeling strong and calm for myself, building something honest…',
+  }),
+  Object.freeze({
+    id: 'ns-proud-moment',
+    topic: 'One Moment',
+    question: 'Picture one ordinary evening in late 2027 — what makes you smile quietly and feel proud?',
+    placeholder: 'e.g. Dinner with family, watching a sunrise from a trail, shipping work I care about…',
+  }),
+  Object.freeze({
+    id: 'ns-core-feeling',
+    topic: 'Core Feeling',
+    question: 'In one or two words, what core feeling connects everything on your board?',
+    placeholder: 'e.g. Peace and momentum, freedom, belonging, quiet confidence…',
+  }),
+]);
+
+export const SCENE_PROMPT_QUESTIONS = Object.freeze([
+  Object.freeze({ id: 'moment', label: 'Exact moment achieved', placeholder: 'e.g. Closing my laptop after shipping v1…' }),
+  Object.freeze({ id: 'where', label: 'Where are you?', placeholder: 'e.g. Sunlit window desk overlooking trees…' }),
+  Object.freeze({ id: 'who', label: 'Who is present with you?', placeholder: 'e.g. Solo, close friends, or family…' }),
+  Object.freeze({ id: 'doing', label: 'What are you doing?', placeholder: 'e.g. Taking a calm breath, walking, celebrating…' }),
+  Object.freeze({ id: 'emotion', label: 'Emotion you feel', placeholder: 'e.g. Quiet pride, warmth, unhurried joy…' }),
+  Object.freeze({ id: 'details', label: 'Small personal details', placeholder: 'e.g. Ceramic mug, worn notebook, golden hour light…' }),
+]);
+
+export const DEFAULT_STYLE_LINE =
+  'Realistic candid cinematic photograph, 35mm film look, warm natural tones, crisp detail, generous breathing room, no text or logos.';
 
 const DEFAULT_GOAL_VISUALS = Object.freeze([
   Object.freeze({
@@ -129,11 +170,176 @@ export function getInterviewQuestionsForTemplate(template) {
       : [];
 
   if (customQs.length === 0) return VISION_COACH_INTERVIEW_QUESTIONS;
-  const remaining = VISION_COACH_INTERVIEW_QUESTIONS.slice(
-    0,
-    Math.max(0, 12 - customQs.length),
-  );
-  return [...customQs, ...remaining].slice(0, 12);
+  // Always preserve Colors & Mood, Anchor Word, and Visual Framing when custom questions are present.
+  const reservedIds = new Set(['mood-colors', 'anchor-feeling', 'self-depiction']);
+  const reserved = VISION_COACH_INTERVIEW_QUESTIONS.filter((q) => reservedIds.has(q.id));
+  const core = VISION_COACH_INTERVIEW_QUESTIONS.filter((q) => !reservedIds.has(q.id));
+  const slotsForCore = Math.max(0, 12 - customQs.length - reserved.length);
+  return [...customQs, ...core.slice(0, slotsForCore), ...reserved].slice(0, 12);
+}
+
+const CLARIFICATION_EXEMPT_IDS = new Set(['anchor-feeling', 'mood-colors', 'self-depiction']);
+
+export function getClarificationHint(question, answer) {
+  const qId = String(question?.id || '');
+  if (CLARIFICATION_EXEMPT_IDS.has(qId)) return null;
+  const trimmed = String(answer || '').trim();
+  if (!trimmed) return null;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length >= 4 && trimmed.length >= 15) return null;
+  return 'Want to add one concrete detail or number so your visual tile feels unmistakably yours?';
+}
+
+function inferHaveDoBeBucket(topic = '', goalText = '') {
+  const text = `${topic} ${goalText}`.toLowerCase();
+  if (/(own|buy|house|home|car|savings|investment|cushion|debt|salary|income|₹|\$|laptop|gear|followers|financ|money)/.test(text)) {
+    return 'have';
+  }
+  if (/(travel|trip|visit|trek|run|build|launch|ship|read|learn|start|give|talk|write|cook|practice|milestone|career|craft|skill|habit|experience)/.test(text)) {
+    return 'do';
+  }
+  return 'be';
+}
+
+export function classifyHaveDoBe(goals = []) {
+  const items = (goals || []).map((g, idx) => ({
+    ...g,
+    id: g.id || `goal-${idx + 1}`,
+    bucket: ['have', 'do', 'be'].includes(g.bucket)
+      ? g.bucket
+      : inferHaveDoBeBucket(g.topic, g.goal),
+    priority: Number.isFinite(g.priority) ? g.priority : idx + 1,
+  }));
+
+  const counts = { have: 0, do: 0, be: 0 };
+  for (const item of items) counts[item.bucket] += 1;
+
+  const imbalances = [];
+  if (items.length >= 4) {
+    if (counts.be === 0) {
+      imbalances.push('Your board has no BE goals yet — add who you want to become (health, character, daily calm).');
+    }
+    if (counts.do === 0) {
+      imbalances.push('Your board has no DO goals yet — add concrete experiences or actions that drive your outcomes.');
+    }
+    if (counts.have > counts.do + counts.be) {
+      imbalances.push('HAVE outweighs DO + BE. Remember: you earn what you Have by what you Do and who you Become.');
+    }
+  }
+
+  const allText = items.map((i) => `${i.topic || ''} ${i.goal || ''}`.toLowerCase());
+  const clashes = [];
+  const hasTravel = allText.some((t) => /(travel|trip|trek|flight|nomad|explore)/.test(t));
+  const hasStrictFitness = allText.some((t) => /(gym|streak|daily workout|train every|marathon|10k|strength)/.test(t));
+  if (hasTravel && hasStrictFitness) {
+    clashes.push({
+      id: 'clash-travel-fitness',
+      title: 'Frequent travel vs. consistent training',
+      note: 'Travel often interrupts gym streaks — decide which takes priority or define a simple travel workout rule.',
+    });
+  }
+  const hasSaving = allText.some((t) => /(save|saving|debt|cushion|invest|frugal|budget)/.test(t));
+  const hasBigBuy = allText.some((t) => /(car|jeep|house|upgrade|luxury|buy|gadget)/.test(t));
+  if (hasSaving && hasBigBuy) {
+    clashes.push({
+      id: 'clash-saving-purchase',
+      title: 'Aggressive saving vs. major purchase',
+      note: 'Both compete for the same money — choose which milestone comes first in 2027.',
+    });
+  }
+  const hasRest = allText.some((t) => /(calm|rest|slow|unhurried|peace|sleep|balance|simple)/.test(t));
+  const hasHustle = allText.some((t) => /(business|startup|launch|youtube|1m|leadership|side project|hustle)/.test(t));
+  if (hasRest && hasHustle) {
+    clashes.push({
+      id: 'clash-rest-ambition',
+      title: 'Deep ambition vs. calm rest',
+      note: 'Big builds can crowd out recovery — set a protected evening or Sunday boundary before starting.',
+    });
+  }
+
+  return { items, counts, imbalances, clashes };
+}
+
+export function buildLocalNorthStarScenes(goals = [], answers = []) {
+  const cleanAnswers = (answers || []).map((a) => String(a?.answer || '').trim()).filter(Boolean);
+  const quietTruth = cleanAnswers[0] || goals[0]?.goal || 'building a calm, intentional 2027';
+  const proudMoment = cleanAnswers[1] || 'sharing an unhurried evening that feels genuinely earned';
+  const coreFeeling = cleanAnswers[2] || 'quiet pride and grounded momentum';
+
+  return [
+    {
+      id: 'ns-scene-1',
+      title: 'Golden-Hour Horizon',
+      scene: `View from behind at golden hour standing on a quiet overlook, looking toward an open horizon. Warm 35mm light, calm posture, generous sky above. Subtle details reflecting: ${quietTruth}. Mood: ${coreFeeling}.`,
+      why: `Directly honors what matters even if nobody ever finds out (${quietTruth}).`,
+    },
+    {
+      id: 'ns-scene-2',
+      title: 'Earned Quiet Evening',
+      scene: `Warm sunlit space captured from an over-the-shoulder perspective: a notebook, soft evening lamp, and the calm scene of ${proudMoment}. Realistic candid photography, restrained tones, no extra text.`,
+      why: `Centers your board on the real lived moment (${proudMoment}) instead of surface trophies.`,
+    },
+    {
+      id: 'ns-scene-3',
+      title: 'In Motion, Grounded',
+      scene: `Candid cinematic shot from behind walking steadily forward into crisp morning light, representing ${coreFeeling}. Clean negative space, authentic textures, timeless color grading, face turned away.`,
+      why: `Captures the feeling linking all your 2027 goals (${coreFeeling}) in one simple, memorable frame.`,
+    },
+  ];
+}
+
+export function buildSceneImagePrompt({
+  goal = '',
+  answers = {},
+  styleLine = DEFAULT_STYLE_LINE,
+  viewMode = 'from-behind',
+  hasReferencePhoto = false,
+  palette = null,
+}) {
+  const moment = String(answers.moment || goal || 'achieving this 2027 milestone').trim();
+  const where = String(answers.where || 'a calm, authentic real-world location').trim();
+  const who = String(answers.who || 'solo or in natural candid presence').trim();
+  const doing = String(answers.doing || 'pausing to soak in the moment').trim();
+  const emotion = String(answers.emotion || 'quiet pride and grounded warmth').trim();
+  const details = String(answers.details || 'soft natural daylight, tactile lived-in details').trim();
+
+  const framingLine =
+    viewMode === 'reference-photo' && hasReferencePhoto
+      ? 'Use the attached reference photograph to match hairstyle, skin tone, and build naturally without inventing any other person’s face.'
+      : viewMode === 'environment'
+        ? 'Environment and tactile objects only — no human faces or invented people.'
+        : 'Camera positioned behind and slightly above; face turned away (silhouette / over-the-shoulder view) so the AI never gets facial features wrong.';
+
+  const paletteLine =
+    palette && Object.keys(palette).length > 0
+      ? `Color mood: ${Object.values(palette).slice(0, 4).join(', ')}.`
+      : '';
+
+  return [
+    `Subject & Moment: ${moment}.`,
+    `Place: ${where}.`,
+    `People & Action: ${who} — ${doing}.`,
+    `Emotion: ${emotion}.`,
+    `Personal Details: ${details}.`,
+    `Framing & Safety: ${framingLine} Do NOT invent random strangers' faces. No stereotypes or clichés not requested by the user.`,
+    paletteLine,
+    String(styleLine || DEFAULT_STYLE_LINE).trim(),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildBonusBoardPrompt({ quote = 'Make 2027 yours.', style = 'near-black' } = {}) {
+  const bg = style === 'near-black' ? 'a near-black background (#0B0D12)' : 'a calm minimal editorial background';
+  return [
+    `Arrange these images into one clean 2027 vision board.`,
+    `center.png goes in the middle and is approximately 4 times larger than the other images (the North Star).`,
+    `Place the remaining images around it in a balanced grid with thin, even gaps on ${bg}.`,
+    `Crop each image cleanly so its main subject stays visible. Do not redraw or alter any image.`,
+    `Leave uncluttered empty space at the top for the lockscreen clock.`,
+    `Under the grid, add this single line in a small elegant serif font: "${String(quote || 'Make 2027 yours.').trim()}".`,
+    `Export two high-resolution PNG files: a phone wallpaper at 1290 × 2796 and an A2 wall print at 4961 × 7016.`,
+  ].join('\n');
 }
 
 function buildVisualIdeaForTopic(topic, answerText) {
@@ -156,11 +362,12 @@ function buildVisualIdeaForTopic(topic, answerText) {
 export function buildVisionCoachProfile({ template, answers = [] }) {
   const cleanAnswers = answers
     .map((a) => ({
+      id: String(a?.id || '').trim(),
       topic: String(a?.topic || '').trim(),
       question: String(a?.question || '').trim(),
       answer: String(a?.answer || '').trim(),
     }))
-    .filter((a) => a.answer.length > 0);
+    .filter((a) => a.answer.length > 0 && a.id !== 'self-depiction' && !/visual framing/i.test(a.topic));
 
   const items = cleanAnswers.slice(0, 12).map((entry, idx) => {
     const topic = entry.topic || entry.question.split(' ').slice(0, 3).join(' ') || `Goal ${idx + 1}`;
@@ -168,8 +375,10 @@ export function buildVisionCoachProfile({ template, answers = [] }) {
     return {
       id: `profile-${idx + 1}`,
       topic,
+      bucket: inferHaveDoBeBucket(topic, goal),
       goal,
       visualIdea: buildVisualIdeaForTopic(topic, goal),
+      priority: idx + 1,
     };
   });
 
@@ -180,8 +389,10 @@ export function buildVisionCoachProfile({ template, answers = [] }) {
       items.push({
         id: `profile-${items.length + 1}`,
         topic: fallback.topic,
+        bucket: inferHaveDoBeBucket(fallback.topic, fallback.goal),
         goal: fallback.goal,
         visualIdea: fallback.visualIdea,
+        priority: items.length + 1,
       });
     }
   }
@@ -190,7 +401,15 @@ export function buildVisionCoachProfile({ template, answers = [] }) {
   return items.slice(0, 12).map((item) => ({ ...item, styleHint: moodLabel }));
 }
 
-export function buildMasterImagePrompt({ template, anchorQuote = '', profile = [], moodNote = '' }) {
+export function buildMasterImagePrompt({
+  template,
+  anchorQuote = '',
+  profile = [],
+  moodNote = '',
+  hasReferencePhoto = false,
+  northStar = null,
+  styleLine = DEFAULT_STYLE_LINE,
+}) {
   const tpl = template || PRESET_VISION_TEMPLATES[0];
   const paletteList = Object.entries(tpl.palette || {})
     .slice(0, 6)
@@ -201,19 +420,39 @@ export function buildMasterImagePrompt({ template, anchorQuote = '', profile = [
     .map((item) => `- ${item.topic}: ${item.visualIdea}`)
     .join('\n');
   const quoteLine = anchorQuote
-    ? `Include subtle minimal typography near the upper-middle safe zone reading: "${anchorQuote}".`
-    : 'Leave clean calm breathing room in the upper-middle safe zone for optional lockscreen text.';
+    ? `Include subtle minimal typography near the upper-middle or bottom margin reading: "${anchorQuote}".`
+    : 'Leave clean calm breathing room in the upper safe zone for optional lockscreen text.';
+
+  const styleCue =
+    tpl.id === 'soft-scrapbook'
+      ? 'Warm Pinterest scrapbook aesthetic with delicate paper layering, subtle tape corners, and refined serif typography.'
+      : tpl.id === 'near-black-editorial'
+        ? 'Near-black gallery canvas (#0B0D12) with thin even gaps, central hero image ~4x larger, and small refined serif caption underneath.'
+        : tpl.id === 'minimalist-neutral'
+          ? 'Calm modern architectural grid with generous neutral breathing room and crisp sans/serif hierarchy.'
+          : 'Structured editorial magazine grid with restrained paper textures and clean typography.';
+
+  const faceRule = hasReferencePhoto
+    ? 'Face & Identity Rule: ONLY use the user’s attached reference photo (or a cinematic from-behind view). Preserve natural features, skin tone, and hairstyle. Never invent random strangers’ faces.'
+    : 'No-Invented-Face Rule: Do NOT invent or generate random people’s faces. Depict scenes strictly through environments, tactile objects, hands-in-frame, over-the-shoulder perspectives, or distant silhouettes.';
+
+  const northStarLine = northStar?.sceneTitle || northStar?.scenePrompt
+    ? `Central North Star Hero (~4x larger in center): ${northStar.sceneTitle ? `${northStar.sceneTitle} — ` : ''}${northStar.scenePrompt || northStar.quote || ''}`
+    : '';
 
   return [
-    `Create a vertical 9:16 phone lockscreen vision board wallpaper collage (1320x2868px aspect ratio).`,
-    `Style & Mood: ${tpl.name} — ${tpl.mood || 'calm modern editorial collage'}.`,
+    `Create a vertical 9:16 phone lockscreen vision board wallpaper collage (clean 9:16 aspect ratio, exportable at 1290x2796 or 1320x2868).`,
+    `Style & Mood: ${tpl.name} — ${styleCue}`,
     moodNote ? `User mood & color preference: ${moodNote}.` : '',
     paletteList ? `Color palette: ${paletteList}.` : '',
-    `Composition: Balanced grid with soft film grain, crisp natural light, generous margins at the top 20% (clock/Dynamic Island) and bottom 18% (lockscreen buttons) so the main collage sits cleanly in the middle safe zone.`,
+    `Safe Zones: Leave top ~20% uncluttered for clock/Dynamic Island and bottom ~18% clear for lockscreen controls.`,
+    faceRule,
+    `Anti-Stereotype Rule: Reflect ONLY the user’s actual goals and preferences. Do NOT add unsolicited gendered, luxury, beauty, or marriage clichés unless explicitly requested.`,
+    northStarLine,
     quoteLine,
-    `Visual tiles to feature (zero clichés, realistic tasteful photography & subtle graphic textures, no extra watermarks or garbled text):`,
+    `Visual tiles to feature (realistic tasteful photography, no watermarks or garbled text):`,
     visuals,
-    `High resolution, cohesive color grading, calm intentional aesthetic, ready for 2027 daily inspiration.`,
+    `Consistent style line: ${String(styleLine || DEFAULT_STYLE_LINE).trim()}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -302,9 +541,36 @@ export const PRESET_VISION_TEMPLATES = Object.freeze([
   }),
 ]);
 
+export const NEAR_BLACK_VISION_THEME = Object.freeze({
+  id: 'near-black-editorial',
+  name: 'Near-Black Editorial',
+  mood: 'Gallery-style near-black grid with thin even gaps, central North Star hero, and subtle serif quote',
+  isCustom: false,
+  palette: Object.freeze({
+    background: '#0B0D12',
+    surface: '#141720',
+    primary: '#F4F1EA',
+    accent: '#D8C39E',
+    secondary: '#7C8594',
+    muted: '#232836',
+  }),
+  areas: Object.freeze([
+    Object.freeze({ id: 'have', name: 'Have' }),
+    Object.freeze({ id: 'do', name: 'Do' }),
+    Object.freeze({ id: 'be', name: 'Be' }),
+    Object.freeze({ id: 'north-star', name: 'North Star' }),
+  ]),
+  questions: Object.freeze([]),
+});
+
+export const ALL_VISION_TEMPLATES = Object.freeze([
+  ...PRESET_VISION_TEMPLATES,
+  NEAR_BLACK_VISION_THEME,
+]);
+
 export function getVisionTemplateById(id, customTemplates = []) {
   const clean = String(id || '').trim();
-  const preset = PRESET_VISION_TEMPLATES.find((t) => t.id === clean);
+  const preset = ALL_VISION_TEMPLATES.find((t) => t.id === clean);
   if (preset) return preset;
   const custom = (customTemplates || []).find((t) => String(t.id) === clean);
   if (custom) return custom;
@@ -316,10 +582,14 @@ export function buildLocalVisionCoachDraft({
   answers = [],
   profile = [],
   userName = '',
+  hasReferencePhoto = false,
+  northStar = null,
+  styleLine = DEFAULT_STYLE_LINE,
 }) {
   const tpl = template || PRESET_VISION_TEMPLATES[0];
   const cleanAnswers = answers
     .map((a) => ({
+      id: String(a?.id || '').trim(),
       topic: String(a?.topic || '').trim(),
       question: String(a?.question || '').trim(),
       answer: String(a?.answer || '').trim(),
@@ -366,6 +636,9 @@ export function buildLocalVisionCoachDraft({
     anchorQuote,
     profile: effectiveProfile,
     moodNote: moodEntry?.answer || '',
+    hasReferencePhoto,
+    northStar,
+    styleLine,
   });
 
   return {
@@ -375,7 +648,9 @@ export function buildLocalVisionCoachDraft({
     palette: tpl.palette,
     areas,
     profile: effectiveProfile,
+    north_star: northStar || {},
+    style_line: String(styleLine || DEFAULT_STYLE_LINE).trim(),
     masterImagePrompt,
-    wallpaper_mode: 'collage',
+    wallpaper_mode: tpl.id === 'near-black-editorial' ? 'north-star' : 'collage',
   };
 }
