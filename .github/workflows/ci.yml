@@ -54,5 +54,5 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
 
-      - name: Verify (lint, unit, integration, build, smoke)
+      - name: Verify (lint, unit, integration, build, smoke + solo smoke)
         run: npm run verify

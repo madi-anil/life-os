@@ -187,6 +187,10 @@
   - Added unit tests in `server/tests/unit/vision-boards-coach.test.js`.
   - Upgraded `VisionCoachPanel.jsx` and `POST /api/ai/vision-coach` to the 1-question-at-a-time interview flow (11 stereotype-free questions + Skip/Back), **MY 2027 DREAM LIFE PROFILE** confirmation (8–12 goals mapped to visual ideas with **Confirm & Build** / **Edit Answers**), and `masterImagePrompt` with **Copy 9:16 Image Prompt**.
   - Fixed CI smoke test (`e2e/smoke.spec.js` on `iphone-390` & `laptop-1440`) by setting `process.env.ENABLE_GROUP_CIRCLE = 'true'` in `e2e/start-smoke-server.mjs` (leaving production default `false`, unit tests green, and `e2e/smoke.spec.js` un-weakened).
+- **Solo-Mode E2E Coverage, Vite Chunk Splitting & Dependency Audit:**
+  - Added `e2e/playwright.solo.config.js` and `e2e/solo-vault-feedback.spec.js` (`npm run test:smoke:solo`, added to `verify` & CI) testing default `ENABLE_GROUP_CIRCLE=false` mode (`Sync Vault` nav & `/circle` without Friend Group controls, `Feedback` link on both desktop sidebar and mobile `More` drawer, and `POST /api/feedback` submission returning `201`).
+  - Configured `build.rolldownOptions.output.codeSplitting.groups` in `client/vite.config.js` (`vendor-react`, `vendor-ui`, `vendor-forms-data`, `vendor-dnd`) to remove the >500 kB Vite chunk-size warning while preserving PWA precaching.
+  - Audited root/client/server dependencies: `0` production vulnerabilities (`--omit=dev`); `4` upstream moderate build-time advisories remain inside `vite-plugin-pwa@2.0.0` (`workbox-build` -> `glob` -> `minimatch`), where npm's only fix is a breaking downgrade to `vite-plugin-pwa@1.1.0` (skipped).
 
 ## Next (Ready for Owner Review & Push)
 

@@ -274,6 +274,16 @@ export function Nav({ user }) {
               </NavLink>
             );
           })}
+          {feedbackEnabled && (
+            <NavLink
+              to="/settings#feedback"
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-12 items-center gap-3 rounded-xl bg-[var(--surface-muted)] px-4 text-base font-medium text-[var(--text)]"
+            >
+              <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
+              <span>Feedback</span>
+            </NavLink>
+          )}
           <button
             type="button"
             onClick={handleLogout}

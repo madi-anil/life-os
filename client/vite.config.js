@@ -158,5 +158,33 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-ui',
+              test: /[\\/]node_modules[\\/](@radix-ui|vaul|motion|framer-motion|sonner|lucide-react|react-day-picker|date-fns)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-forms-data',
+              test: /[\\/]node_modules[\\/](zod|react-hook-form|@hookform|clsx|tailwind-merge|class-variance-authority)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-dnd',
+              test: /[\\/]node_modules[\\/]@dnd-kit[\\/]/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
   },
 });

@@ -58,7 +58,7 @@ export default [
     },
   },
   {
-    files: ['e2e/smoke.spec.js'],
+    files: ['e2e/**/*.spec.js'],
     languageOptions: {
       globals: {
         ...globals.browser,

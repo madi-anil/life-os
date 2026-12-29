@@ -24,8 +24,9 @@
     "test:unit": "vitest run server/tests/unit",
     "test:integration": "vitest run --fileParallelism=false server/tests/integration",
     "test:smoke": "playwright test --config=e2e/playwright.config.js",
+    "test:smoke:solo": "playwright test --config=e2e/playwright.solo.config.js",
     "smoke:live": "node e2e/smoke-live.mjs",
-    "verify": "npm run lint && npm run test:unit && npm run test:integration && npm run build && npm run test:smoke"
+    "verify": "npm run lint && npm run test:unit && npm run test:integration && npm run build && npm run test:smoke && npm run test:smoke:solo"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
