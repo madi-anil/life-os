@@ -890,10 +890,22 @@ export const visionCoachSchema = z.object({
   answers: z
     .array(
       z.object({
+        topic: z.string().trim().max(80).optional(),
         question: z.string().trim().max(300),
         answer: z.string().trim().max(1000),
       }),
     )
     .min(1, { error: 'Answer at least one interview question' })
-    .max(8),
+    .max(12),
+  profile: z
+    .array(
+      z.object({
+        id: z.string().trim().max(60).optional(),
+        topic: z.string().trim().max(80).optional(),
+        goal: z.string().trim().max(240),
+        visualIdea: z.string().trim().max(320),
+      }),
+    )
+    .max(12)
+    .optional(),
 });

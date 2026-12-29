@@ -3,7 +3,10 @@ import express from 'express';
 import request from 'supertest';
 import {
   PRESET_VISION_TEMPLATES,
+  VISION_COACH_INTERVIEW_QUESTIONS,
   buildLocalVisionCoachDraft,
+  buildVisionCoachProfile,
+  getInterviewQuestionsForTemplate,
   getVisionTemplateById,
   visionBoardCreateSchema,
   visionBoardPatchSchema,
@@ -276,12 +279,15 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
       .post('/api/ai/vision-coach')
       .send({
         template_id: 'soft-scrapbook',
-        answers: [{ question: 'Trip?', answer: 'Spend a calm week in Kyoto in autumn.' }],
+        answers: [{ topic: 'Travel & Experiences', question: 'Trip?', answer: 'Spend a calm week in Kyoto in autumn.' }],
       });
     expect(fallback.status).toBe(200);
     expect(fallback.body.model).toBe('local-fallback');
     expect(fallback.body.draft.template_id).toBe('soft-scrapbook');
     expect(fallback.body.draft.anchor_quote).toContain('Kyoto');
+    expect(fallback.body.draft.masterImagePrompt).toContain('9:16');
+    expect(fallback.body.draft.profile.length).toBeGreaterThanOrEqual(8);
+    expect(fallback.body.draft.profile.length).toBeLessThanOrEqual(12);
 
     // Mock live Gemini path
     vi.stubGlobal(
@@ -297,6 +303,7 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
                     text: JSON.stringify({
                       title: 'Calm Mastery 2027',
                       anchor_quote: 'Create daily with quiet focus.',
+                      masterImagePrompt: 'Vertical 9:16 editorial phone wallpaper collage in warm beige and olive.',
                       areas: [
                         {
                           id: 'craft',
@@ -321,10 +328,39 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
       .post('/api/ai/vision-coach')
       .send({
         template_id: 'editorial-clean',
-        answers: [{ question: 'Goal?', answer: 'Build calmly' }],
+        answers: [{ topic: 'Career & Craft', question: 'Goal?', answer: 'Build calmly' }],
       });
     expect(liveRes.status).toBe(200);
     expect(liveRes.body.model).toBe('gemini-2.0-flash');
     expect(liveRes.body.draft.title).toBe('Calm Mastery 2027');
+    expect(liveRes.body.draft.masterImagePrompt).toContain('9:16');
+  });
+
+  it('provides 10-12 stereotype-free interview questions and builds an 8-12 goal profile', () => {
+    expect(VISION_COACH_INTERVIEW_QUESTIONS.length).toBeGreaterThanOrEqual(10);
+    expect(VISION_COACH_INTERVIEW_QUESTIONS.length).toBeLessThanOrEqual(12);
+
+    const topics = VISION_COACH_INTERVIEW_QUESTIONS.map((q) => q.topic.toLowerCase()).join(' ');
+    for (const required of ['life stage', 'career', 'finances', 'lifestyle', 'travel', 'health', 'skills', 'relationships', 'milestones', 'colors']) {
+      expect(topics).toContain(required);
+    }
+
+    const customQuestions = getInterviewQuestionsForTemplate({
+      isCustom: true,
+      questions: ['What one creative bet will you take?'],
+    });
+    expect(customQuestions[0].question).toContain('creative bet');
+    expect(customQuestions.length).toBeLessThanOrEqual(12);
+
+    const profile = buildVisionCoachProfile({
+      template: PRESET_VISION_TEMPLATES[0],
+      answers: [
+        { topic: 'Career & Craft', question: 'Q1', answer: 'Ship a calm indie app.' },
+        { topic: 'Health & Fitness', question: 'Q2', answer: 'Strength train 3x weekly.' },
+      ],
+    });
+    expect(profile.length).toBeGreaterThanOrEqual(8);
+    expect(profile.length).toBeLessThanOrEqual(12);
+    expect(profile[0].visualIdea).toBeTruthy();
   });
 });

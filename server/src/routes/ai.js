@@ -1,7 +1,9 @@
 import express from 'express';
 import {
   buildLocalVisionCoachDraft,
+  buildMasterImagePrompt,
   buildMorningBriefPrompt,
+  buildVisionCoachProfile,
   getVisionTemplateById,
   normalizeMorningBriefCards,
   visionCoachSchema,
@@ -268,22 +270,32 @@ export function createAiRouter({ config }) {
       areas: input.areas && input.areas.length > 0 ? input.areas : baseTemplate.areas,
     };
 
+    const effectiveProfile =
+      Array.isArray(input.profile) && input.profile.length > 0
+        ? input.profile
+        : buildVisionCoachProfile({ template: effectiveTemplate, answers: input.answers });
+
     const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return res.json({
         model: 'local-fallback',
-        draft: buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }),
+        draft: buildLocalVisionCoachDraft({
+          template: effectiveTemplate,
+          answers: input.answers,
+          profile: effectiveProfile,
+        }),
       });
     }
 
     try {
       const prompt = [
-        'You are a calm, practical 2027 Dream-Life Vision Coach.',
+        'You are a calm, practical, stereotype-free 2027 Dream-Life Vision Coach.',
         `Template: ${effectiveTemplate.name} (${effectiveTemplate.mood}).`,
         `Focus areas: ${effectiveTemplate.areas.map((a) => a.name).join(', ')}.`,
-        'Based on the user interview answers below, return ONLY valid JSON with keys:',
-        '{ "title": string (max 70 chars), "anchor_quote": string (max 180 chars), "areas": [{ "id": string, "name": string, "items": [{ "id": string, "type": "text", "content": string }] }] }',
+        'Using the user interview answers and confirmed profile below, return ONLY valid JSON with keys:',
+        '{ "title": string (max 70 chars), "anchor_quote": string (max 180 chars), "masterImagePrompt": string (detailed 9:16 vertical phone wallpaper collage prompt respecting safe zones & color palette), "areas": [{ "id": string, "name": string, "items": [{ "id": string, "type": "text", "content": string }] }] }',
         `Interview answers: ${JSON.stringify(input.answers)}`,
+        `Confirmed 2027 profile: ${JSON.stringify(effectiveProfile)}`,
       ].join('\n');
 
       const data = await callGeminiRest({
@@ -296,6 +308,11 @@ export function createAiRouter({ config }) {
       });
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const parsed = JSON.parse(rawText);
+      const localDraft = buildLocalVisionCoachDraft({
+        template: effectiveTemplate,
+        answers: input.answers,
+        profile: effectiveProfile,
+      });
       const areas = Array.isArray(parsed.areas) && parsed.areas.length > 0
         ? parsed.areas.slice(0, 6).map((a, idx) => ({
             id: String(a.id || effectiveTemplate.areas[idx]?.id || `area-${idx + 1}`),
@@ -308,23 +325,39 @@ export function createAiRouter({ config }) {
                 })).filter((it) => it.content.length > 0)
               : [],
           }))
-        : buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }).areas;
+        : localDraft.areas;
+
+      const anchorQuote = String(parsed.anchor_quote || localDraft.anchor_quote).slice(0, 240);
+      const masterImagePrompt =
+        typeof parsed.masterImagePrompt === 'string' && parsed.masterImagePrompt.trim().length > 20
+          ? parsed.masterImagePrompt.trim().slice(0, 2000)
+          : buildMasterImagePrompt({
+              template: effectiveTemplate,
+              anchorQuote,
+              profile: effectiveProfile,
+            });
 
       return res.json({
         model: 'gemini-2.0-flash',
         draft: {
           title: String(parsed.title || `2027 Vision — ${effectiveTemplate.name}`).slice(0, 80),
           template_id: effectiveTemplate.id,
-          anchor_quote: String(parsed.anchor_quote || '').slice(0, 240),
+          anchor_quote: anchorQuote,
           palette: effectiveTemplate.palette,
           areas,
+          profile: effectiveProfile,
+          masterImagePrompt,
           wallpaper_mode: 'collage',
         },
       });
     } catch {
       return res.json({
         model: 'local-fallback',
-        draft: buildLocalVisionCoachDraft({ template: effectiveTemplate, answers: input.answers }),
+        draft: buildLocalVisionCoachDraft({
+          template: effectiveTemplate,
+          answers: input.answers,
+          profile: effectiveProfile,
+        }),
       });
     }
   });
