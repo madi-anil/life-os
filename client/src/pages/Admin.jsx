@@ -12,6 +12,7 @@ import {
 } from '../hooks/useQueries.js';
 import { ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
 import { CircleModeratorCard } from '../components/CircleModeratorCard.jsx';
+import { AdminFeedbackCard } from '../components/AdminFeedbackCard.jsx';
 import { cloudinaryOptimizedUrl } from '../lib/utils.js';
 import {
   Button,
@@ -602,6 +603,8 @@ export default function Admin({ user }) {
           </div>
         </form>
       </ResponsiveSheet>
+
+      <AdminFeedbackCard />
 
       <CircleModeratorCard />
     </div>

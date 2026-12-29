@@ -24,6 +24,7 @@ import { createExpensesRouter } from './routes/expenses.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createRecurringBillsRouter } from './routes/recurringBills.js';
 import { createCircleRouter } from './routes/circle.js';
+import { createAdminFeedbackRouter, createFeedbackRouter } from './routes/feedback.js';
 import { createLogsRouter } from './routes/logs.js';
 import { createMeRouter } from './routes/me.js';
 import { verifyDbConnection } from './db.js';
@@ -154,8 +155,17 @@ export function createApp({
     requireAuth: passThroughAuth,
     requireAdmin,
   });
+  adminRouter.use(
+    '/feedback',
+    createAdminFeedbackRouter({ pool, requireAuth: passThroughAuth, requireAdmin }),
+  );
   api.use('/moderator', ...protectedMiddlewares, adminRouter);
   api.use('/admin', ...protectedMiddlewares, adminRouter);
+  api.use(
+    '/feedback',
+    ...protectedMiddlewares,
+    createFeedbackRouter({ pool, requireAuth: passThroughAuth }),
+  );
   api.use(
     '/goals',
     ...protectedMiddlewares,

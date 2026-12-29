@@ -18,8 +18,10 @@ import {
   Sparkles,
   Sun,
   SunMedium,
+  Users,
   Wallet,
 } from 'lucide-react';
+import { isFeatureEnabled } from '@life-os/shared';
 import { Drawer } from './ui/primitives.jsx';
 import { getNavCollapsed, setNavCollapsed } from '../lib/navPrefs.js';
 import { cn } from '../lib/utils.js';
@@ -32,6 +34,8 @@ const PRIMARY_LINKS = [
   { to: '/vision', label: 'Vision', icon: Sparkles },
 ];
 
+const GROUP_CIRCLE_ENABLED = isFeatureEnabled('groupCircle');
+
 const SECONDARY_LINKS = [
   { to: '/morning-brief', label: 'Morning Brief', icon: Sun },
   { to: '/wrapup', label: 'Wrap-Up', icon: MoonStar },
@@ -41,7 +45,11 @@ const SECONDARY_LINKS = [
   { to: '/diary', label: 'Diary', icon: BookOpen },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },
-  { to: '/circle', label: 'Sync Vault', icon: Lock },
+  {
+    to: '/circle',
+    label: GROUP_CIRCLE_ENABLED ? 'Circle' : 'Sync Vault',
+    icon: GROUP_CIRCLE_ENABLED ? Users : Lock,
+  },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

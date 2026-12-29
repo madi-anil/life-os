@@ -22,6 +22,8 @@ export const BUDGET_BUCKETS = ['fixed', 'non_monthly', 'flexible'];
 export const DIARY_TEMPLATES = ['blank', 'three_good_things', 'morning_night', 'custom'];
 export const DIARY_THEMES = ['dark_minimal', 'warm_paper', 'lined_notebook'];
 export const DIARY_FONTS = ['sans', 'serif', 'mono'];
+export const FEEDBACK_CATEGORIES = ['bug', 'feature', 'group_request', 'general'];
+export const FEEDBACK_STATUSES = ['open', 'reviewed', 'planned'];
 export const WIP_LIMIT = 3;
 export const PAGE_SIZE = 20;
 export const DEFAULT_VISION_YEAR = 2027;
@@ -794,3 +796,22 @@ export const DEFAULT_VISION_CATEGORIES = [
   { id: 'growth', name: 'Work & Growth', items: [] },
   { id: 'joy', name: 'Life & Joy', items: [] },
 ];
+
+export const feedbackCreateSchema = z.object({
+  category: z.enum(FEEDBACK_CATEGORIES, { error: 'Select a valid feedback category' }),
+  message: z
+    .string({ error: 'Message is required' })
+    .trim()
+    .min(5, { error: 'Please write at least 5 characters' })
+    .max(2000, { error: 'Message must be 2000 characters or fewer' }),
+  page_path: z
+    .string()
+    .trim()
+    .max(120, { error: 'Page path must be 120 characters or fewer' })
+    .optional()
+    .default(''),
+});
+
+export const feedbackPatchSchema = z.object({
+  status: z.enum(FEEDBACK_STATUSES, { error: 'Invalid status' }),
+});

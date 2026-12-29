@@ -12,7 +12,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { clampSnoozeMinutes, getAlarmRepeatPref, isValidHHMM, isValidPin } from '@life-os/shared';
+import {
+  clampSnoozeMinutes,
+  getAlarmRepeatPref,
+  isFeatureEnabled,
+  isValidHHMM,
+  isValidPin,
+} from '@life-os/shared';
 import { ALARM_SOUNDS, alarmAudio } from '../lib/alarmAudio.js';
 import {
   bindInstallPromptListener,
@@ -40,6 +46,7 @@ export function SettingsCircleExtras() {
   const prefs = vaultState.prefs || {};
   const mealBreaks = prefs.mealBreaks || {};
   const customAlarms = vaultState.customAlarms || [];
+  const groupMode = isFeatureEnabled('groupCircle');
 
   const [newLabel, setNewLabel] = useState('');
   const [newTime, setNewTime] = useState('07:00');
@@ -441,12 +448,14 @@ export function SettingsCircleExtras() {
         />
       </section>
 
-      {/* Sync Vault PIN Security & Data Rights */}
+      {/* Sync Vault / Circle PIN Security & Data Rights */}
       <section className="flat-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
           <h2 className="font-display text-lg font-semibold">
-            Sync Vault PIN Security &amp; Data Rights
+            {groupMode
+              ? 'Friend Circle PIN Security & Data Rights'
+              : 'Sync Vault PIN Security & Data Rights'}
           </h2>
         </div>
         {circleUser ? (
@@ -524,8 +533,9 @@ export function SettingsCircleExtras() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-[var(--text-muted)]">
-              Running in local mode — unlock Sync Vault with a PIN to sync alarms and preferences
-              across your devices.
+              {groupMode
+                ? 'Running in local workspace mode (sign in on Circle to sync an encrypted PIN vault).'
+                : 'Running in local mode — unlock Sync Vault with a PIN to sync alarms and preferences across your devices.'}
             </p>
             <Button
               size="sm"

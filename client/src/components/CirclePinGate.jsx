@@ -1,18 +1,34 @@
-import { useState } from 'react';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Lock, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { isValidPin, isValidUsername } from '@life-os/shared';
+import { isFeatureEnabled, isValidPin, isValidUsername } from '@life-os/shared';
+import { fetchCircleStatus } from '../lib/circleClient.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { Button, Card, Input } from './ui/primitives.jsx';
 
 export function CirclePinGate({ onAuthenticated }) {
+  const groupMode = isFeatureEnabled('groupCircle');
   const { circleUser, registerCircle, loginCircle, logoutCircle } = useCircleVault();
   const [mode, setMode] = useState('login');
+  const [status, setStatus] = useState(null);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!groupMode) return undefined;
+    let active = true;
+    fetchCircleStatus()
+      .then((d) => {
+        if (active) setStatus(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [groupMode]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -34,7 +50,9 @@ export function CirclePinGate({ onAuthenticated }) {
       setPin('');
       toast.success(
         mode === 'register'
-          ? `Sync Vault created for ${user.displayName}!`
+          ? groupMode
+            ? `Welcome to the circle, ${user.displayName}!`
+            : `Sync Vault created for ${user.displayName}!`
           : `Sync Vault unlocked for ${user.displayName}`,
       );
       onAuthenticated?.(user);
@@ -77,12 +95,29 @@ export function CirclePinGate({ onAuthenticated }) {
 
   return (
     <Card className="p-5">
-      <div className="flex items-center gap-2">
-        <Lock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
-        <h3 className="font-display text-base font-bold text-[var(--text)]">
-          Unlock with Personal PIN
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {groupMode ? (
+            <Users className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+          ) : (
+            <Lock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+          )}
+          <h3 className="font-display text-base font-bold text-[var(--text)]">
+            Unlock with Personal PIN
+          </h3>
+        </div>
+        {groupMode && status && (
+          <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
+            {status.memberCount} / {status.maxMembers} friends
+          </span>
+        )}
       </div>
+
+      {groupMode && status?.announcement && (
+        <p className="mt-2 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text)]">
+          Announcement: {status.announcement}
+        </p>
+      )}
 
       <div className="mt-3 flex gap-2">
         <Button
