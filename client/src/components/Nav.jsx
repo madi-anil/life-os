@@ -9,6 +9,7 @@ import {
   Kanban,
   Lock,
   LogOut,
+  MessageSquarePlus,
   MoonStar,
   MoreHorizontal,
   PanelLeftClose,
@@ -34,9 +35,7 @@ const PRIMARY_LINKS = [
   { to: '/vision', label: 'Vision', icon: Sparkles },
 ];
 
-const GROUP_CIRCLE_ENABLED = isFeatureEnabled('groupCircle');
-
-const SECONDARY_LINKS = [
+const BASE_SECONDARY_LINKS = [
   { to: '/morning-brief', label: 'Morning Brief', icon: Sun },
   { to: '/wrapup', label: 'Wrap-Up', icon: MoonStar },
   { to: '/recap', label: 'Weekly Recap', icon: BarChart3 },
@@ -45,11 +44,6 @@ const SECONDARY_LINKS = [
   { to: '/diary', label: 'Diary', icon: BookOpen },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },
-  {
-    to: '/circle',
-    label: GROUP_CIRCLE_ENABLED ? 'Circle' : 'Sync Vault',
-    icon: GROUP_CIRCLE_ENABLED ? Users : Lock,
-  },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -89,11 +83,24 @@ export function Nav({ user }) {
     setCollapsed((prev) => setNavCollapsed(!prev));
   }
 
+  const userOverrides = user?.features ?? user?.feature_flags;
+  const groupCircleEnabled = isFeatureEnabled('groupCircle', { userOverrides });
+  const feedbackEnabled = isFeatureEnabled('feedback', { userOverrides });
+  const circleLink = {
+    to: '/circle',
+    label: groupCircleEnabled ? 'Circle' : 'Sync Vault',
+    icon: groupCircleEnabled ? Users : Lock,
+  };
+  const secondaryBase = [
+    ...BASE_SECONDARY_LINKS.slice(0, -1),
+    circleLink,
+    BASE_SECONDARY_LINKS[BASE_SECONDARY_LINKS.length - 1],
+  ];
   const moderatorPath = user?.admin_portal_path || '/moderator';
   const secondary =
     user?.role === 'admin'
-      ? [...SECONDARY_LINKS, { to: moderatorPath, label: 'Moderator', icon: Shield }]
-      : SECONDARY_LINKS;
+      ? [...secondaryBase, { to: moderatorPath, label: 'Moderator', icon: Shield }]
+      : secondaryBase;
 
   function handleLogout() {
     setMoreOpen(false);
@@ -165,6 +172,20 @@ export function Nav({ user }) {
               <p className="truncate text-sm font-semibold text-[var(--text)]">{user?.name}</p>
               <p className="truncate text-xs text-[var(--text-muted)]">@{user?.username}</p>
             </div>
+          )}
+          {feedbackEnabled && (
+            <NavLink
+              to="/settings#feedback"
+              title={collapsed ? 'Feedback' : undefined}
+              aria-label={collapsed ? 'Feedback' : undefined}
+              className={cn(
+                'mb-1 flex min-h-11 w-full items-center rounded-lg text-sm font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)]',
+                collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+              )}
+            >
+              <MessageSquarePlus className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {!collapsed && <span>Feedback</span>}
+            </NavLink>
           )}
           <button
             type="button"

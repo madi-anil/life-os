@@ -8,8 +8,8 @@ const STATUS_FILTERS = ['all', 'open', 'reviewed', 'planned'];
 
 const CATEGORY_LABELS = {
   bug: 'Bug',
-  feature: 'Feature',
-  group_request: 'Group / Special Access',
+  feature: 'Feature Idea',
+  group_request: 'Group / Special Access Request',
   general: 'General',
 };
 
@@ -42,6 +42,20 @@ export function AdminFeedbackCard() {
       await load(filter);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update status.');
+    }
+  }
+
+  async function toggleUserGroupMode(userId, nextEnabled) {
+    try {
+      await api.patch(`/api/moderator/users/${userId}/features`, {
+        groupCircle: nextEnabled,
+      });
+      toast.success(
+        nextEnabled ? 'Group Mode enabled for user.' : 'Group Mode disabled for user.',
+      );
+      await load(filter);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update user feature flag.');
     }
   }
 
@@ -98,6 +112,31 @@ export function AdminFeedbackCard() {
                   {item.page_path || '/'} · {String(item.created_at || '').slice(0, 16).replace('T', ' ')}
                 </span>
                 <div className="flex flex-wrap gap-2">
+                  {item.category === 'group_request' && (
+                    <Button
+                      size="sm"
+                      variant={item.user_feature_flags?.groupCircle ? 'outline' : 'primary'}
+                      onClick={() =>
+                        void toggleUserGroupMode(
+                          item.user_id,
+                          !item.user_feature_flags?.groupCircle,
+                        )
+                      }
+                    >
+                      {item.user_feature_flags?.groupCircle
+                        ? 'Disable Group Mode'
+                        : 'Enable Group Mode'}
+                    </Button>
+                  )}
+                  {item.status !== 'open' && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void updateStatus(item.id, 'open')}
+                    >
+                      Reopen
+                    </Button>
+                  )}
                   {item.status !== 'reviewed' && (
                     <Button
                       size="sm"

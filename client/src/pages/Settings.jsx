@@ -737,9 +737,9 @@ export default function Settings({ user }) {
         </div>
       </section>
 
-      <FeedbackCard />
+      <FeedbackCard user={user} />
 
-      <SettingsCircleExtras />
+      <SettingsCircleExtras user={user} />
     </div>
   );
 }

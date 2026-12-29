@@ -54,7 +54,7 @@ export function createAdminFeedbackRouter({ pool, requireAuth, requireAdmin }) {
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const { rows } = await pool.query(
-      `SELECT f.id, f.user_id, u.username, u.name AS user_name,
+      `SELECT f.id, f.user_id, u.username, u.name AS user_name, u.feature_flags AS user_feature_flags,
               f.category, f.message, f.page_path, f.status, f.created_at
        FROM feedback f
        JOIN users u ON u.id = f.user_id

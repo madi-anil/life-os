@@ -32,7 +32,7 @@ import { Button, Input } from './ui/primitives.jsx';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function SettingsCircleExtras() {
+export function SettingsCircleExtras({ user }) {
   const {
     circleUser,
     vaultState,
@@ -46,7 +46,9 @@ export function SettingsCircleExtras() {
   const prefs = vaultState.prefs || {};
   const mealBreaks = prefs.mealBreaks || {};
   const customAlarms = vaultState.customAlarms || [];
-  const groupMode = isFeatureEnabled('groupCircle');
+  const groupMode = isFeatureEnabled('groupCircle', {
+    userOverrides: user?.features ?? user?.feature_flags,
+  });
 
   const [newLabel, setNewLabel] = useState('');
   const [newTime, setNewTime] = useState('07:00');

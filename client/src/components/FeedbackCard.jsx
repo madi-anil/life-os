@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { MessageSquarePlus, Send } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,19 +7,30 @@ import { api } from '../api/client.js';
 import { Button, Card } from './ui/primitives.jsx';
 
 const CATEGORY_OPTIONS = [
-  { value: 'feature', label: 'Feature Request' },
-  { value: 'bug', label: 'Bug Report' },
-  { value: 'group_request', label: 'Request Group / Special Access' },
-  { value: 'general', label: 'General Feedback' },
+  { value: 'bug', label: 'Bug' },
+  { value: 'feature', label: 'Feature Idea' },
+  { value: 'group_request', label: 'Group / Special Access Request' },
+  { value: 'general', label: 'General' },
 ];
 
-export function FeedbackCard() {
+export function FeedbackCard({ user }) {
   const location = useLocation();
+  const cardRef = useRef(null);
   const [category, setCategory] = useState('feature');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!isFeatureEnabled('feedback')) return null;
+  const enabled = isFeatureEnabled('feedback', {
+    userOverrides: user?.features ?? user?.feature_flags,
+  });
+
+  useEffect(() => {
+    if (enabled && location.hash === '#feedback') {
+      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [enabled, location.hash]);
+
+  if (!enabled) return null;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -45,7 +56,7 @@ export function FeedbackCard() {
   }
 
   return (
-    <Card className="p-5 space-y-4">
+    <Card id="feedback" ref={cardRef} className="p-5 space-y-4">
       <div className="flex items-center gap-2">
         <MessageSquarePlus className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
         <h2 className="font-display text-lg font-semibold">Feedback &amp; Requests</h2>

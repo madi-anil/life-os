@@ -3,6 +3,8 @@ import {
   adminMemberPatchSchema,
   adminResetPasscodeSchema,
   adminSettingsUpdateSchema,
+  resolveEffectiveFeatures,
+  userFeatureFlagsPatchSchema,
   uuidSchema,
 } from '@life-os/shared';
 import { AppError, validate } from '../middleware/errors.js';
@@ -16,7 +18,7 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
     const { rows } = await pool.query(
       `SELECT id, username, name, role, is_active, failed_attempts,
               locked_until, (locked_until IS NOT NULL AND locked_until > now()) AS is_locked,
-              last_login_at, theme_mode, created_at
+              feature_flags, last_login_at, theme_mode, created_at
        FROM users
        ORDER BY created_at ASC`,
     );
@@ -262,6 +264,28 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
       logs: logsRes.rows,
       total,
       hasMore: offset + logsRes.rows.length < total,
+    });
+  });
+
+  router.patch('/users/:id/features', async (req, res) => {
+    const memberId = validate(uuidSchema, req.params.id);
+    const body = validate(userFeatureFlagsPatchSchema, req.body);
+
+    const { rows } = await pool.query(
+      `UPDATE users
+       SET feature_flags = COALESCE(feature_flags, '{}'::jsonb) || $2::jsonb
+       WHERE id = $1
+       RETURNING id, username, name, role, feature_flags`,
+      [memberId, JSON.stringify(body)],
+    );
+    if (!rows[0]) {
+      throw new AppError(404, 'Member not found');
+    }
+    return res.json({
+      user: {
+        ...rows[0],
+        features: resolveEffectiveFeatures(rows[0].feature_flags),
+      },
     });
   });
 

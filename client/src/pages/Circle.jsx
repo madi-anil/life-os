@@ -8,7 +8,7 @@ import { CirclePinGate } from '../components/CirclePinGate.jsx';
 import { Button } from '../components/ui/primitives.jsx';
 import { formatReadableDate } from '../lib/utils.js';
 
-function GroupCircleView() {
+function GroupCircleView({ user }) {
   const circleQuery = useCircle();
   const recapQuery = useCircleRecap();
   const deleteMyShare = useDeleteMyCircleShare();
@@ -38,7 +38,7 @@ function GroupCircleView() {
 
   return (
     <div className="space-y-6">
-      <CirclePinGate />
+      <CirclePinGate user={user} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Circle</h1>
@@ -163,9 +163,12 @@ function GroupCircleView() {
   );
 }
 
-export default function Circle() {
-  if (isFeatureEnabled('groupCircle')) {
-    return <GroupCircleView />;
+export default function Circle({ user }) {
+  const groupEnabled = isFeatureEnabled('groupCircle', {
+    userOverrides: user?.features ?? user?.feature_flags,
+  });
+  if (groupEnabled) {
+    return <GroupCircleView user={user} />;
   }
 
   return (
@@ -194,7 +197,7 @@ export default function Circle() {
         </div>
       </div>
 
-      <CirclePinGate />
+      <CirclePinGate user={user} />
 
       <div className="flat-panel flex items-start gap-3 rounded-2xl p-4">
         <ShieldCheck

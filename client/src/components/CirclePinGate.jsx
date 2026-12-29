@@ -6,8 +6,10 @@ import { fetchCircleStatus } from '../lib/circleClient.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { Button, Card, Input } from './ui/primitives.jsx';
 
-export function CirclePinGate({ onAuthenticated }) {
-  const groupMode = isFeatureEnabled('groupCircle');
+export function CirclePinGate({ user, onAuthenticated }) {
+  const groupMode = isFeatureEnabled('groupCircle', {
+    userOverrides: user?.features ?? user?.feature_flags,
+  });
   const { circleUser, registerCircle, loginCircle, logoutCircle } = useCircleVault();
   const [mode, setMode] = useState('login');
   const [status, setStatus] = useState(null);

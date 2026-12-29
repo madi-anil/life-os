@@ -815,3 +815,12 @@ export const feedbackCreateSchema = z.object({
 export const feedbackPatchSchema = z.object({
   status: z.enum(FEEDBACK_STATUSES, { error: 'Invalid status' }),
 });
+
+export const userFeatureFlagsPatchSchema = z
+  .object({
+    groupCircle: z.boolean().optional(),
+    feedback: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one feature flag to update',
+  });

@@ -6,8 +6,11 @@ import {
   feedbackCreateSchema,
   feedbackPatchSchema,
   isFeatureEnabled,
+  resolveEffectiveFeatures,
+  userFeatureFlagsPatchSchema,
 } from '@life-os/shared';
 import { createErrorHandler } from '../../src/middleware/errors.js';
+import { createAdminRouter } from '../../src/routes/admin.js';
 import { createAdminFeedbackRouter, createFeedbackRouter } from '../../src/routes/feedback.js';
 
 describe('Feature Flags & Feedback System', () => {
@@ -26,10 +29,27 @@ describe('Feature Flags & Feedback System', () => {
     expect(isFeatureEnabled('feedback', { feedback: false })).toBe(false);
     expect(isFeatureEnabled('groupCircle', { groupCircle: 'true' })).toBe(true);
 
-    // Env variable fallback works
-    vi.stubEnv('FEATURE_GROUP_CIRCLE', 'true');
+    // Env variable fallback works (ENABLE_GROUP_CIRCLE & scoped overrides)
+    vi.stubEnv('ENABLE_GROUP_CIRCLE', 'true');
     expect(isFeatureEnabled('groupCircle')).toBe(true);
-    expect(isFeatureEnabled('groupCircle', { groupCircle: false })).toBe(false);
+    expect(isFeatureEnabled('groupCircle', { userOverrides: { groupCircle: false } })).toBe(false);
+    expect(
+      isFeatureEnabled('groupCircle', {
+        envOverrides: { groupCircle: false },
+        userOverrides: { groupCircle: true },
+      }),
+    ).toBe(true);
+    expect(
+      isFeatureEnabled('groupCircle', {
+        envOverrides: { groupCircle: true },
+      }),
+    ).toBe(true);
+    expect(resolveEffectiveFeatures({ groupCircle: true })).toEqual({
+      groupCircle: true,
+      feedback: true,
+    });
+    expect(userFeatureFlagsPatchSchema.safeParse({}).success).toBe(false);
+    expect(userFeatureFlagsPatchSchema.parse({ groupCircle: true })).toEqual({ groupCircle: true });
   });
 
   it('validates feedback creation and status update schemas', () => {
@@ -124,6 +144,54 @@ describe('Feature Flags & Feedback System', () => {
     const missing = await request(app)
       .patch('/api/admin/feedback/99999999-9999-4999-8999-999999999999')
       .send({ status: 'reviewed' });
+    expect(missing.status).toBe(404);
+  });
+
+  it('supports PATCH /api/admin/users/:id/features for per-user flag overrides', async () => {
+    const userId = '33333333-3333-4333-8333-333333333333';
+    const users = new Map([
+      [userId, { id: userId, username: 'bob', name: 'Bob', role: 'member', feature_flags: {} }],
+    ]);
+    const mockPool = {
+      query: async (sql, params = []) => {
+        if (sql.includes('UPDATE users') && sql.includes('feature_flags')) {
+          const u = users.get(params[0]);
+          if (!u) return { rows: [], rowCount: 0 };
+          u.feature_flags = { ...u.feature_flags, ...JSON.parse(params[1]) };
+          return { rows: [u], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    };
+
+    const app = express();
+    app.use(express.json());
+    const authUser = (req, _res, next) => {
+      req.user = { id: '22222222-2222-4222-8222-222222222222', role: 'admin' };
+      next();
+    };
+    app.use(
+      '/api/admin',
+      createAdminRouter({
+        pool: mockPool,
+        config: {},
+        metrics: { snapshot: () => ({}) },
+        requireAuth: authUser,
+        requireAdmin: (_req, _res, next) => next(),
+      }),
+    );
+    app.use(createErrorHandler());
+
+    const res = await request(app)
+      .patch(`/api/admin/users/${userId}/features`)
+      .send({ groupCircle: true });
+    expect(res.status).toBe(200);
+    expect(res.body.user.feature_flags.groupCircle).toBe(true);
+    expect(res.body.user.features.groupCircle).toBe(true);
+
+    const missing = await request(app)
+      .patch('/api/admin/users/99999999-9999-4999-8999-999999999999/features')
+      .send({ groupCircle: true });
     expect(missing.status).toBe(404);
   });
 });

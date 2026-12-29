@@ -98,7 +98,7 @@ export default function App() {
           <Route path="/diary" element={<Diary user={user} />} />
           <Route path="/icks" element={<IckList />} />
           <Route path="/money" element={<Money />} />
-          <Route path="/circle" element={<Circle />} />
+          <Route path="/circle" element={<Circle user={user} />} />
           <Route path="/morning-brief" element={<MorningBrief />} />
           <Route path="/wrapup" element={<EveningWrapUp />} />
           <Route path="/recap" element={<WeeklyRecap />} />
