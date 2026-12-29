@@ -12,6 +12,7 @@ export default [
       'coverage/**',
       'load/**',
       '_ai_studio_ref/**',
+      '.github/modernize/.runtime/**',
     ],
   },
   js.configs.recommended,
