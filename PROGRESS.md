@@ -168,6 +168,11 @@
   - Created `client/src/lib/appsScriptTemplate.js` (B4 6:00 AM Google Apps Script exporter, zero secrets, runs in each friend's Google Drive) and wired **Listen (TTS)**, **+ Task / Cal / GTask** buttons, `<GoogleWorkspaceBadge />`, and the B4 script card into `MorningBrief.jsx` (and badge into `SettingsCircleExtras.jsx`).
   - Mounted `/ai` and `/workspace` in `App.jsx` & `Nav.jsx`, updated CSP in `server/src/app.js`, added `VITE_GOOGLE_CLIENT_ID=` to `.env.example`, and recorded CI/QA lessons in `.agents/skills/life-os-build/SKILL.md`.
   - Added `server/tests/unit/reference-merge-phase6.test.js` (`2` tests); verified `npm run lint` (`0` errors), `npm run test:unit` (`22/22` files, `87/87` tests with `ADMIN_PASSCODE=testsecret`), `npm run build` (`92` PWA precache entries), `0` secret hits in `client/dist/`, and Playwright QA across all 11 routes at `360×800` & `1440×900` Light/Dark (`0` overflow, `0` errors, `0` 404s, `?qa=1` hidden).
+- **Optional Second UI Add-on — AI Studio XR Visual Theme (`[data-ui="xr"]`):**
+  - Created `client/src/styles/ui-xr.css` (imported via `client/src/index.css`), porting the AI Studio XR dark obsidian + gold/teal and light frosted-glass palettes/surfaces strictly scoped under `html[data-ui='xr']` and `html.dark[data-ui='xr']`.
+  - Added `UI_VARIANT_KEY` (`lifeos_ui_variant`), `UI_VARIANT_EVENT`, `getUiVariant`, `applyUiVariant`, and `setUiVariant` to `client/src/lib/utils.js` (keeping `userPreferencesUpdateSchema` unchanged so existing preference tests stay intact).
+  - Wired `document.documentElement.dataset.ui` initialization and live event sync in `client/src/App.jsx`, and added the **"AI Studio XR UI (Optional Add-on)"** switch (`default: false`) inside `client/src/pages/Settings.jsx`.
+  - Verified `npm run lint` (`0` errors), `npm run test:unit` (`22/22` files, `87/87` tests), `npm run build` (`92` PWA precache entries), and Playwright toggle/persistence/layout QA at `390×844` and `1440×900` in Light & Dark modes (`0` overflow, `0` console/page errors).
 
 ## Next (Ready for Owner Review & Push)
 

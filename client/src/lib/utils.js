@@ -68,6 +68,35 @@ export function setSeasonalEffectsEnabled(enabled) {
   }
 }
 
+export const UI_VARIANT_KEY = 'lifeos_ui_variant';
+export const UI_VARIANT_EVENT = 'life-os-ui-variant-change';
+
+export function getUiVariant() {
+  if (typeof window === 'undefined') return 'default';
+  try {
+    return localStorage.getItem(UI_VARIANT_KEY) === 'xr' ? 'xr' : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export function applyUiVariant(variant) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.ui = variant === 'xr' ? 'xr' : 'default';
+}
+
+export function setUiVariant(variant) {
+  const next = variant === 'xr' ? 'xr' : 'default';
+  applyUiVariant(next);
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(UI_VARIANT_KEY, next);
+    window.dispatchEvent(new CustomEvent(UI_VARIANT_EVENT, { detail: next }));
+  } catch {
+    // Ignore storage errors (private browsing).
+  }
+}
+
 export function formatReadableDate(dateStr) {
   if (!dateStr) return 'Inbox';
   const [y, m, d] = dateStr.split('-').map(Number);

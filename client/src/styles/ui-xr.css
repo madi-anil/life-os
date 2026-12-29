@@ -1,0 +1,113 @@
+/* Optional AI Studio XR Visual Theme — strictly scoped under [data-ui="xr"].
+ * Default production UI ([data-ui="default"] / unset) is completely untouched.
+ * Ported from _ai_studio_ref/src/index.css (both Dark & Light palettes). */
+
+html[data-ui='xr'] {
+  --bg: #f4f6fb;
+  --surface: rgba(255, 255, 255, 0.84);
+  --surface-muted: rgba(240, 244, 250, 0.9);
+  --text: #14213d;
+  --text-muted: #52627a;
+  --border: rgba(20, 33, 61, 0.12);
+  --marigold: #c97f0a;
+  --leaf: #1d7f63;
+  --leaf-text: #155e49;
+  --rose: #c7354d;
+  --rose-text: #9e2138;
+  --ring: #c97f0a;
+
+  --xr-gold: #c97f0a;
+  --xr-gold-dim: rgba(242, 166, 29, 0.18);
+  --xr-teal: #1d7f63;
+  --xr-teal-dim: rgba(47, 158, 116, 0.14);
+  --xr-border-strong: rgba(20, 33, 61, 0.22);
+  --xr-shadow: 0 20px 52px rgba(20, 33, 61, 0.1);
+}
+
+html.dark[data-ui='xr'] {
+  --bg: #0c1118;
+  --surface: rgba(22, 30, 43, 0.82);
+  --surface-muted: rgba(16, 22, 31, 0.92);
+  --text: #f3f1ea;
+  --text-muted: #98a7b8;
+  --border: rgba(255, 255, 255, 0.1);
+  --marigold: #e2a857;
+  --leaf: #6ec5b8;
+  --leaf-text: #6ec5b8;
+  --rose: #e26d78;
+  --rose-text: #f49ca5;
+  --ring: #e2a857;
+
+  --xr-gold: #e2a857;
+  --xr-gold-dim: rgba(226, 168, 87, 0.16);
+  --xr-teal: #6ec5b8;
+  --xr-teal-dim: rgba(110, 197, 184, 0.16);
+  --xr-border-strong: rgba(255, 255, 255, 0.18);
+  --xr-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+html[data-ui='xr'] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(226, 168, 87, 0.11), transparent 44%),
+    radial-gradient(circle at 86% 100%, rgba(110, 197, 184, 0.1), transparent 42%);
+  background-attachment: fixed;
+}
+
+html.dark[data-ui='xr'] body {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(226, 168, 87, 0.1), transparent 42%),
+    radial-gradient(circle at 86% 100%, rgba(110, 197, 184, 0.08), transparent 40%);
+}
+
+html[data-ui='xr'] .flat-panel {
+  background-color: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--xr-shadow);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+html[data-ui='xr'] .flat-panel:hover {
+  border-color: var(--xr-border-strong);
+}
+
+html[data-ui='xr'] .muted-panel {
+  background-color: var(--surface-muted);
+  border-color: var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+html[data-ui='xr'] aside,
+html[data-ui='xr'] nav {
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-ui='xr'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-ui='xr'] select,
+html[data-ui='xr'] textarea {
+  border-color: var(--border);
+  background-color: var(--surface-muted);
+}
+
+html[data-ui='xr'] input:focus-visible,
+html[data-ui='xr'] select:focus-visible,
+html[data-ui='xr'] textarea:focus-visible,
+html[data-ui='xr'] button:focus-visible,
+html[data-ui='xr'] a:focus-visible {
+  outline-color: var(--xr-gold);
+}
+
+html[data-ui='xr'] ::selection {
+  background-color: var(--xr-gold-dim);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui='xr'] .flat-panel {
+    transition: none;
+  }
+}

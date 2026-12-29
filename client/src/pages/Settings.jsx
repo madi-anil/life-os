@@ -36,7 +36,9 @@ import {
 import {
   applyThemeMode,
   getSeasonalEffectsEnabled,
+  getUiVariant,
   setSeasonalEffectsEnabled,
+  setUiVariant,
 } from '../lib/utils.js';
 
 const LEAD_TIME_OPTIONS = REMINDER_LEAD_OPTIONS.map((mins) => ({
@@ -77,6 +79,7 @@ export default function Settings({ user }) {
   const [newPasscode, setNewPasscode] = useState('');
   const [exporting, setExporting] = useState(false);
   const [seasonalEnabled, setSeasonalEnabled] = useState(getSeasonalEffectsEnabled);
+  const [xrUiEnabled, setXrUiEnabled] = useState(() => getUiVariant() === 'xr');
   const [a2hsDismissed, setA2hsDismissed] = useState(getA2hsDismissed);
   const [installState, setInstallState] = useState(getInstallRuntimeState);
   const [installingApp, setInstallingApp] = useState(false);
@@ -196,6 +199,12 @@ export default function Settings({ user }) {
     toast.success(checked ? 'Seasonal effects enabled' : 'Seasonal effects turned off');
   }
 
+  function handleXrUiToggle(checked) {
+    setXrUiEnabled(checked);
+    setUiVariant(checked ? 'xr' : 'default');
+    toast.success(checked ? 'AI Studio XR UI enabled' : 'Switched back to default UI');
+  }
+
   async function handleTheme(mode) {
     applyThemeMode(mode);
     localStorage.setItem('life-os-theme', mode);
@@ -284,6 +293,30 @@ export default function Settings({ user }) {
             checked={seasonalEnabled}
             onCheckedChange={handleSeasonalToggle}
             aria-label="Seasonal effects"
+          />
+        </div>
+      </section>
+
+      {/* Optional Second UI Add-on: AI Studio XR Visual Theme */}
+      <section className="flat-panel rounded-2xl p-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">
+                AI Studio XR UI (Optional Add-on)
+              </h2>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Switch to the glassmorphic AI Studio XR visual theme. Default UI remains untouched
+              when off.
+            </p>
+          </div>
+          <Switch
+            id="xr-ui-variant-switch"
+            checked={xrUiEnabled}
+            onCheckedChange={handleXrUiToggle}
+            aria-label="AI Studio XR UI (Optional Add-on)"
           />
         </div>
       </section>

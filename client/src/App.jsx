@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './hooks/useAuth.js';
-import { applyThemeMode } from './lib/utils.js';
+import { UI_VARIANT_EVENT, applyThemeMode, applyUiVariant, getUiVariant } from './lib/utils.js';
 import { AppShell } from './components/AppShell.jsx';
 import { ListPageSkeleton } from './components/states/States.jsx';
 
@@ -68,6 +68,13 @@ export default function App() {
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, [user?.theme_mode]);
+
+  useEffect(() => {
+    applyUiVariant(getUiVariant());
+    const onVariantChange = () => applyUiVariant(getUiVariant());
+    window.addEventListener(UI_VARIANT_EVENT, onVariantChange);
+    return () => window.removeEventListener(UI_VARIANT_EVENT, onVariantChange);
+  }, []);
 
   return (
     <Suspense fallback={<RouteFallback />}>
