@@ -213,9 +213,11 @@ export function Nav({ user }) {
     {
       id: 'system',
       label: 'System',
-      items: [circleLink, BASE_SECONDARY_LINKS[10], ...(moderatorLink ? [moderatorLink] : [])].filter(
-        isVisible,
-      ),
+      items: [
+        circleLink,
+        BASE_SECONDARY_LINKS[10],
+        ...(moderatorLink ? [moderatorLink] : []),
+      ].filter(isVisible),
     },
   ].filter((group) => group.items.length > 0);
 
@@ -285,9 +287,10 @@ export function Nav({ user }) {
               return (
                 <div key={group.id} className="flex flex-col gap-1">
                   {groupIndex > 0 && <div className="my-2 border-t border-[var(--border)]" />}
-                  {group.items.map((item) => (
-                    <SidebarItem key={item.to} {...item} collapsed />
-                  ))}
+                  {group.items.map((item) => {
+                    const { key: _ignored, ...itemProps } = item;
+                    return <SidebarItem key={item.to} {...itemProps} collapsed />;
+                  })}
                 </div>
               );
             }
@@ -295,7 +298,10 @@ export function Nav({ user }) {
             return (
               <div
                 key={group.id}
-                className={cn('flex flex-col gap-0.5', groupIndex > 0 && 'mt-1.5 border-t border-[var(--border)] pt-1.5')}
+                className={cn(
+                  'flex flex-col gap-0.5',
+                  groupIndex > 0 && 'mt-1.5 border-t border-[var(--border)] pt-1.5',
+                )}
               >
                 <button
                   type="button"
@@ -313,9 +319,10 @@ export function Nav({ user }) {
                 </button>
                 {isOpen && (
                   <div id={listId} className="flex flex-col gap-0.5">
-                    {group.items.map((item) => (
-                      <SidebarItem key={item.to} {...item} collapsed={false} />
-                    ))}
+                    {group.items.map((item) => {
+                      const { key: _ignored, ...itemProps } = item;
+                      return <SidebarItem key={item.to} {...itemProps} collapsed={false} />;
+                    })}
                   </div>
                 )}
               </div>
