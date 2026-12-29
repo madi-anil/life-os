@@ -112,6 +112,60 @@ export async function deleteWardrobePhoto(userId, imageId) {
   }
 }
 
+/**
+ * Deletes all stored wardrobe photos whose key starts with `${userId}:`.
+ * If `userId` is omitted or empty, clears the entire photo store.
+ * Gracefully no-ops if IndexedDB is unavailable or fails.
+ */
+export async function clearUserWardrobePhotos(userId) {
+  const prefix = userId !== undefined && userId !== null && String(userId) !== ''
+    ? `${String(userId)}:`
+    : null;
+
+  for (const key of Array.from(objectUrlCache.keys())) {
+    if (!prefix || key.startsWith(prefix)) {
+      revokeCachedUrl(key);
+    }
+  }
+
+  if (!hasIndexedDb()) return false;
+
+  try {
+    const db = await openMediaDb();
+    if (!db) return false;
+
+    return await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(WARDROBE_MEDIA_STORE, 'readwrite');
+        const store = tx.objectStore(WARDROBE_MEDIA_STORE);
+
+        if (!prefix) {
+          store.clear();
+        } else {
+          const req = store.getAllKeys();
+          req.onsuccess = () => {
+            const keys = Array.isArray(req.result) ? req.result : [];
+            for (const key of keys) {
+              if (typeof key === 'string' && key.startsWith(prefix)) {
+                store.delete(key);
+              }
+            }
+          };
+          req.onerror = () => resolve(false);
+        }
+
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 export function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../api/client.js';
+import { clearUserOfflineData } from '../lib/offlineDb.js';
+import { clearUserWardrobePhotos } from '../lib/wardrobeMediaDb.js';
 
 export const AUTH_KEY = ['auth', 'me'];
 
@@ -49,7 +51,19 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
     async onSuccess() {
+      const prevUserId = qc.getQueryData(AUTH_KEY)?.id;
       await qc.cancelQueries();
+      try {
+        await Promise.allSettled([
+          clearUserOfflineData(),
+          clearUserWardrobePhotos(prevUserId),
+        ]);
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem('lifeos_vibe_prefs');
+        }
+      } catch {
+        // Fail-safe: ensure logout always completes and redirects even if storage throws.
+      }
       navigate('/', { replace: true });
       qc.setQueryData(AUTH_KEY, null);
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });

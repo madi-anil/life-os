@@ -275,3 +275,39 @@ export async function getOkfBundle() {
   const record = await runRead(OFFLINE_STORES.OKF_CACHE, OKF_BUNDLE_KEY);
   return record ? record.bundle : null;
 }
+
+/**
+ * Clears user-scoped offline stores (`api_cache`, `mutation_outbox`, `sync_meta`)
+ * while preserving the non-PII `okf_cache` for offline Guide lookups.
+ * Gracefully no-ops and returns false if IndexedDB is unavailable or fails.
+ */
+export async function clearUserOfflineData() {
+  try {
+    const db = await openOfflineDb();
+    if (!db) return false;
+
+    const targetStores = [
+      OFFLINE_STORES.API_CACHE,
+      OFFLINE_STORES.MUTATION_OUTBOX,
+      OFFLINE_STORES.SYNC_META,
+    ].filter((name) => db.objectStoreNames.contains(name));
+
+    if (targetStores.length === 0) return false;
+
+    return await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(targetStores, 'readwrite');
+        for (const name of targetStores) {
+          tx.objectStore(name).clear();
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}

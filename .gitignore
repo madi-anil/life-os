@@ -28,3 +28,6 @@ env.txt
 
 # Read-only reference snapshot
 _ai_studio_ref/
+
+# Release snapshots
+artifacts/
