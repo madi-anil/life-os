@@ -962,3 +962,171 @@ export const visionScenePromptSchema = z.object({
   has_reference_photo: z.boolean().optional().default(false),
   palette: z.record(z.string(), z.string().max(32)).optional(),
 });
+
+// Stage 1: Workspace schemas
+const FORBIDDEN_RECORD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeHttpsUrl(value) {
+  if (value === '') return true;
+  if (value.length > 500 || /\s/.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const workspaceFormFieldSchema = z.object({
+  label: z
+    .string({ error: 'Field label is required' })
+    .trim()
+    .min(1, { error: 'Field label is required' })
+    .max(80, { error: 'Field label must be 80 characters or fewer' }),
+  value: z.string().max(1000, { error: 'Field value must be 1000 characters or fewer' }).default(''),
+});
+
+const workspaceFormRecordSchema = z
+  .record(
+    z.string().trim().min(1).max(80),
+    z.union([z.string().max(1000), z.number().finite(), z.boolean(), z.null()]),
+  )
+  .refine((rec) => Object.keys(rec).length <= 30, { error: 'At most 30 fields are allowed' })
+  .refine((rec) => Object.keys(rec).every((k) => !FORBIDDEN_RECORD_KEYS.has(k)), {
+    error: 'Invalid field key',
+  });
+
+export const workspaceEventCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(200, { error: 'Title must be 200 characters or fewer' }),
+  event_date: dateStringSchema,
+  all_day: z.boolean().default(true),
+  notes: z.string().trim().max(2000, { error: 'Notes must be 2000 characters or fewer' }).default(''),
+});
+
+export const workspaceContactCreateSchema = z.object({
+  name: z
+    .string({ error: 'Name is required' })
+    .trim()
+    .min(1, { error: 'Name is required' })
+    .max(120, { error: 'Name must be 120 characters or fewer' }),
+  phone: z.string().trim().max(40, { error: 'Phone must be 40 characters or fewer' }).default(''),
+  email: z
+    .string()
+    .trim()
+    .max(160, { error: 'Email must be 160 characters or fewer' })
+    .refine((v) => v === '' || z.email().safeParse(v).success, {
+      error: 'Invalid email address',
+    })
+    .default(''),
+  relation: z
+    .string()
+    .trim()
+    .max(80, { error: 'Relation must be 80 characters or fewer' })
+    .default(''),
+  notes: z.string().trim().max(1000, { error: 'Notes must be 1000 characters or fewer' }).default(''),
+});
+
+export const workspaceFormCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(160, { error: 'Title must be 160 characters or fewer' }),
+  category: z
+    .string()
+    .trim()
+    .max(60, { error: 'Category must be 60 characters or fewer' })
+    .default('note'),
+  fields: z
+    .union([z.array(workspaceFormFieldSchema).max(30), workspaceFormRecordSchema])
+    .default([]),
+  notes: z.string().trim().max(4000, { error: 'Notes must be 4000 characters or fewer' }).default(''),
+});
+
+// Stage 2: 2027 Weighted Habit Scorecard schemas
+export const trackerTickSchema = z.object({
+  entry_date: dateStringSchema,
+  area_key: z.enum(['mind', 'body', 'career', 'ai'], { error: 'Invalid tracker area' }),
+  habit_key: z
+    .string({ error: 'Habit key is required' })
+    .trim()
+    .min(1, { error: 'Habit key is required' })
+    .max(40, { error: 'Habit key is too long' })
+    .regex(/^[a-z0-9_]+$/, { error: 'Use only lowercase letters, numbers, and underscores' }),
+  done: z.boolean({ error: 'done must be true or false' }),
+});
+
+const safeHttpsUrlSchema = z
+  .string()
+  .trim()
+  .max(500, { error: 'URL must be 500 characters or fewer' })
+  .refine(isSafeHttpsUrl, { error: 'Only https:// URLs are allowed' });
+
+const trackerWeeklyTargetSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Weekly target must be 1 to 7' })
+    .int({ error: 'Weekly target must be a whole number' })
+    .min(1, { error: 'Weekly target must be 1 to 7' })
+    .max(7, { error: 'Weekly target must be 1 to 7' }),
+);
+
+const trackerMonthlyTargetSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Monthly target must be 1 to 10' })
+    .int({ error: 'Monthly target must be a whole number' })
+    .min(1, { error: 'Monthly target must be 1 to 10' })
+    .max(10, { error: 'Monthly target must be 1 to 10' }),
+);
+
+const trackerWeeklyHabitOverrideSchema = z.object({
+  key: z
+    .string({ error: 'Habit key is required' })
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z0-9_]+$/, { error: 'Invalid habit key' }),
+  label: z
+    .string()
+    .trim()
+    .min(1, { error: 'Label cannot be empty' })
+    .max(80, { error: 'Label must be 80 characters or fewer' })
+    .optional(),
+  url: safeHttpsUrlSchema.optional(),
+  weeklyTarget: trackerWeeklyTargetSchema.optional(),
+});
+
+const trackerMonthlyHabitOverrideSchema = z.object({
+  key: z
+    .string({ error: 'Habit key is required' })
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z0-9_]+$/, { error: 'Invalid habit key' }),
+  label: z
+    .string()
+    .trim()
+    .min(1, { error: 'Label cannot be empty' })
+    .max(80, { error: 'Label must be 80 characters or fewer' })
+    .optional(),
+  url: safeHttpsUrlSchema.optional(),
+  monthlyTarget: trackerMonthlyTargetSchema.optional(),
+});
+
+export const trackerConfigUpdateSchema = z
+  .object({
+    mind: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
+    body: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
+    career: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
+    ai: z.object({ habits: z.array(trackerMonthlyHabitOverrideSchema).max(10).optional() }).optional(),
+  })
+  .refine(
+    (d) =>
+      d.mind !== undefined || d.body !== undefined || d.career !== undefined || d.ai !== undefined,
+    { error: 'Provide at least one tracker area to update' },
+  );

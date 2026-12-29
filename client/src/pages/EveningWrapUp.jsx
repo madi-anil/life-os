@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, MoonStar, Sparkles, Volume2 } from 'lucide-react';
+import { Link } from 'react-router';
+import { Check, CheckCircle2, Grid3X3, MoonStar, Sparkles, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { MOOD_PIXELS, shiftDays, todayInTz } from '@life-os/shared';
+import {
+  MOOD_PIXELS,
+  TRACKER_AREA_KEYS,
+  normalizeTrackerConfig,
+  shiftDays,
+  todayInTz,
+} from '@life-os/shared';
 import { alarmAudio } from '../lib/alarmAudio.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { useCreateTask, useHabits, useLogs, useTasksList } from '../hooks/useQueries.js';
-import { Button, Card, Input } from '../components/ui/primitives.jsx';
+import { useToggleTrackerTick, useTrackerMonth } from '../hooks/useTrackerQueries.js';
+import { Button, Card, Input, Skeleton } from '../components/ui/primitives.jsx';
 
 export default function EveningWrapUp() {
   const { vaultState, updateVault } = useCircleVault();
@@ -18,6 +26,32 @@ export default function EveningWrapUp() {
   const habitsQuery = useHabits();
   const logsQuery = useLogs({ from: todayISO, to: todayISO });
   const createTask = useCreateTask();
+
+  const trackerYear = Number(todayISO.slice(0, 4));
+  const trackerMonth = Number(todayISO.slice(5, 7));
+  const trackerQuery = useTrackerMonth(trackerYear, trackerMonth);
+  const toggleTrackerTick = useToggleTrackerTick();
+  const trackerConfig = useMemo(
+    () => normalizeTrackerConfig(trackerQuery.data?.config),
+    [trackerQuery.data?.config],
+  );
+  const trackerTodayEntries = useMemo(
+    () => trackerQuery.data?.entries?.[todayISO] || {},
+    [trackerQuery.data?.entries, todayISO],
+  );
+  const trackerDoneCount = useMemo(() => {
+    let count = 0;
+    for (const areaKey of TRACKER_AREA_KEYS) {
+      for (const h of trackerConfig[areaKey].habits) {
+        if (trackerTodayEntries?.[areaKey]?.[h.key]) count += 1;
+      }
+    }
+    return count;
+  }, [trackerConfig, trackerTodayEntries]);
+  const trackerTotalCount = useMemo(
+    () => TRACKER_AREA_KEYS.reduce((sum, key) => sum + trackerConfig[key].habits.length, 0),
+    [trackerConfig],
+  );
 
   const {
     completedTodayTitles,
@@ -247,6 +281,97 @@ export default function EveningWrapUp() {
           </p>
         </Card>
       </div>
+
+      <Card className="p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-semibold flex items-center gap-2 text-[var(--text)]">
+              <Grid3X3 className="h-4.5 w-4.5 text-[#F2A61D]" aria-hidden="true" />
+              2027 Tracker Quick-Tick
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Check off {todayISO} before sleep ({trackerDoneCount}/{trackerTotalCount} ticked)
+            </p>
+          </div>
+          <Link
+            to="/tracker"
+            className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--text)] hover:opacity-90"
+          >
+            Open Tracker
+          </Link>
+        </div>
+
+        {trackerQuery.isLoading && !trackerQuery.data ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton key={i} className="h-11 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : trackerQuery.isError && !trackerQuery.data ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-2 text-xs text-[var(--text-muted)]">
+            <span>Could not load today’s tracker habits.</span>
+            <Button variant="secondary" size="sm" onClick={() => trackerQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {TRACKER_AREA_KEYS.map((areaKey) => {
+              const area = trackerConfig[areaKey];
+              return (
+                <div key={areaKey} className="space-y-1.5">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: area.color }}
+                      aria-hidden="true"
+                    />
+                    {area.label} ({Math.round(area.weight * 100)}%)
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {area.habits.map((habit) => {
+                      const done = Boolean(trackerTodayEntries?.[areaKey]?.[habit.key]);
+                      return (
+                        <button
+                          key={`${areaKey}-${habit.key}`}
+                          type="button"
+                          aria-pressed={done}
+                          aria-label={`${habit.label} on ${todayISO}`}
+                          onClick={() =>
+                            toggleTrackerTick.mutate({
+                              entry_date: todayISO,
+                              area_key: areaKey,
+                              habit_key: habit.key,
+                              done: !done,
+                            })
+                          }
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                            done
+                              ? 'border-[#2F9E74]/50 bg-[#2F9E74]/15 text-[var(--text)]'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-muted)]'
+                          }`}
+                        >
+                          <span className="truncate">{habit.label}</span>
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                              done
+                                ? 'border-[#2F9E74] bg-[#2F9E74] text-white'
+                                : 'border-[var(--border)]'
+                            }`}
+                          >
+                            {done && <Check className="h-3.5 w-3.5" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       <Card className="p-5">
         <form onSubmit={handleSave} className="space-y-4">

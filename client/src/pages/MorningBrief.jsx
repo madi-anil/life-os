@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Camera, CheckSquare, Copy, Lock, Plus, Sparkles, Sun, Trash2, Volume2 } from 'lucide-react';
+import { Calendar, Camera, Copy, Lock, Plus, Sparkles, Sun, Trash2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   MORNING_BRIEF_LANGUAGES,
@@ -13,16 +13,10 @@ import {
 } from '@life-os/shared';
 import { generateMorningBrief, synthesizeSpeechWav } from '../lib/aiClient.js';
 import { buildMorningBriefAppsScript } from '../lib/appsScriptTemplate.js';
-import {
-  createCalendarAllDayEvent,
-  createGoogleTask,
-  getWorkspaceAuthState,
-  subscribeWorkspaceAuth,
-} from '../lib/workspaceClient.js';
 import { compressSelfieImage, drawMorningBriefArtwork } from '../lib/morningBriefCanvas.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
-import { useHabits, useTasksList, useVision } from '../hooks/useQueries.js';
-import { GoogleWorkspaceBadge } from '../components/GoogleWorkspaceBadge.jsx';
+import { useCreateTask, useHabits, useTasksList, useVision } from '../hooks/useQueries.js';
+import { useCreateWorkspaceEvent } from '../hooks/useWorkspaceQueries.js';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 function BriefCardCanvas({ card, selfieDataUrl }) {
@@ -61,17 +55,16 @@ export default function MorningBrief() {
   const tasksQuery = useTasksList({ date: todayISO, limit: 50 });
   const habitsQuery = useHabits();
   const visionQuery = useVision(2027);
+  const createTask = useCreateTask();
+  const createWorkspaceEvent = useCreateWorkspaceEvent();
 
   const [viewMode, setViewMode] = useState('today');
   const [tuneNote, setTuneNote] = useState(brief.tuneNote || '');
   const [brewing, setBrewing] = useState(false);
   const [speakingCardId, setSpeakingCardId] = useState(null);
   const [audioUrl, setAudioUrl] = useState('');
-  const [wsAuth, setWsAuth] = useState(() => getWorkspaceAuthState());
   const [showAppsScript, setShowAppsScript] = useState(false);
   const [scriptHour, setScriptHour] = useState(6);
-
-  useEffect(() => subscribeWorkspaceAuth(setWsAuth), []);
 
   useEffect(() => {
     return () => {
@@ -155,26 +148,34 @@ export default function MorningBrief() {
     toast.success(saved ? 'Saved story to Library.' : 'Removed from Library.');
   }
 
-  function handleAddLocalTask(stepText) {
-    updateVault((prev) => ({
-      ...prev,
-      tasks: [
-        ...(prev.tasks || []),
-        {
-          id: crypto.randomUUID(),
-          title: stepText,
-          completed: false,
-          dueDate: todayISO,
-          createdAt: new Date().toISOString(),
-        },
-      ],
-    }));
-    toast.success('Added to local tasks.');
+  async function handleAddTask(stepText) {
+    try {
+      await createTask.mutateAsync({
+        title: stepText.slice(0, 160),
+        task_date: todayISO,
+        on_board: false,
+      });
+      toast.success('Added to Tasks.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add task.');
+    }
+  }
+
+  async function handleAddCalendarEvent(stepText, headline) {
+    try {
+      await createWorkspaceEvent.mutateAsync({
+        title: stepText.slice(0, 200),
+        event_date: todayISO,
+        all_day: true,
+        notes: String(headline || '').slice(0, 2000),
+      });
+      toast.success('Added to Workspace Calendar.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add calendar event.');
+    }
   }
 
   const appsScriptCode = buildMorningBriefAppsScript({
-    includeCalendar: Boolean(sources.googleCalendar),
-    includeTasks: Boolean(sources.googleTasks),
     hour: scriptHour,
   });
 
@@ -329,22 +330,17 @@ export default function MorningBrief() {
 
       {/* Sources & Tune */}
       <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Sources (Google Workspace off by default)
-          </p>
-          <GoogleWorkspaceBadge compact />
-        </div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Sources
+        </p>
         <div className="flex flex-wrap gap-4 text-sm">
           {[
-            ['localTasks', 'Local Tasks'],
-            ['localHabits', 'Local Habits'],
+            ['localTasks', 'Tasks'],
+            ['localHabits', 'Habits'],
             ['localMood', 'Mood'],
             ['localVision', 'Vision Board'],
-            ['googleCalendar', 'Google Calendar'],
-            ['googleTasks', 'Google Tasks'],
           ].map(([key, label]) => (
-            <label key={key} className="flex items-center gap-1.5">
+            <label key={key} className="flex min-h-11 items-center gap-2">
               <input
                 type="checkbox"
                 checked={Boolean(sources[key])}
@@ -455,52 +451,25 @@ export default function MorningBrief() {
                       className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-2.5 py-1.5"
                     >
                       <span className="min-w-0 flex-1 text-[var(--text)]">{step}</span>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleAddLocalTask(step)}
-                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] cursor-pointer"
+                          disabled={createTask.isPending}
+                          onClick={() => handleAddTask(step)}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)] disabled:opacity-50 cursor-pointer"
                         >
-                          <Plus className="h-3 w-3" aria-hidden="true" />
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           Task
                         </button>
                         <button
                           type="button"
-                          disabled={!wsAuth.connected}
-                          title={wsAuth.connected ? 'Send to Google Calendar' : 'Connect Google first'}
-                          onClick={async () => {
-                            try {
-                              await createCalendarAllDayEvent({
-                                summary: step,
-                                date: todayISO,
-                                description: card.headline,
-                              });
-                              toast.success('Sent to Google Calendar.');
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : 'Calendar sync failed.');
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
+                          disabled={createWorkspaceEvent.isPending}
+                          title="Add to Workspace Calendar"
+                          onClick={() => handleAddCalendarEvent(step, card.headline)}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)] disabled:opacity-50 cursor-pointer"
                         >
-                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                           Cal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!wsAuth.connected}
-                          title={wsAuth.connected ? 'Send to Google Tasks' : 'Connect Google first'}
-                          onClick={async () => {
-                            try {
-                              await createGoogleTask({ title: step, notes: card.headline, due: todayISO });
-                              toast.success('Sent to Google Tasks.');
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : 'Google Tasks sync failed.');
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--surface-muted)] disabled:opacity-45 cursor-pointer"
-                        >
-                          <CheckSquare className="h-3 w-3" aria-hidden="true" />
-                          GTask
                         </button>
                       </div>
                     </li>

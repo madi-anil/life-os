@@ -137,6 +137,73 @@ export function formatExportMarkdown(data) {
     }
   }
 
+  if (Array.isArray(data.workspace_events) && data.workspace_events.length > 0) {
+    section(lines, `Workspace Events (${data.workspace_events.length})`);
+    for (const evt of data.workspace_events) {
+      const allDay = evt.all_day ? ' (all day)' : '';
+      const notes = evt.notes ? ` — ${mdEscape(evt.notes)}` : '';
+      lines.push(`- **${mdEscape(evt.event_date)}:** ${mdEscape(evt.title)}${allDay}${notes}`);
+    }
+  }
+
+  if (Array.isArray(data.workspace_contacts) && data.workspace_contacts.length > 0) {
+    section(lines, `Workspace Contacts (${data.workspace_contacts.length})`);
+    for (const contact of data.workspace_contacts) {
+      const rel = contact.relation ? ` (${mdEscape(contact.relation)})` : '';
+      const parts = [
+        contact.phone ? mdEscape(contact.phone) : null,
+        contact.email ? mdEscape(contact.email) : null,
+        contact.notes ? mdEscape(contact.notes) : null,
+      ].filter(Boolean);
+      const tail = parts.length > 0 ? ` — ${parts.join(' · ')}` : '';
+      lines.push(`- **${mdEscape(contact.name)}**${rel}${tail}`);
+    }
+  }
+
+  if (Array.isArray(data.workspace_forms) && data.workspace_forms.length > 0) {
+    section(lines, `Workspace Notes & Forms (${data.workspace_forms.length})`);
+    for (const form of data.workspace_forms) {
+      lines.push(`### ${mdEscape(form.title)} (${mdEscape(form.category || 'note')})`);
+      if (Array.isArray(form.fields) && form.fields.length > 0) {
+        for (const field of form.fields) {
+          lines.push(`- **${mdEscape(field.label)}:** ${mdEscape(field.value)}`);
+        }
+      } else if (form.fields && typeof form.fields === 'object') {
+        for (const [k, v] of Object.entries(form.fields)) {
+          lines.push(`- **${mdEscape(k)}:** ${mdEscape(v)}`);
+        }
+      }
+      if (form.notes) {
+        lines.push('', mdEscape(form.notes));
+      }
+      lines.push('');
+    }
+  }
+
+  const hasTrackerConfigs =
+    Array.isArray(data.year_tracker_configs) && data.year_tracker_configs.length > 0;
+  const hasTrackerEntries =
+    Array.isArray(data.year_tracker_entries) && data.year_tracker_entries.length > 0;
+  if (hasTrackerConfigs || hasTrackerEntries) {
+    section(
+      lines,
+      `Year Tracker (${hasTrackerEntries ? data.year_tracker_entries.length : 0} entries)`,
+    );
+    if (hasTrackerConfigs) {
+      for (const cfg of data.year_tracker_configs) {
+        lines.push(`- **${mdEscape(cfg.year)} config:** customized`);
+      }
+    }
+    if (hasTrackerEntries) {
+      for (const entry of data.year_tracker_entries) {
+        const status = entry.value === 1 ? 'done' : 'cleared';
+        lines.push(
+          `- **${mdEscape(entry.entry_date)}:** ${mdEscape(entry.area_key)}/${mdEscape(entry.habit_key)} — ${status}`,
+        );
+      }
+    }
+  }
+
   lines.push('');
   return lines.join('\n');
 }

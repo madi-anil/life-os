@@ -45,6 +45,22 @@ restore it on error, then refetch.
 - Keep new component headings distinct from existing page `<h1>` text so Playwright's default substring `getByRole('heading', { name })` never hits strict-mode collisions.
 - PROGRESS.md is updated.
 
+## Known Repo Locks & Gotchas
+
+**Check actual migration prefix first**: Run `ls server/migrations` (or `Get-ChildItem server/migrations`) before naming any new SQL migration; never trust older roadmap numbers.
+
+**Preserve exported test contracts**: Keep `WALLPAPER_MODES` (`['collage', 'dots', 'hybrid']`), `PRESET_VISION_TEMPLATES` (`editorial-clean`, `soft-scrapbook`, `minimalist-neutral`), `DEFAULT_FEATURES.groupCircle === false`, `GET /api/vision/boards` 6-param auto-seed insert, and `model: 'local-fallback'` on existing Vision Coach routes unchanged; add new exports (`VISION_STUDIO_MODES`, `ALL_VISION_TEMPLATES`) instead of mutating locked ones.
+
+**Feature-flag smoke servers**: Default production stays `ENABLE_GROUP_CIRCLE=false`; guard `e2e/start-smoke-server.mjs` with `if (process.env.ENABLE_GROUP_CIRCLE === undefined) process.env.ENABLE_GROUP_CIRCLE = 'true';` so both `test:smoke` and `test:smoke:solo` pass without weakening specs.
+
+**Vite 8 chunk splitting**: Use `build.rolldownOptions.output.codeSplitting.groups` (not legacy Rollup `manualChunks` examples) to keep all chunks `< 500 kB`.
+
+**Dependency audits**: Run `npm audit --omit=dev` before flagging build-time dev advisories; never run `npm audit fix --force` (it downgrades `vite-plugin-pwa@2.0.0` to `1.1.0`).
+
+**Production copy hygiene**: Never surface internal filenames, env var names, or fallback tokens (`VITE_*`, `.env`, `GEMINI_API_KEY`, `DATABASE_URL`, `local-fallback`, `tsvector`, `.okf`, `Firebase`) in production UI text.
+
+**Windows PowerShell 5.1**: Chain commands with `;` (never `&&`/`||`). Note: ESLint covers `e2e/**/*.spec.js` browser globals.
+
 ## Ask the owner, do not guess
 
 If BUILD.md does not say something (a column type, a limit, a button's behaviour),

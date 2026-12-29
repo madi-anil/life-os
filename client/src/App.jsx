@@ -20,6 +20,7 @@ const Admin = lazy(() => import('./pages/Admin.jsx'));
 const MorningBrief = lazy(() => import('./pages/MorningBrief.jsx'));
 const EveningWrapUp = lazy(() => import('./pages/EveningWrapUp.jsx'));
 const WeeklyRecap = lazy(() => import('./pages/WeeklyRecap.jsx'));
+const YearTracker = lazy(() => import('./pages/YearTracker.jsx'));
 const AiStudio = lazy(() => import('./pages/AiStudio.jsx'));
 const Workspace = lazy(() => import('./pages/Workspace.jsx'));
 
@@ -102,6 +103,7 @@ export default function App() {
           <Route path="/morning-brief" element={<MorningBrief />} />
           <Route path="/wrapup" element={<EveningWrapUp />} />
           <Route path="/recap" element={<WeeklyRecap />} />
+          <Route path="/tracker" element={<YearTracker />} />
           <Route path="/ai" element={<AiStudio />} />
           <Route path="/workspace" element={<Workspace />} />
           <Route path="/settings" element={<Settings user={user} />} />

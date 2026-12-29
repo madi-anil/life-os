@@ -170,6 +170,11 @@ export function createMeRouter({ pool, config, requireAuth }) {
       recurringBillsRes,
       circleSharesRes,
       diaryEntriesRes,
+      workspaceEventsRes,
+      workspaceContactsRes,
+      workspaceFormsRes,
+      yearTrackerEntriesRes,
+      yearTrackerConfigsRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
@@ -257,6 +262,31 @@ export function createMeRouter({ pool, config, requireAuth }) {
            FROM diary_entries WHERE user_id = $1 ORDER BY entry_date DESC, created_at DESC`,
         [userId],
       ),
+      pool.query(
+        `SELECT id, title, event_date, all_day, notes, created_at
+           FROM workspace_events WHERE user_id = $1 ORDER BY event_date ASC, created_at ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, name, phone, email, relation, notes, created_at
+           FROM workspace_contacts WHERE user_id = $1 ORDER BY name ASC, created_at ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, category, fields, notes, created_at, updated_at
+           FROM workspace_forms WHERE user_id = $1 ORDER BY updated_at DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, entry_date, area_key, habit_key, value, updated_at
+           FROM year_tracker_entries WHERE user_id = $1 ORDER BY entry_date ASC, area_key ASC, habit_key ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT year, config, updated_at
+           FROM year_tracker_configs WHERE user_id = $1 ORDER BY year ASC`,
+        [userId],
+      ),
     ]);
 
     const profile = userRes.rows[0]
@@ -286,6 +316,11 @@ export function createMeRouter({ pool, config, requireAuth }) {
       recurring_bills: recurringBillsRes.rows,
       weekly_circle_shares: circleSharesRes.rows,
       diary_entries: diaryEntriesRes.rows,
+      workspace_events: workspaceEventsRes.rows,
+      workspace_contacts: workspaceContactsRes.rows,
+      workspace_forms: workspaceFormsRes.rows,
+      year_tracker_entries: yearTrackerEntriesRes.rows,
+      year_tracker_configs: yearTrackerConfigsRes.rows,
     };
 
     if (rawFormat === 'md') {

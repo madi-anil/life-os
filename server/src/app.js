@@ -27,6 +27,8 @@ import { createCircleRouter } from './routes/circle.js';
 import { createAdminFeedbackRouter, createFeedbackRouter } from './routes/feedback.js';
 import { createLogsRouter } from './routes/logs.js';
 import { createMeRouter } from './routes/me.js';
+import { createWorkspaceRouter } from './routes/workspace.js';
+import { createTrackerRouter } from './routes/tracker.js';
 import { verifyDbConnection } from './db.js';
 import { createCache } from './services/cache.js';
 
@@ -59,16 +61,8 @@ export function createApp({
         useDefaults: true,
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: [
-            "'self'",
-            'https://challenges.cloudflare.com',
-            'https://accounts.google.com',
-          ],
-          frameSrc: [
-            "'self'",
-            'https://challenges.cloudflare.com',
-            'https://accounts.google.com',
-          ],
+          scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+          frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
           imgSrc: ["'self'", 'https://res.cloudinary.com', 'data:', 'blob:'],
           mediaSrc: ["'self'", 'blob:', 'data:'],
           connectSrc: [
@@ -76,10 +70,6 @@ export function createApp({
             'https://api.cloudinary.com',
             'https://res.cloudinary.com',
             'https://challenges.cloudflare.com',
-            'https://accounts.google.com',
-            'https://www.googleapis.com',
-            'https://forms.googleapis.com',
-            'https://people.googleapis.com',
           ],
           fontSrc: ["'self'", 'data:'],
           styleSrc: ["'self'", "'unsafe-inline'"],
@@ -225,6 +215,16 @@ export function createApp({
     '/me',
     ...protectedMiddlewares,
     createMeRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/workspace',
+    ...protectedMiddlewares,
+    createWorkspaceRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/tracker',
+    ...protectedMiddlewares,
+    createTrackerRouter({ pool, config, requireAuth: passThroughAuth }),
   );
 
   // Unknown /api routes return JSON 404 before the SPA fallback.
