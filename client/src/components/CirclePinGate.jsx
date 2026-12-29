@@ -1,32 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Lock, ShieldCheck, Users } from 'lucide-react';
+import { useState } from 'react';
+import { Lock, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { isValidPin, isValidUsername } from '@life-os/shared';
-import { fetchCircleStatus } from '../lib/circleClient.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { Button, Card, Input } from './ui/primitives.jsx';
 
 export function CirclePinGate({ onAuthenticated }) {
   const { circleUser, registerCircle, loginCircle, logoutCircle } = useCircleVault();
   const [mode, setMode] = useState('login');
-  const [status, setStatus] = useState(null);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetchCircleStatus()
-      .then((d) => {
-        if (active) setStatus(d);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -48,8 +34,8 @@ export function CirclePinGate({ onAuthenticated }) {
       setPin('');
       toast.success(
         mode === 'register'
-          ? `Welcome to the circle, ${user.displayName}!`
-          : `Signed in as ${user.displayName} (vault decrypted)`,
+          ? `Sync Vault created for ${user.displayName}!`
+          : `Sync Vault unlocked for ${user.displayName}`,
       );
       onAuthenticated?.(user);
     } catch (err) {
@@ -67,10 +53,10 @@ export function CirclePinGate({ onAuthenticated }) {
             <ShieldCheck className="h-5 w-5 text-emerald-500" aria-hidden="true" />
             <div>
               <p className="text-sm font-semibold text-[var(--text)]">
-                Encrypted Circle Session: {circleUser.displayName} (@{circleUser.username})
+                Sync Vault Unlocked: {circleUser.displayName} (@{circleUser.username})
               </p>
               <p className="text-xs text-[var(--muted)]">
-                AES-256-GCM vault unlocked in memory only · Role: {circleUser.role}
+                AES-256-GCM vault unlocked in memory only
               </p>
             </div>
           </div>
@@ -79,10 +65,10 @@ export function CirclePinGate({ onAuthenticated }) {
             size="sm"
             onClick={async () => {
               await logoutCircle();
-              toast.success('Signed out of encrypted circle vault.');
+              toast.success('Locked and signed out of Sync Vault.');
             }}
           >
-            Lock & Sign Out
+            Lock &amp; Sign Out
           </Button>
         </div>
       </Card>
@@ -91,25 +77,12 @@ export function CirclePinGate({ onAuthenticated }) {
 
   return (
     <Card className="p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
-          <h3 className="font-display text-base font-bold text-[var(--text)]">
-            Encrypted Friend Vault (PIN)
-          </h3>
-        </div>
-        {status && (
-          <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-            {status.memberCount} / {status.maxMembers} friends
-          </span>
-        )}
+      <div className="flex items-center gap-2">
+        <Lock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+        <h3 className="font-display text-base font-bold text-[var(--text)]">
+          Unlock with Personal PIN
+        </h3>
       </div>
-
-      {status?.announcement && (
-        <p className="mt-2 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text)]">
-          Announcement: {status.announcement}
-        </p>
-      )}
 
       <div className="mt-3 flex gap-2">
         <Button
@@ -121,7 +94,7 @@ export function CirclePinGate({ onAuthenticated }) {
             setError('');
           }}
         >
-          Friend Sign In
+          Sign In
         </Button>
         <Button
           type="button"
@@ -132,7 +105,7 @@ export function CirclePinGate({ onAuthenticated }) {
             setError('');
           }}
         >
-          Create Account
+          Create Vault
         </Button>
       </div>
 
@@ -179,7 +152,7 @@ export function CirclePinGate({ onAuthenticated }) {
           {busy
             ? 'Unlocking...'
             : mode === 'register'
-              ? 'Join Circle & Encrypt Vault'
+              ? 'Create & Encrypt Vault'
               : 'Sign In & Decrypt Vault'}
         </Button>
       </form>

@@ -287,12 +287,12 @@ describe('Reference Merge Extras — Static UI & asset contracts', () => {
     }
   });
 
-  it('keeps CirclePinGate.jsx heading distinct from <h1>Circle</h1>', () => {
+  it('keeps CirclePinGate.jsx heading distinct from <h1>Sync Vault</h1>', () => {
     const circleSrc = readRepoFile('client/src/pages/Circle.jsx');
     const pinGateSrc = readRepoFile('client/src/components/CirclePinGate.jsx');
 
-    expect(circleSrc).toMatch(/<h1\b[^>]*>\s*Circle\s*<\/h1>/);
+    expect(circleSrc).toMatch(/<h1\b[^>]*>\s*Sync Vault\s*<\/h1>/);
     expect(pinGateSrc).not.toMatch(/<h1\b/i);
-    expect(pinGateSrc).toMatch(/<h3\b[^>]*>[\s\S]*Encrypted Friend Vault \(PIN\)[\s\S]*<\/h3>/);
+    expect(pinGateSrc).toMatch(/<h3\b[^>]*>[\s\S]*Unlock with Personal PIN[\s\S]*<\/h3>/);
   });
 });

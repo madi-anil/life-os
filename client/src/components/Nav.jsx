@@ -7,6 +7,7 @@ import {
   CalendarCheck,
   Cloud,
   Kanban,
+  Lock,
   LogOut,
   MoonStar,
   MoreHorizontal,
@@ -17,7 +18,6 @@ import {
   Sparkles,
   Sun,
   SunMedium,
-  Users,
   Wallet,
 } from 'lucide-react';
 import { Drawer } from './ui/primitives.jsx';
@@ -41,7 +41,7 @@ const SECONDARY_LINKS = [
   { to: '/diary', label: 'Diary', icon: BookOpen },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/icks', label: 'Ick List', icon: Ban },
-  { to: '/circle', label: 'Circle', icon: Users },
+  { to: '/circle', label: 'Sync Vault', icon: Lock },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

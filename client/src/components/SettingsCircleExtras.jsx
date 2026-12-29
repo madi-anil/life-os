@@ -441,12 +441,12 @@ export function SettingsCircleExtras() {
         />
       </section>
 
-      {/* Friend Circle PIN Security & Data Rights */}
+      {/* Sync Vault PIN Security & Data Rights */}
       <section className="flat-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
           <h2 className="font-display text-lg font-semibold">
-            Friend Circle PIN Security &amp; Data Rights
+            Sync Vault PIN Security &amp; Data Rights
           </h2>
         </div>
         {circleUser ? (
@@ -498,7 +498,7 @@ export function SettingsCircleExtras() {
                 try {
                   await deleteAccount(deletePin);
                   setDeletePin('');
-                  toast.success('Your friend circle account and encrypted vault were deleted.');
+                  toast.success('Your Sync Vault account and encrypted vault were deleted.');
                 } catch (err) {
                   toast.error(err instanceof Error ? err.message : 'Could not delete account.');
                 }
@@ -506,7 +506,7 @@ export function SettingsCircleExtras() {
             >
               <p className="flex items-center gap-1 text-xs font-semibold text-rose-500">
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete My Circle Account
+                Delete My Sync Vault
               </p>
               <Input
                 type="password"
@@ -524,7 +524,8 @@ export function SettingsCircleExtras() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-[var(--text-muted)]">
-              Running in local workspace mode (sign in on Circle to sync an encrypted PIN vault).
+              Running in local mode — unlock Sync Vault with a PIN to sync alarms and preferences
+              across your devices.
             </p>
             <Button
               size="sm"
