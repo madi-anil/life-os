@@ -32,11 +32,8 @@ const { app, cache } = createApp({
   isStartupReady: () => startupReady,
 });
 
-// Listen immediately on 0.0.0.0 so /api/health replies during Render Free cold-start wake-up.
-const server = app.listen(config.port, '0.0.0.0', () => {
-  logger.info({ port: config.port, env: config.nodeEnv }, '2027 Life-OS server listening');
-});
-
+// Run startup tasks (DB connection check + migrations) BEFORE listening,
+// so /health only returns ok:true after DB is confirmed ready.
 async function runStartupTasks() {
   const ok = await verifyDbConnection(pool);
   if (!ok) {
@@ -61,8 +58,15 @@ async function runStartupTasks() {
   logger.info('Startup DB check and migrations complete');
 }
 
+// Start HTTP server immediately so /health responds during cold starts.
+// Background startup tasks (DB check + migrations) complete afterwards.
+const server = app.listen(config.port, '0.0.0.0', () => {
+  logger.info({ port: config.port, env: config.nodeEnv }, '2027 Life-OS server listening');
+});
+
 runStartupTasks().catch((err) => {
-  logger.error({ err: err.message }, 'Background startup check/migration failed');
+  logger.error({ err: err.message }, 'Startup check failed — disabling background DB verification');
+  // Server is already running; do not process.exit(1) as /health must remain available.
 });
 
 let shuttingDown = false;

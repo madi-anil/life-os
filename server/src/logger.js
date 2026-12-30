@@ -7,6 +7,10 @@ const REDACT_PATHS = [
   'req.headers.authorization',
   'res.headers["set-cookie"]',
   'req.body.passcode',
+  'req.body.pin',
+  'req.body.password',
+  'req.body.token',
+  'req.body.ciphertext',
   'req.body.currentPasscode',
   'req.body.newPasscode',
   'req.body.inviteCode',
@@ -15,6 +19,8 @@ const REDACT_PATHS = [
   'passcode',
   'passcode_hash',
   'invite_code_hash',
+  'vault',
+  'ciphertext',
 ];
 
 export function createLogger(level = 'info') {

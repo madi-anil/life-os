@@ -209,4 +209,31 @@ describe('diary CRUD, isolation, privacy, and upload limits', () => {
       .send({ public_id: 'life-os/other-user/pic' });
     expect(otherRes.status).toBe(403);
   });
+
+  // Cross-user UUID collision returns 404 (not 409)
+  it('enforces cross-user diary UUID collision returns 404 (not 409)', async () => {
+    await createUser(pool, config, { username: 'alice', name: 'Alice' });
+    await createUser(pool, config, { username: 'bob', name: 'Bob' });
+    const { agent: alice } = await loginAgent(app, 'alice');
+    const { agent: bob } = await loginAgent(app, 'bob');
+
+    // Alice creates a diary entry with a specific UUID
+    const id = '22222222-2222-4222-8222-222222222222';
+    const aliceRes = await alice.post('/api/diary').send({
+      id,
+      entry_date: '2026-12-25',
+      title: "Alice's entry",
+      content: 'Alice content',
+    });
+    expect(aliceRes.status).toBe(201);
+
+    // Bob tries to create the same UUID - should get 404, not 409
+    const res = await bob.post('/api/diary').send({
+      id,
+      entry_date: '2026-12-25',
+      title: "Bob's entry",
+      content: 'Bob content',
+    });
+    expect(res.status).toBe(404);
+  });
 });

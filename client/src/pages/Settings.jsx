@@ -44,7 +44,7 @@ import {
   getUiVariant,
   setSeasonalEffectsEnabled,
   setUiVariant,
-} from '../lib/utils.js';
+isValidHHMM } from '../lib/utils.js';
 
 const LEAD_TIME_OPTIONS = REMINDER_LEAD_OPTIONS.map((mins) => ({
   value: String(mins),
@@ -141,6 +141,14 @@ export default function Settings({ user }) {
       toast.error('Daily glass target must be between 1 and 30');
       return;
     }
+    if (!waterStartInput || !isValidHHMM(waterStartInput)) {
+      toast.error('Start time must be a valid HH:MM format');
+      return;
+    }
+    if (!waterEndInput || !isValidHHMM(waterEndInput)) {
+      toast.error('End time must be a valid HH:MM format');
+      return;
+    }
     if (waterEndInput <= waterStartInput) {
       toast.error('End time must be after start time');
       return;
@@ -159,6 +167,10 @@ export default function Settings({ user }) {
 
   async function handleSaveBathTime(event) {
     event.preventDefault();
+    if (!bathTimeInput || !isValidHHMM(bathTimeInput)) {
+      toast.error('Bath time must be a valid HH:MM format');
+      return;
+    }
     await saveUserAddon({ bathReminder: { time: bathTimeInput } }, 'Bath reminder time saved');
   }
 

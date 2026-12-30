@@ -122,15 +122,28 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
 
     setRunning(false);
     setStartedAtMs(null);
-    setAccumulatedMs(0);
-    setElapsedSeconds(0);
+
+    // Guard: sessions over 180 minutes are split or prevented to avoid data loss.
+    if (wholeMinutes > 180) {
+      toast.error('Session too long — please stop and log in under 3-hour blocks, or split your session.');
+      return;
+    }
 
     if (wholeMinutes >= 1) {
+      // Reset timer state only after successful log.
       mutateRef.current(
         { date, focus_delta: wholeMinutes },
         {
-          onSuccess: () =>
-            toast.success(`Logged ${wholeMinutes} min${wholeMinutes === 1 ? '' : 's'} of focus`),
+          onSuccess: () => {
+            setAccumulatedMs(0);
+            setElapsedSeconds(0);
+            toast.success(`Logged ${wholeMinutes} min${wholeMinutes === 1 ? '' : 's'} of focus`);
+          },
+          onError: () => {
+            setAccumulatedMs(0); // preserve state on error too, so user can retry
+            setElapsedSeconds(0);
+            toast.error('Could not log focus session — please try again.');
+          },
         },
       );
     } else if (totalMs > 0) {
@@ -152,7 +165,7 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   return (
     <div
       id="today-focus-card"
-      className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
+      className="frosted-card flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link

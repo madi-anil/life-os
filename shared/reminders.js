@@ -171,7 +171,7 @@ export function collectDueReminders({
           title: 'Evening check-in',
           body: parts.join(' · '),
           route: '/today',
-          ctaLabel: 'Open Today',
+          ctaLabel: 'Check in',
         });
       }
     }
@@ -343,11 +343,7 @@ export function getAlarmRepeatPref(prefs) {
  * Evaluates user-defined custom alarms (Wake Up, Yoga, Medicine, etc.)
  * honoring Mon–Sun weekday repeats and firing at most once per day once logged/stopped.
  */
-export function evaluateCustomAlarms(
-  customAlarms,
-  now = new Date(),
-  timeZone = DEFAULT_TIMEZONE,
-) {
+export function evaluateCustomAlarms(customAlarms, now = new Date(), timeZone = DEFAULT_TIMEZONE) {
   if (!Array.isArray(customAlarms) || customAlarms.length === 0) return [];
   const todayISO = todayInTz(now, timeZone);
   const [y, m, d] = todayISO.split('-').map(Number);

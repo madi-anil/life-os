@@ -82,8 +82,11 @@ export function createApp({
           baseUri: ["'self'"],
         },
       },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
+
+  app.use(compression());
 
   app.use(compression());
   app.use(createHttpLogger(logger));

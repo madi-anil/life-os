@@ -117,7 +117,7 @@ export function ReminderManager() {
             title: 'Test alarm & reminder',
             body: 'Life-OS alerts and chimes are active on this device.',
             route: '/today',
-            ctaLabel: 'Open Today',
+            ctaLabel: 'Check in',
           },
         ],
         currentPrefs,
@@ -134,6 +134,7 @@ export function ReminderManager() {
 
   const evaluateReminders = useCallback(() => {
     if (!prefs.enabled && !hasAddonWater && !hasAddonBath) return;
+    if (!logsQuery.isSuccess) return;
 
     const now = new Date();
     const todayStr = todayInTz(now, 'Asia/Kolkata');
@@ -169,6 +170,7 @@ export function ReminderManager() {
     todayLog,
     upcomingBills,
     deliverAlerts,
+    logsQuery.isSuccess,
   ]);
 
   useEffect(() => {

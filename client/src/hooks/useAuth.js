@@ -54,12 +54,24 @@ export function useLogout() {
       const prevUserId = qc.getQueryData(AUTH_KEY)?.id;
       await qc.cancelQueries();
       try {
-        await Promise.allSettled([
-          clearUserOfflineData(),
-          clearUserWardrobePhotos(prevUserId),
-        ]);
+        await Promise.allSettled([clearUserOfflineData(), clearUserWardrobePhotos(prevUserId)]);
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem('lifeos_vibe_prefs');
+          for (const key of Object.keys(localStorage)) {
+            if (
+              key.startsWith('life-os-diary-draft:') ||
+              key.startsWith('life-os-reminder') ||
+              key.startsWith('life-os-flashcard') ||
+              key.startsWith('life-os-vibe') ||
+              key.startsWith('life-os-important') ||
+              key.startsWith('life-os-nav') ||
+              key.startsWith('life-os-view') ||
+              key.startsWith('lifeos_') ||
+              key.startsWith('life_os_')
+            ) {
+              localStorage.removeItem(key);
+            }
+          }
         }
       } catch {
         // Fail-safe: ensure logout always completes and redirects even if storage throws.

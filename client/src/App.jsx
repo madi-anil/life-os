@@ -1,3 +1,4 @@
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt.jsx';
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './hooks/useAuth.js';
@@ -132,6 +133,8 @@ export default function App() {
 
         <Route path="*" element={<Navigate to={user ? '/today' : '/'} replace />} />
       </Routes>
+      <PwaUpdatePrompt />
     </Suspense>
   );
 }
+export { PwaUpdatePrompt };
