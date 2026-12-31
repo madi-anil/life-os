@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Calculator,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -37,7 +38,12 @@ import {
   ResponsiveSheet,
   Select,
   Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '../components/ui/primitives.jsx';
+import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
 import { EXPENSE_CATEGORY_COLORS } from '../lib/constants.js';
 import { formatINR, formatMonthLabel, formatReadableDate, newUuid } from '../lib/utils.js';
 
@@ -153,6 +159,7 @@ function UtilizationRing({ spent, budget, stroke }) {
 
 export default function Money() {
   const today = todayInTz(new Date(), 'Asia/Kolkata');
+  const [activeTab, setActiveTab] = useState('ledger');
   const [month, setMonth] = useState(() => monthInTz(new Date(), 'Asia/Kolkata'));
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
@@ -339,8 +346,10 @@ export default function Money() {
     }
   }
 
-  if (expensesQuery.isLoading || summaryQuery.isLoading) return <MoneySkeleton />;
-  if (expensesQuery.isError || summaryQuery.isError) {
+  if (activeTab === 'ledger' && (expensesQuery.isLoading || summaryQuery.isLoading)) {
+    return <MoneySkeleton />;
+  }
+  if (activeTab === 'ledger' && (expensesQuery.isError || summaryQuery.isError)) {
     return (
       <ErrorState
         message="Could not load money data."
@@ -392,374 +401,414 @@ export default function Money() {
         <div>
           <h1 className="font-display text-3xl font-bold">Money</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            {formatMonthLabel(month)} · accurate to the paisa
+            {activeTab === 'calculators'
+              ? 'On-device India tax & deposit estimators'
+              : `${formatMonthLabel(month)} · accurate to the paisa`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={openBillsManager}>
-            <Repeat className="h-4 w-4" aria-hidden="true" />
-            Recurring bills
-          </Button>
-          <Button variant="outline" onClick={openBudgetEditor}>
-            <Settings2 className="h-4 w-4" aria-hidden="true" />
-            Budgets
-          </Button>
-          <Button onClick={openAddForm}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add expense
-          </Button>
-        </div>
+        {activeTab === 'ledger' && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={openBillsManager}>
+              <Repeat className="h-4 w-4" aria-hidden="true" />
+              Recurring bills
+            </Button>
+            <Button variant="outline" onClick={openBudgetEditor}>
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
+              Budgets
+            </Button>
+            <Button onClick={openAddForm}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add expense
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          <Label htmlFor="money-month" className="mb-0 text-sm text-[var(--text-muted)]">
-            Month
-          </Label>
-          <Input
-            id="money-month"
-            name="month"
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="w-44"
-          />
-        </div>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <TabsList aria-label="Money views">
+          <TabsTrigger value="ledger">
+            <Wallet className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Ledger
+          </TabsTrigger>
+          <TabsTrigger value="calculators">
+            <Calculator className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Tax &amp; FD/RD
+          </TabsTrigger>
+        </TabsList>
 
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-            aria-hidden="true"
-          />
-          <Input
-            id="money-search"
-            name="expenseSearch"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search expenses…"
-            aria-label="Search expenses"
-            className="pl-9"
-          />
-        </div>
-      </div>
+        <TabsContent value="ledger" className="space-y-6">
+          {/* Filters */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="money-month" className="mb-0 text-sm text-[var(--text-muted)]">
+                Month
+              </Label>
+              <Input
+                id="money-month"
+                name="month"
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+                className="w-44"
+              />
+            </div>
 
-      {/* 3-Bucket Flex Money + Safe to Spend gauge */}
-      <section aria-label="3-Bucket Flex Money" className="grid gap-4 lg:grid-cols-4">
-        <div className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(flexMeta.glow)}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium text-[var(--text-muted)]">Safe to Spend</p>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${flexMeta.pillClass}`}
-            >
-              <FlexIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>{flexBucket.budget > 0 ? flexMeta.label : 'Flexible left'}</span>
-            </span>
+            <div className="relative w-full sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <Input
+                id="money-search"
+                name="expenseSearch"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search expenses…"
+                aria-label="Search expenses"
+                className="pl-9"
+              />
+            </div>
           </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p
-              data-testid="safe-to-spend"
-              className={
-                flexOver
-                  ? 'font-display text-3xl font-bold tabular-nums text-[var(--rose-text)]'
-                  : 'font-display text-3xl font-bold tabular-nums text-[var(--text)]'
-              }
-            >
-              {formatINR(safeToSpend)}
-            </p>
-            <UtilizationRing
-              spent={flexBucket.spent}
-              budget={flexBucket.budget}
-              stroke={flexMeta.stroke}
-            />
-          </div>
-          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-            <div
-              className="h-full rounded-full transition-all duration-500 ease-out"
-              style={{
-                width: `${flexGaugePct}%`,
-                backgroundColor: flexOver ? '#D6455D' : flexMeta.stroke,
-              }}
-            />
-          </div>
-          <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
-            {flexBucket.budget > 0
-              ? `${formatINR(flexBucket.spent)} of ${formatINR(flexBucket.budget)} flexible budget`
-              : 'Set Flexible category budgets to calibrate.'}
-          </p>
-        </div>
 
-        {BUDGET_BUCKETS.map((bucketKey) => {
-          const meta = BUCKET_META[bucketKey];
-          const data = byBucket[bucketKey] || { spent: 0, budget: 0, remaining: 0 };
-          const status = budgetHealthStatus(data.spent, data.budget);
-          const healthMeta = HEALTH_META[status];
-          const HealthIcon = healthMeta.Icon;
-          const over = status === 'over';
-          const barPct =
-            data.budget > 0 ? Math.max(0, Math.min(100, (data.spent / data.budget) * 100)) : 0;
-          return (
-            <div
-              key={bucketKey}
-              className="frosted-card rounded-2xl p-5"
-              style={edgeGlowStyle(healthMeta.glow)}
-            >
+          {/* 3-Bucket Flex Money + Safe to Spend gauge */}
+          <section aria-label="3-Bucket Flex Money" className="grid gap-4 lg:grid-cols-4">
+            <div className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(flexMeta.glow)}>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-[var(--text)]">
-                  {meta.label}
-                </h2>
+                <p className="text-sm font-medium text-[var(--text-muted)]">Safe to Spend</p>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${flexMeta.pillClass}`}
                 >
-                  <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{healthMeta.label}</span>
+                  <FlexIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{flexBucket.budget > 0 ? flexMeta.label : 'Flexible left'}</span>
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">{meta.description}</p>
-              <p className="mt-3 font-display text-2xl font-bold tabular-nums">
-                {formatINR(data.spent)}
-              </p>
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <p
+                  data-testid="safe-to-spend"
+                  className={
+                    flexOver
+                      ? 'font-display text-3xl font-bold tabular-nums text-[var(--rose-text)]'
+                      : 'font-display text-3xl font-bold tabular-nums text-[var(--text)]'
+                  }
+                >
+                  {formatINR(safeToSpend)}
+                </p>
+                <UtilizationRing
+                  spent={flexBucket.spent}
+                  budget={flexBucket.budget}
+                  stroke={flexMeta.stroke}
+                />
+              </div>
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                 <div
                   className="h-full rounded-full transition-all duration-500 ease-out"
                   style={{
-                    width: `${barPct}%`,
-                    backgroundColor: over
-                      ? '#D6455D'
-                      : data.budget > 0
-                        ? healthMeta.stroke
-                        : meta.accent,
+                    width: `${flexGaugePct}%`,
+                    backgroundColor: flexOver ? '#D6455D' : flexMeta.stroke,
                   }}
                 />
               </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs tabular-nums text-[var(--text-muted)]">
-                <span>Budget: {formatINR(data.budget)}</span>
-                <span
-                  className={
-                    over
-                      ? 'font-semibold tabular-nums text-[var(--rose-text)]'
-                      : 'font-semibold tabular-nums text-[var(--text)]'
-                  }
-                >
-                  Left: {formatINR(data.remaining)}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Upcoming bills (next 3 days) */}
-      <section aria-label="Upcoming bills" className="frosted-card rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
-            <div>
-              <h2 className="font-display text-lg font-semibold">Upcoming bills (next 3 days)</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                1-tap Mark Paid logs the expense and clears this month’s reminder.
+              <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
+                {flexBucket.budget > 0
+                  ? `${formatINR(flexBucket.spent)} of ${formatINR(flexBucket.budget)} flexible budget`
+                  : 'Set Flexible category budgets to calibrate.'}
               </p>
             </div>
-          </div>
-          <Button variant="outline" size="sm" onClick={openBillsManager}>
-            Manage bills
-          </Button>
-        </div>
 
-        {recurringBillsQuery.isLoading ? (
-          <p className="mt-3 text-sm text-[var(--text-muted)]">Checking upcoming bills…</p>
-        ) : recurringBillsQuery.isError ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] p-3">
-            <p className="text-sm text-[var(--rose-text)]">Could not load recurring bills.</p>
-            <Button variant="outline" size="sm" onClick={() => recurringBillsQuery.refetch()}>
-              Retry
-            </Button>
-          </div>
-        ) : upcomingBills.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--text-muted)]">
-            {bills.length === 0
-              ? 'No recurring bills set up yet.'
-              : 'No unpaid recurring bills due in the next 3 days.'}
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-[var(--border)]">
-            {upcomingBills.map((bill) => (
-              <li
-                key={bill.id}
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[var(--text)]">{bill.title}</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {bill.category} · {formatINR(bill.amount)} ·{' '}
-                    {bill.days_until_due === 0
-                      ? 'Due today'
-                      : `Due in ${bill.days_until_due} day${bill.days_until_due === 1 ? '' : 's'} (${formatReadableDate(bill.next_due_date)})`}
+            {BUDGET_BUCKETS.map((bucketKey) => {
+              const meta = BUCKET_META[bucketKey];
+              const data = byBucket[bucketKey] || { spent: 0, budget: 0, remaining: 0 };
+              const status = budgetHealthStatus(data.spent, data.budget);
+              const healthMeta = HEALTH_META[status];
+              const HealthIcon = healthMeta.Icon;
+              const over = status === 'over';
+              const barPct =
+                data.budget > 0 ? Math.max(0, Math.min(100, (data.spent / data.budget) * 100)) : 0;
+              return (
+                <div
+                  key={bucketKey}
+                  className="frosted-card rounded-2xl p-5"
+                  style={edgeGlowStyle(healthMeta.glow)}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-base font-semibold text-[var(--text)]">
+                      {meta.label}
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                    >
+                      <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{healthMeta.label}</span>
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">{meta.description}</p>
+                  <p className="mt-3 font-display text-2xl font-bold tabular-nums">
+                    {formatINR(data.spent)}
+                  </p>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                    <div
+                      className="h-full rounded-full transition-all duration-500 ease-out"
+                      style={{
+                        width: `${barPct}%`,
+                        backgroundColor: over
+                          ? '#D6455D'
+                          : data.budget > 0
+                            ? healthMeta.stroke
+                            : meta.accent,
+                      }}
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs tabular-nums text-[var(--text-muted)]">
+                    <span>Budget: {formatINR(data.budget)}</span>
+                    <span
+                      className={
+                        over
+                          ? 'font-semibold tabular-nums text-[var(--rose-text)]'
+                          : 'font-semibold tabular-nums text-[var(--text)]'
+                      }
+                    >
+                      Left: {formatINR(data.remaining)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          {/* Upcoming bills (next 3 days) */}
+          <section aria-label="Upcoming bills" className="frosted-card rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-lg font-semibold">
+                    Upcoming bills (next 3 days)
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    1-tap Mark Paid logs the expense and clears this month’s reminder.
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="leaf"
-                  disabled={payBill.isPending}
-                  onClick={() => handleMarkBillPaid(bill)}
-                >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  Mark Paid
+              </div>
+              <Button variant="outline" size="sm" onClick={openBillsManager}>
+                Manage bills
+              </Button>
+            </div>
+
+            {recurringBillsQuery.isLoading ? (
+              <p className="mt-3 text-sm text-[var(--text-muted)]">Checking upcoming bills…</p>
+            ) : recurringBillsQuery.isError ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] p-3">
+                <p className="text-sm text-[var(--rose-text)]">Could not load recurring bills.</p>
+                <Button variant="outline" size="sm" onClick={() => recurringBillsQuery.refetch()}>
+                  Retry
                 </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              </div>
+            ) : upcomingBills.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--text-muted)]">
+                {bills.length === 0
+                  ? 'No recurring bills set up yet.'
+                  : 'No unpaid recurring bills due in the next 3 days.'}
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-[var(--border)]">
+                {upcomingBills.map((bill) => (
+                  <li
+                    key={bill.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[var(--text)]">
+                        {bill.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {bill.category} · {formatINR(bill.amount)} ·{' '}
+                        {bill.days_until_due === 0
+                          ? 'Due today'
+                          : `Due in ${bill.days_until_due} day${bill.days_until_due === 1 ? '' : 's'} (${formatReadableDate(bill.next_due_date)})`}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="leaf"
+                      disabled={payBill.isPending}
+                      onClick={() => handleMarkBillPaid(bill)}
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Mark Paid
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      {/* Total + category bars */}
-      <div className="grid gap-5 md:grid-cols-3">
-        <section className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(totalMeta.glow)}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium text-[var(--text-muted)]">Month total</p>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${totalMeta.pillClass}`}
-            >
-              <TotalIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>{totalMeta.label}</span>
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="font-display text-4xl font-bold tabular-nums" data-testid="money-total">
-              {formatINR(summary.total)}
-            </p>
-            <UtilizationRing spent={summary.total} budget={totalBudget} stroke={totalMeta.stroke} />
-          </div>
-          <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
-            Across all {summary.byCategory.reduce((acc, c) => acc + c.count, 0)} entries in{' '}
-            {formatMonthLabel(month)}
-            {totalBudget > 0 ? ` · ${formatINR(totalBudget)} budgeted` : ''}.
-          </p>
-        </section>
+          {/* Total + category bars */}
+          <div className="grid gap-5 md:grid-cols-3">
+            <section className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(totalMeta.glow)}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium text-[var(--text-muted)]">Month total</p>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${totalMeta.pillClass}`}
+                >
+                  <TotalIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{totalMeta.label}</span>
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <p
+                  className="font-display text-4xl font-bold tabular-nums"
+                  data-testid="money-total"
+                >
+                  {formatINR(summary.total)}
+                </p>
+                <UtilizationRing
+                  spent={summary.total}
+                  budget={totalBudget}
+                  stroke={totalMeta.stroke}
+                />
+              </div>
+              <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
+                Across all {summary.byCategory.reduce((acc, c) => acc + c.count, 0)} entries in{' '}
+                {formatMonthLabel(month)}
+                {totalBudget > 0 ? ` · ${formatINR(totalBudget)} budgeted` : ''}.
+              </p>
+            </section>
 
-        <section className="frosted-card rounded-2xl p-5 md:col-span-2">
-          <h2 className="mb-3 font-display text-lg font-semibold">By category</h2>
-          {summary.byCategory.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">No spending in this month yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {summary.byCategory.map((item) => {
-                const limit = budgetMap.get(item.category) || 0;
-                const status = budgetHealthStatus(item.total, limit);
-                const healthMeta = HEALTH_META[status];
-                const HealthIcon = healthMeta.Icon;
-                const over = status === 'over';
-                const widthPct = Math.min(100, (item.total / maxBar) * 100);
-                const bucketLabel = BUCKET_META[savedBuckets[item.category] || 'flexible']?.label;
-                return (
-                  <div key={item.category}>
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text)]">
-                        <span>{item.category}</span>
-                        <span className="text-xs text-[var(--text-muted)]">
-                          ({item.count} · {bucketLabel})
-                        </span>
-                        {limit > 0 && (
+            <section className="frosted-card rounded-2xl p-5 md:col-span-2">
+              <h2 className="mb-3 font-display text-lg font-semibold">By category</h2>
+              {summary.byCategory.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">No spending in this month yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {summary.byCategory.map((item) => {
+                    const limit = budgetMap.get(item.category) || 0;
+                    const status = budgetHealthStatus(item.total, limit);
+                    const healthMeta = HEALTH_META[status];
+                    const HealthIcon = healthMeta.Icon;
+                    const over = status === 'over';
+                    const widthPct = Math.min(100, (item.total / maxBar) * 100);
+                    const bucketLabel =
+                      BUCKET_META[savedBuckets[item.category] || 'flexible']?.label;
+                    return (
+                      <div key={item.category}>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text)]">
+                            <span>{item.category}</span>
+                            <span className="text-xs text-[var(--text-muted)]">
+                              ({item.count} · {bucketLabel})
+                            </span>
+                            {limit > 0 && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                              >
+                                <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>{healthMeta.label}</span>
+                              </span>
+                            )}
+                          </span>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                            className={
+                              over
+                                ? 'font-semibold tabular-nums text-[var(--rose-text)]'
+                                : 'font-semibold tabular-nums text-[var(--text)]'
+                            }
                           >
-                            <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>{healthMeta.label}</span>
+                            {formatINR(item.total)}
+                            {limit > 0 && (
+                              <span className="font-normal text-[var(--text-muted)]">
+                                {' '}
+                                / {formatINR(limit)}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                      <span
-                        className={
-                          over
-                            ? 'font-semibold tabular-nums text-[var(--rose-text)]'
-                            : 'font-semibold tabular-nums text-[var(--text)]'
-                        }
-                      >
-                        {formatINR(item.total)}
-                        {limit > 0 && (
-                          <span className="font-normal text-[var(--text-muted)]">
-                            {' '}
-                            / {formatINR(limit)}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                      <div
-                        className="h-full rounded-full transition-all duration-500 ease-out"
-                        style={{
-                          width: `${widthPct}%`,
-                          backgroundColor: over
-                            ? '#D6455D'
-                            : EXPENSE_CATEGORY_COLORS[item.category] || 'var(--text)',
-                          boxShadow: healthMeta.glow ? `0 0 8px ${healthMeta.glow}` : 'none',
-                        }}
-                      />
-                    </div>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                          <div
+                            className="h-full rounded-full transition-all duration-500 ease-out"
+                            style={{
+                              width: `${widthPct}%`,
+                              backgroundColor: over
+                                ? '#D6455D'
+                                : EXPENSE_CATEGORY_COLORS[item.category] || 'var(--text)',
+                              boxShadow: healthMeta.glow ? `0 0 8px ${healthMeta.glow}` : 'none',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Expense list */}
+          {expenses.length === 0 ? (
+            <EmptyState
+              icon={Wallet}
+              title={debouncedSearch ? 'No matching expenses' : 'No expenses logged'}
+              description={
+                debouncedSearch
+                  ? 'Clear the search box or switch months.'
+                  : 'Add your first expense for this month to see category bars.'
+              }
+              actionLabel="Add expense"
+              onAction={openAddForm}
+            />
+          ) : (
+            <div className="flat-panel divide-y divide-[var(--border)] rounded-2xl">
+              {expenses.map((expense) => (
+                <div
+                  key={expense.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[var(--text)]">
+                      {expense.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {expense.category} · {formatReadableDate(expense.spent_on)}
+                    </p>
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold tabular-nums text-sm">
+                      {formatINR(expense.amount)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete "${expense.title}"`}
+                      onClick={() =>
+                        deleteExpense.mutate(expense.id, {
+                          onError: (err) => toast.error(err.message || 'Could not delete expense'),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-        </section>
-      </div>
 
-      {/* Expense list */}
-      {expenses.length === 0 ? (
-        <EmptyState
-          icon={Wallet}
-          title={debouncedSearch ? 'No matching expenses' : 'No expenses logged'}
-          description={
-            debouncedSearch
-              ? 'Clear the search box or switch months.'
-              : 'Add your first expense for this month to see category bars.'
-          }
-          actionLabel="Add expense"
-          onAction={openAddForm}
-        />
-      ) : (
-        <div className="flat-panel divide-y divide-[var(--border)] rounded-2xl">
-          {expenses.map((expense) => (
-            <div key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[var(--text)]">{expense.title}</p>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {expense.category} · {formatReadableDate(expense.spent_on)}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold tabular-nums text-sm">
-                  {formatINR(expense.amount)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Delete "${expense.title}"`}
-                  onClick={() =>
-                    deleteExpense.mutate(expense.id, {
-                      onError: (err) => toast.error(err.message || 'Could not delete expense'),
-                    })
-                  }
-                >
-                  <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
-                </Button>
-              </div>
+          {expensesQuery.hasNextPage && (
+            <div className="flex justify-center">
+              <Button
+                variant="outline"
+                onClick={() => expensesQuery.fetchNextPage()}
+                disabled={expensesQuery.isFetchingNextPage}
+              >
+                {expensesQuery.isFetchingNextPage ? 'Loading…' : 'Load more'}
+              </Button>
             </div>
-          ))}
-        </div>
-      )}
+          )}
+        </TabsContent>
 
-      {expensesQuery.hasNextPage && (
-        <div className="flex justify-center">
-          <Button
-            variant="outline"
-            onClick={() => expensesQuery.fetchNextPage()}
-            disabled={expensesQuery.isFetchingNextPage}
-          >
-            {expensesQuery.isFetchingNextPage ? 'Loading…' : 'Load more'}
-          </Button>
-        </div>
-      )}
+        <TabsContent value="calculators">
+          <IndiaCalculatorsPanel />
+        </TabsContent>
+      </Tabs>
 
       {/* Add expense sheet */}
       <ResponsiveSheet open={addOpen} onOpenChange={setAddOpen} title="Add expense">

@@ -25,6 +25,8 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.3",
     "react-dom": "^19.3.1",
@@ -32,7 +34,9 @@
     "react-router": "^8.5.5",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
+    "tesseract.js": "^7.0.0",
     "vaul": "^1.1.2",
+    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
