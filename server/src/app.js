@@ -24,6 +24,7 @@ import { createExpensesRouter } from './routes/expenses.js';
 import { createMoneyRouter } from './routes/money.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createRecurringBillsRouter } from './routes/recurringBills.js';
+import { createSplitsRouter } from './routes/splits.js';
 import { createCircleRouter } from './routes/circle.js';
 import { createAdminFeedbackRouter, createFeedbackRouter } from './routes/feedback.js';
 import { createLogsRouter } from './routes/logs.js';
@@ -222,6 +223,11 @@ export function createApp({
     '/recurring-bills',
     ...protectedMiddlewares,
     createRecurringBillsRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/splits',
+    ...protectedMiddlewares,
+    createSplitsRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/circle',

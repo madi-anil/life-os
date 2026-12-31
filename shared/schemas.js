@@ -9,6 +9,7 @@ export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const ENERGY_LEVELS = ['high', 'medium', 'low'];
 export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];
 export const EXPENSE_ENTRY_TYPES = ['expense', 'income'];
+export const SPLIT_TYPES = ['equal', 'exact', 'percent'];
 export const PAYMENT_METHODS = ['upi', 'card', 'cash', 'bank_transfer', 'other'];
 export const EXPENSE_SOURCES = [
   'manual',
@@ -1613,3 +1614,163 @@ export const hybridQuerySchema = z.object({
     .max(500, { error: 'Query must be 500 characters or fewer' }),
   limit: z.coerce.number().int().min(1).max(10).optional(),
 });
+
+// SplitMoney schemas
+const splitUpiIdSchema = z
+  .string()
+  .trim()
+  .max(100, { error: 'UPI ID must be 100 characters or fewer' })
+  .nullable()
+  .optional()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine((v) => v === null || /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(v), {
+    error: 'Enter a valid UPI ID (e.g. name@bank)',
+  });
+
+export const splitMemberAddSchema = z.object({
+  display_name: z
+    .string({ error: 'Display name is required' })
+    .trim()
+    .min(1, { error: 'Display name is required' })
+    .max(60, { error: 'Display name must be 60 characters or fewer' }),
+  upi_id: splitUpiIdSchema,
+});
+
+export const splitGroupCreateSchema = z.object({
+  name: z
+    .string({ error: 'Group name is required' })
+    .trim()
+    .min(1, { error: 'Group name is required' })
+    .max(80, { error: 'Group name must be 80 characters or fewer' }),
+  display_name: z
+    .string()
+    .trim()
+    .min(1, { error: 'Display name cannot be empty' })
+    .max(60, { error: 'Display name must be 60 characters or fewer' })
+    .optional(),
+  upi_id: splitUpiIdSchema,
+  your_upi_id: splitUpiIdSchema,
+  members: z
+    .array(splitMemberAddSchema)
+    .max(30, { error: 'Add at most 30 initial friends' })
+    .default([]),
+});
+
+export const splitJoinSchema = z
+  .object({
+    inviteCode: z.string().trim().min(4).max(80).optional(),
+    invite_code: z.string().trim().min(4).max(80).optional(),
+    code: z.string().trim().min(4).max(80).optional(),
+    display_name: z
+      .string()
+      .trim()
+      .min(1, { error: 'Display name cannot be empty' })
+      .max(60, { error: 'Display name must be 60 characters or fewer' })
+      .optional(),
+    upi_id: splitUpiIdSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (!data.inviteCode && !data.invite_code && !data.code) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['inviteCode'],
+        message: 'Invite code is required',
+      });
+    }
+  })
+  .transform((data) => ({
+    inviteCode: data.inviteCode || data.invite_code || data.code,
+    display_name: data.display_name,
+    upi_id: data.upi_id,
+  }));
+
+const splitShareItemSchema = z.object({
+  member_id: uuidSchema,
+  amount_paise: z.coerce.number().int().min(0).optional(),
+  percent: z.coerce.number().finite().min(0).max(100).optional(),
+});
+
+export const splitExpenseCreateSchema = z
+  .object({
+    title: z
+      .string({ error: 'Title is required' })
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(160, { error: 'Title must be 160 characters or fewer' }),
+    amount: amountSchema.optional(),
+    amount_paise: z.coerce
+      .number()
+      .int()
+      .positive({ error: 'Amount must be greater than 0' })
+      .optional(),
+    paid_by_member_id: uuidSchema,
+    split_type: z.enum(SPLIT_TYPES, { error: 'Pick a valid split type' }).default('equal'),
+    member_ids: z
+      .array(uuidSchema)
+      .min(1, { error: 'Select at least one participant' })
+      .max(50, { error: 'At most 50 participants allowed' })
+      .optional(),
+    shares: z.array(splitShareItemSchema).min(1).max(50).optional(),
+    exact_shares: z.record(uuidSchema, monthlyLimitSchema).optional(),
+    exact_shares_paise: z.record(uuidSchema, z.coerce.number().int().min(0)).optional(),
+    percent_shares: z.record(uuidSchema, z.coerce.number().finite().min(0).max(100)).optional(),
+    spent_on: dateStringSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.amount === undefined && data.amount_paise === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Amount is required',
+      });
+    }
+    if (
+      data.split_type === 'exact' &&
+      !data.exact_shares_paise &&
+      !data.exact_shares &&
+      !data.shares
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['exact_shares'],
+        message: 'Exact split requires per-member amounts',
+      });
+    }
+    if (data.split_type === 'percent' && !data.percent_shares && !data.shares) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['percent_shares'],
+        message: 'Percent split requires per-member percentages',
+      });
+    }
+  });
+
+export const splitSettlementCreateSchema = z
+  .object({
+    from_member_id: uuidSchema,
+    to_member_id: uuidSchema,
+    amount: amountSchema.optional(),
+    amount_paise: z.coerce
+      .number()
+      .int()
+      .positive({ error: 'Amount must be greater than 0' })
+      .optional(),
+    settled_on: dateStringSchema.optional(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.amount === undefined && d.amount_paise === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Amount is required',
+      });
+    }
+    if (d.from_member_id === d.to_member_id) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to_member_id'],
+        message: 'Payer and payee must be different members',
+      });
+    }
+  });

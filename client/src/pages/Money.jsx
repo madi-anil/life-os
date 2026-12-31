@@ -18,6 +18,7 @@ import {
   Tag,
   Trash2,
   TrendingUp,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -59,6 +60,7 @@ import {
 import AskMoneyCard from '../components/money/AskMoneyCard.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
 import SmartCaptureBar from '../components/money/SmartCaptureBar.jsx';
+import SplitMoneyTab from '../components/money/SplitMoneyTab.jsx';
 import WeeklyMoneyWrapped from '../components/money/WeeklyMoneyWrapped.jsx';
 import { EXPENSE_CATEGORY_COLORS } from '../lib/constants.js';
 import { formatINR, formatMonthLabel, formatReadableDate, newUuid } from '../lib/utils.js';
@@ -543,7 +545,9 @@ export default function Money() {
           <p className="text-sm text-[var(--text-muted)]">
             {activeTab === 'calculators'
               ? 'On-device India tax & deposit estimators'
-              : `${formatMonthLabel(month)} · accurate to the paisa`}
+              : activeTab === 'splits'
+                ? 'Private group splits & direct UPI QR settlements'
+                : `${formatMonthLabel(month)} · accurate to the paisa`}
           </p>
         </div>
         {activeTab === 'ledger' && (
@@ -569,6 +573,10 @@ export default function Money() {
           <TabsTrigger value="ledger">
             <Wallet className="mr-1.5 h-4 w-4" aria-hidden="true" />
             Ledger
+          </TabsTrigger>
+          <TabsTrigger value="splits">
+            <Users className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            SplitMoney
           </TabsTrigger>
           <TabsTrigger value="calculators">
             <Calculator className="mr-1.5 h-4 w-4" aria-hidden="true" />
@@ -1249,6 +1257,10 @@ export default function Money() {
               </Button>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="splits">
+          <SplitMoneyTab />
         </TabsContent>
 
         <TabsContent value="calculators">
