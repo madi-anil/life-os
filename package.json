@@ -22,7 +22,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run server/tests/unit",
-    "test:integration": "vitest run --fileParallelism=false server/tests/integration",
+    "test:integration": "vitest run --no-file-parallelism server/tests/integration",
     "test:smoke": "playwright test --config=e2e/playwright.config.js",
     "test:smoke:solo": "playwright test --config=e2e/playwright.solo.config.js",
     "smoke:live": "node e2e/smoke-live.mjs",

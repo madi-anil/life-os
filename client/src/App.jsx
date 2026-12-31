@@ -1,7 +1,10 @@
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt.jsx';
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import { normalizeViewPreferences } from '@life-os/shared';
 import { useMe } from './hooks/useAuth.js';
 import { UI_VARIANT_EVENT, applyThemeMode, applyUiVariant, getUiVariant } from './lib/utils.js';
+import { applyViewPrefs, getLocalViewPrefs, saveLocalViewPrefs } from './lib/viewPrefs.js';
 import { AppShell } from './components/AppShell.jsx';
 import { ListPageSkeleton } from './components/states/States.jsx';
 
@@ -78,6 +81,20 @@ export default function App() {
     return () => window.removeEventListener(UI_VARIANT_EVENT, onVariantChange);
   }, []);
 
+  useEffect(() => {
+    applyViewPrefs(getLocalViewPrefs());
+  }, []);
+
+  useEffect(() => {
+    if (user?.preferences) {
+      const resolved = normalizeViewPreferences(user.preferences);
+      applyViewPrefs(resolved);
+      saveLocalViewPrefs(resolved);
+    } else if (!isLoading && user === null) {
+      applyViewPrefs(getLocalViewPrefs());
+    }
+  }, [user, isLoading]);
+
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
@@ -132,6 +149,8 @@ export default function App() {
 
         <Route path="*" element={<Navigate to={user ? '/today' : '/'} replace />} />
       </Routes>
+      <PwaUpdatePrompt />
     </Suspense>
   );
 }
+export { PwaUpdatePrompt };

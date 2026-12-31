@@ -21,8 +21,10 @@ import { createVisionRouter } from './routes/vision.js';
 import { createDiaryRouter } from './routes/diary.js';
 import { createTasksRouter } from './routes/tasks.js';
 import { createExpensesRouter } from './routes/expenses.js';
+import { createMoneyRouter } from './routes/money.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createRecurringBillsRouter } from './routes/recurringBills.js';
+import { createSplitsRouter } from './routes/splits.js';
 import { createCircleRouter } from './routes/circle.js';
 import { createAdminFeedbackRouter, createFeedbackRouter } from './routes/feedback.js';
 import { createLogsRouter } from './routes/logs.js';
@@ -82,17 +84,30 @@ export function createApp({
           baseUri: ["'self'"],
         },
       },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
+
+  app.use(compression());
 
   app.use(compression());
   app.use(createHttpLogger(logger));
   app.use(cookieParser());
   const defaultJsonParser = express.json({ limit: config.maxBodyBytes });
-  const wardrobeScanJsonParser = express.json({ limit: '512kb' });
+  const scanJsonParser = express.json({ limit: '512kb' });
+  const importJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
-    if (req.method === 'POST' && req.path === '/api/wardrobe/scan-photo') {
-      return wardrobeScanJsonParser(req, res, next);
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/wardrobe/scan-photo' || req.path === '/api/money/scan')
+    ) {
+      return scanJsonParser(req, res, next);
+    }
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/expenses/import' || req.path === '/api/money/scan-statement')
+    ) {
+      return importJsonParser(req, res, next);
     }
     return defaultJsonParser(req, res, next);
   });
@@ -202,6 +217,11 @@ export function createApp({
     createExpensesRouter({ pool, config, cache, requireAuth: passThroughAuth }),
   );
   api.use(
+    '/money',
+    ...protectedMiddlewares,
+    createMoneyRouter({ config, requireAuth: passThroughAuth }),
+  );
+  api.use(
     '/budgets',
     ...protectedMiddlewares,
     createBudgetsRouter({ pool, cache, requireAuth: passThroughAuth }),
@@ -210,6 +230,11 @@ export function createApp({
     '/recurring-bills',
     ...protectedMiddlewares,
     createRecurringBillsRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/splits',
+    ...protectedMiddlewares,
+    createSplitsRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/circle',

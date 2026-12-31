@@ -119,3 +119,7 @@ export function formatMonthLabel(monthStr) {
     year: 'numeric',
   }).format(dt);
 }
+
+export function isValidHHMM(value) {
+  return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}

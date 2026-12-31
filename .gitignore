@@ -31,3 +31,5 @@ _ai_studio_ref/
 
 # Release snapshots
 artifacts/
+
+*.local.md

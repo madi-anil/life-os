@@ -20,12 +20,19 @@ import {
 
 function publicUser(row, config) {
   const userOverrides =
-    row.feature_flags && typeof row.feature_flags === 'object' ? row.feature_flags : {};
-  const rawPrefs = row.preferences && typeof row.preferences === 'object' ? row.preferences : {};
+    row.feature_flags && typeof row.feature_flags === 'object' && !Array.isArray(row.feature_flags)
+      ? row.feature_flags
+      : {};
+  const rawPrefs =
+    row.preferences && typeof row.preferences === 'object' && !Array.isArray(row.preferences)
+      ? row.preferences
+      : {};
   const normalizedPrefs = normalizeUserPreferences(rawPrefs);
   const preferences = {
     ...normalizedPrefs,
-    ...(rawPrefs.vibeCompanion && typeof rawPrefs.vibeCompanion === 'object'
+    ...(rawPrefs.vibeCompanion &&
+    typeof rawPrefs.vibeCompanion === 'object' &&
+    !Array.isArray(rawPrefs.vibeCompanion)
       ? { vibeCompanion: rawPrefs.vibeCompanion }
       : {}),
     ...(Array.isArray(rawPrefs.navHiddenModules)

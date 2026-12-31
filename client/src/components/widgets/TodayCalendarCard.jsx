@@ -4,10 +4,25 @@ import { toast } from 'sonner';
 import { monthDateBounds, monthInTz } from '@life-os/shared';
 import { useCreateTask, useTasksList } from '../../hooks/useQueries.js';
 import { downloadTaskIcs } from '../../lib/icsExport.js';
-import { cn, formatMonthLabel, formatReadableDate } from '../../lib/utils.js';
+import { cn, formatMonthLabel, formatReadableDate, newUuid } from '../../lib/utils.js';
 import { Button, Input } from '../ui/primitives.jsx';
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function dotCountForTasks(count) {
+  if (count >= 5) return 3;
+  if (count >= 3) return 2;
+  if (count >= 1) return 1;
+  return 0;
+}
+
+function dotColorForTasks(count, isSelected) {
+  if (isSelected) return '#14213D';
+  if (count >= 5) return '#D6455D';
+  if (count >= 3) return '#F2A61D';
+  if (count >= 1) return '#2F9E74';
+  return 'var(--text-muted)';
+}
 
 function shiftMonth(monthStr, delta) {
   const [y, m] = monthStr.split('-').map(Number);
@@ -30,9 +45,17 @@ function buildCalendarCells(monthStr) {
 }
 
 export function TodayCalendarCard({ today }) {
-  const [viewMonth, setViewMonth] = useState(() => monthInTz(new Date()));
+  const currentMonth = today ? today.slice(0, 7) : monthInTz(new Date());
+  const [viewMonth, setViewMonth] = useState(currentMonth);
   const [selectedDate, setSelectedDate] = useState(today);
   const [newTaskTitle, setNewTaskTitle] = useState('');
+
+  useEffect(() => {
+    setSelectedDate((prev) => {
+      if (prev && prev.startsWith(viewMonth)) return prev;
+      return viewMonth === currentMonth ? today : `${viewMonth}-01`;
+    });
+  }, [viewMonth, currentMonth, today]);
 
   const { start, end } = useMemo(() => monthDateBounds(viewMonth), [viewMonth]);
   const monthTasksQuery = useTasksList({ from: start, to: end, limit: 50 });
@@ -72,7 +95,7 @@ export function TodayCalendarCard({ today }) {
     if (!title) return;
     try {
       await createTask.mutateAsync({
-        id: crypto.randomUUID(),
+        id: newUuid(),
         title,
         task_date: selectedDate,
         on_board: false,
@@ -94,11 +117,11 @@ export function TodayCalendarCard({ today }) {
   }
 
   return (
-    <section aria-label="Compact Calendar" className="flat-panel rounded-2xl p-4 sm:p-5">
+    <section aria-label="Compact Calendar" className="frosted-card rounded-2xl p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
+          <h2 className="font-display text-lg font-semibold text-[var(--text)] transition-opacity duration-200">
             {formatMonthLabel(viewMonth)}
           </h2>
         </div>
@@ -107,17 +130,17 @@ export function TodayCalendarCard({ today }) {
             type="button"
             onClick={() => setViewMonth((m) => shiftMonth(m, -1))}
             aria-label="Previous month"
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-muted)] cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => {
-              setViewMonth(monthInTz(new Date()));
+              setViewMonth(currentMonth);
               setSelectedDate(today);
             }}
-            className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-muted)] cursor-pointer"
+            className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface-muted)] cursor-pointer"
           >
             Today
           </button>
@@ -125,14 +148,33 @@ export function TodayCalendarCard({ today }) {
             type="button"
             onClick={() => setViewMonth((m) => shiftMonth(m, 1))}
             aria-label="Next month"
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-muted)] cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center">
+      {monthTasksQuery.isError && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D6455D]/30 bg-[#D6455D]/10 px-3 py-2 text-xs">
+          <span className="font-medium text-[var(--rose-text)]">
+            Could not load calendar tasks.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => monthTasksQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      <div
+        key={viewMonth}
+        className="grid grid-cols-7 gap-1 text-center transition-opacity duration-200"
+      >
         {WEEKDAY_LABELS.map((d) => (
           <div key={d} className="pb-1 text-[11px] font-semibold text-[var(--text-muted)]">
             {d}
@@ -144,6 +186,8 @@ export function TodayCalendarCard({ today }) {
           const isSelected = dateStr === selectedDate;
           const isToday = dateStr === today;
           const dayNum = Number(dateStr.slice(8, 10));
+          const dots = dotCountForTasks(count);
+          const dotColor = dotColorForTasks(count, isSelected);
           return (
             <button
               key={dateStr}
@@ -152,32 +196,34 @@ export function TodayCalendarCard({ today }) {
               aria-pressed={isSelected}
               aria-label={`${formatReadableDate(dateStr)}${count ? `, ${count} task${count === 1 ? '' : 's'}` : ''}`}
               className={cn(
-                'relative flex min-h-11 flex-col items-center justify-center rounded-lg border text-xs font-semibold transition-colors duration-150 cursor-pointer',
+                'relative flex min-h-11 flex-col items-center justify-center rounded-lg border text-xs font-semibold transition-all duration-200 cursor-pointer',
                 isSelected
-                  ? 'border-[var(--border)] bg-[#F2A61D] text-[var(--text)]'
+                  ? 'border-[#F2A61D] bg-[#F2A61D] text-[#14213D] ring-2 ring-[#F2A61D]/35 shadow-[0_0_16px_-3px_rgba(242,166,29,0.55)]'
                   : isToday
-                    ? 'border-[#F2A61D]/60 bg-[var(--surface-muted)] text-[var(--text)]'
+                    ? 'border-[#F2A61D]/70 bg-[var(--surface-muted)] text-[var(--text)] ring-2 ring-[#F2A61D]/30 shadow-[0_0_14px_-4px_rgba(242,166,29,0.45)]'
                     : 'border-transparent text-[var(--text)] hover:bg-[var(--surface-muted)]',
               )}
             >
               <span className="tabular-nums">{dayNum}</span>
-              {count > 0 && (
-                <span
-                  className={cn(
-                    'mt-0.5 h-1.5 w-1.5 rounded-full',
-                    isSelected ? 'bg-[var(--text)]' : 'bg-[#F2A61D]',
-                  )}
-                  aria-hidden="true"
-                />
+              {dots > 0 && (
+                <div className="mt-1 flex gap-1" aria-hidden="true">
+                  {Array.from({ length: dots }).map((_, i) => (
+                    <span
+                      key={i}
+                      className="h-1.5 w-1.5 rounded-full transition-transform duration-150"
+                      style={{ backgroundColor: dotColor }}
+                    />
+                  ))}
+                </div>
               )}
             </button>
           );
         })}
       </div>
 
-      <div className="mt-4 space-y-2.5 border-t border-[var(--border)] pt-3">
+      <div className="mt-4 space-y-2.5 border-t border-[var(--border)] pt-3 transition-all duration-200">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
+          <p className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
             {formatReadableDate(selectedDate)} · {selectedTasks.length} task
             {selectedTasks.length === 1 ? '' : 's'}
           </p>
@@ -188,7 +234,7 @@ export function TodayCalendarCard({ today }) {
             {selectedTasks.map((task) => (
               <li
                 key={task.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-muted)] px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-muted)] px-3 py-2 text-sm transition-colors duration-150"
               >
                 <div className="min-w-0">
                   <p className="truncate font-medium text-[var(--text)]">{task.title}</p>

@@ -98,7 +98,12 @@ export function CategoryIcon({ category, className = 'h-6 w-6' }) {
   return <Icon className={className} aria-hidden="true" />;
 }
 
-export function WardrobeItemThumb({ userId, item, sizeClass = 'h-20 w-20', iconClass = 'h-7 w-7' }) {
+export function WardrobeItemThumb({
+  userId,
+  item,
+  sizeClass = 'h-20 w-20',
+  iconClass = 'h-7 w-7',
+}) {
   const [url, setUrl] = useState(null);
   const imageId = item?.local_image_id;
 
@@ -449,7 +454,7 @@ export function ClosetTab({ user, items = [] }) {
   return (
     <div className="space-y-5">
       {/* Duplicate Guard Ask Bar */}
-      <Card className="p-4 sm:p-5">
+      <Card className="frosted-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-[var(--text)]">
@@ -594,7 +599,7 @@ export function ClosetTab({ user, items = [] }) {
       <div
         role="group"
         aria-label="Filter by category"
-        className="flex flex-wrap gap-1.5"
+        className="frosted-card flex flex-wrap gap-1.5 rounded-2xl p-2"
       >
         <button
           type="button"
@@ -649,10 +654,7 @@ export function ClosetTab({ user, items = [] }) {
             const cpw = computeItemCpw(item);
             const isConfirmingDelete = confirmDeleteId === item.id;
             return (
-              <article
-                key={item.id}
-                className="flat-panel flex min-w-0 flex-col rounded-2xl p-3.5"
-              >
+              <article key={item.id} className="flat-panel flex min-w-0 flex-col rounded-2xl p-3.5">
                 <div className="flex items-start gap-3">
                   <WardrobeItemThumb
                     userId={user?.id}
@@ -667,7 +669,9 @@ export function ClosetTab({ user, items = [] }) {
                       </h3>
                       <button
                         type="button"
-                        aria-label={item.favorite ? `Unfavorite ${item.name}` : `Favorite ${item.name}`}
+                        aria-label={
+                          item.favorite ? `Unfavorite ${item.name}` : `Favorite ${item.name}`
+                        }
                         aria-pressed={item.favorite}
                         onClick={() => handleToggleFavorite(item)}
                         className="flex h-11 w-11 -mr-2 -mt-2 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--surface-muted)] cursor-pointer"
@@ -961,11 +965,7 @@ export function ClosetTab({ user, items = [] }) {
       </ResponsiveSheet>
 
       {/* Bulk Drop Photos Modal */}
-      <BulkPhotoModal
-        open={bulkModalOpen}
-        onOpenChange={setBulkModalOpen}
-        user={user}
-      />
+      <BulkPhotoModal open={bulkModalOpen} onOpenChange={setBulkModalOpen} user={user} />
 
       {/* Import CSV / JSON Sheet */}
       <ResponsiveSheet
@@ -1036,7 +1036,11 @@ export function ClosetTab({ user, items = [] }) {
               rows={6}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              placeholder={importFormat === 'csv' ? CSV_TEMPLATE : '[{ "name": "White Tee", "category": "tops", "color": "white" }]'}
+              placeholder={
+                importFormat === 'csv'
+                  ? CSV_TEMPLATE
+                  : '[{ "name": "White Tee", "category": "tops", "color": "white" }]'
+              }
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 font-mono text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus-visible:outline-2"
             />
           </div>

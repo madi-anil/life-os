@@ -53,7 +53,14 @@ export function createMeRouter({ pool, config, requireAuth }) {
     const hasCoreUpdate =
       rawBody.waterReminder !== undefined ||
       rawBody.bathReminder !== undefined ||
-      rawBody.diary !== undefined;
+      rawBody.diary !== undefined ||
+      rawBody.backgroundStyle !== undefined ||
+      rawBody.surfaceStyle !== undefined ||
+      rawBody.motionLevel !== undefined ||
+      rawBody.density !== undefined ||
+      rawBody.todayCardOrder !== undefined ||
+      rawBody.todayHiddenCards !== undefined ||
+      rawBody.minimalSolidPrior !== undefined;
     const vibePatch = hasVibeUpdate
       ? validate(vibeCompanionPatchSchema, rawBody.vibeCompanion)
       : null;
@@ -116,13 +123,44 @@ export function createMeRouter({ pool, config, requireAuth }) {
           }
         : existingVibe;
 
+      const coreInput = {
+        waterReminder: nextWater,
+        bathReminder: nextBath,
+        ...(nextDiary ? { diary: nextDiary } : {}),
+      };
+
+      for (const key of [
+        'backgroundStyle',
+        'surfaceStyle',
+        'motionLevel',
+        'density',
+        'todayCardOrder',
+        'todayHiddenCards',
+      ]) {
+        const val = body[key] !== undefined ? body[key] : preserved[key];
+        if (val !== undefined) {
+          coreInput[key] = val;
+        }
+      }
+
+      if (body.minimalSolidPrior === null) {
+        delete preserved.minimalSolidPrior;
+      } else if (body.minimalSolidPrior !== undefined) {
+        coreInput.minimalSolidPrior = {
+          ...(preserved.minimalSolidPrior &&
+          typeof preserved.minimalSolidPrior === 'object' &&
+          !Array.isArray(preserved.minimalSolidPrior)
+            ? preserved.minimalSolidPrior
+            : {}),
+          ...body.minimalSolidPrior,
+        };
+      } else if (preserved.minimalSolidPrior !== undefined) {
+        coreInput.minimalSolidPrior = preserved.minimalSolidPrior;
+      }
+
       const merged = {
         ...preserved,
-        ...normalizeUserPreferences({
-          waterReminder: nextWater,
-          bathReminder: nextBath,
-          ...(nextDiary ? { diary: nextDiary } : {}),
-        }),
+        ...normalizeUserPreferences(coreInput),
         ...(nextVibe ? { vibeCompanion: nextVibe } : {}),
       };
 
@@ -133,15 +171,18 @@ export function createMeRouter({ pool, config, requireAuth }) {
       );
       const savedPrefs = rows[0].preferences;
       const normalized = normalizeUserPreferences(savedPrefs);
-      if (
-        savedPrefs &&
+      return {
+        ...normalized,
+        ...(savedPrefs &&
         typeof savedPrefs.vibeCompanion === 'object' &&
         savedPrefs.vibeCompanion !== null &&
         !Array.isArray(savedPrefs.vibeCompanion)
-      ) {
-        return { ...normalized, vibeCompanion: savedPrefs.vibeCompanion };
-      }
-      return normalized;
+          ? { vibeCompanion: savedPrefs.vibeCompanion }
+          : {}),
+        ...(savedPrefs && Array.isArray(savedPrefs.navHiddenModules)
+          ? { navHiddenModules: savedPrefs.navHiddenModules }
+          : {}),
+      };
     });
 
     return res.json({ preferences: updated });

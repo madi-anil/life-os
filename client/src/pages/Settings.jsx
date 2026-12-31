@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   Compass,
   Download,
@@ -7,13 +9,25 @@ import {
   KeyRound,
   Laptop,
   Palette,
+  RotateCcw,
   ShowerHead,
   Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { REMINDER_LEAD_OPTIONS, THEME_MODES, normalizeUserPreferences } from '@life-os/shared';
+import {
+  BACKGROUND_STYLES,
+  DEFAULT_TODAY_CARD_ORDER,
+  DENSITY_MODES,
+  MOTION_LEVELS,
+  REMINDER_LEAD_OPTIONS,
+  SURFACE_STYLES,
+  THEME_MODES,
+  normalizeTodayCardOrder,
+  normalizeUserPreferences,
+  normalizeViewPreferences,
+} from '@life-os/shared';
 import { api } from '../api/client.js';
 import { useChangePasscode, useUpdatePreferences, useUpdateTheme } from '../hooks/useAuth.js';
 import { dispatchTestReminder } from '../components/ReminderManager.jsx';
@@ -23,6 +37,7 @@ import { BlueprintStudioCard } from '../components/BlueprintStudioCard.jsx';
 import { ImportantDaysCard } from '../components/ImportantDaysCard.jsx';
 import { SettingsVibeCard } from '../components/SettingsVibeCard.jsx';
 import { dispatchReplayTour } from '../lib/tour.js';
+import { applyViewPrefs, saveLocalViewPrefs } from '../lib/viewPrefs.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
 import {
   INSTALL_DISMISSED_KEY,
@@ -44,6 +59,7 @@ import {
   getUiVariant,
   setSeasonalEffectsEnabled,
   setUiVariant,
+  isValidHHMM,
 } from '../lib/utils.js';
 
 const LEAD_TIME_OPTIONS = REMINDER_LEAD_OPTIONS.map((mins) => ({
@@ -58,6 +74,48 @@ const WATER_INTERVAL_OPTIONS = [
   { value: '120', label: 'Every 2 hours' },
   { value: '180', label: 'Every 3 hours' },
 ];
+
+const BACKGROUND_STYLE_LABELS = {
+  fluid_water_mood: 'Fluid Water & Mood',
+  flexible_dark_glass: 'Flexible Dark Glass',
+  minimal_solid: 'Minimal Solid',
+};
+
+const SURFACE_STYLE_LABELS = {
+  glassy: 'Glassy Frosted',
+  crisp_solid: 'Crisp Solid',
+};
+
+const MOTION_LEVEL_LABELS = {
+  subtle: 'Subtle',
+  off: 'Off',
+  vivid: 'Vivid',
+};
+
+const DENSITY_MODE_LABELS = {
+  comfortable: 'Comfortable',
+  compact: 'Compact',
+};
+
+const BACKGROUND_STYLE_OPTIONS = BACKGROUND_STYLES.map((value) => ({
+  value,
+  label: BACKGROUND_STYLE_LABELS[value] || value,
+}));
+
+const SURFACE_STYLE_OPTIONS = SURFACE_STYLES.map((value) => ({
+  value,
+  label: SURFACE_STYLE_LABELS[value] || value,
+}));
+
+const MOTION_LEVEL_OPTIONS = MOTION_LEVELS.map((value) => ({
+  value,
+  label: MOTION_LEVEL_LABELS[value] || value,
+}));
+
+const DENSITY_MODE_OPTIONS = DENSITY_MODES.map((value) => ({
+  value,
+  label: DENSITY_MODE_LABELS[value] || value,
+}));
 
 function permissionLabel(state) {
   if (state === 'granted') return 'Allowed in this browser';
@@ -92,6 +150,13 @@ export default function Settings({ user }) {
   const [notifPermission, setNotifPermission] = useState(getNotificationPermissionState);
 
   const normalizedAddons = normalizeUserPreferences(user?.preferences);
+  const viewPrefs = normalizeViewPreferences(user?.preferences);
+  const orderedTodayCards = normalizeTodayCardOrder(viewPrefs.todayCardOrder);
+  const hiddenTodayCardsSet = new Set(viewPrefs.todayHiddenCards);
+  const isMinimalSolidActive =
+    viewPrefs.backgroundStyle === 'minimal_solid' &&
+    viewPrefs.surfaceStyle === 'crisp_solid' &&
+    viewPrefs.motionLevel === 'off';
   const [waterTargetInput, setWaterTargetInput] = useState(
     String(normalizedAddons.waterReminder.targetGlasses),
   );
@@ -134,11 +199,117 @@ export default function Settings({ user }) {
     }
   }
 
+  async function saveViewPrefsPatch(patch, successMessage) {
+    const prev = viewPrefs;
+    const optimisticRaw = { ...prev, ...patch };
+    if (patch.minimalSolidPrior === null) {
+      delete optimisticRaw.minimalSolidPrior;
+    }
+    const optimistic = normalizeViewPreferences(optimisticRaw);
+    applyViewPrefs(optimistic);
+    saveLocalViewPrefs(optimistic);
+    try {
+      const res = await updatePreferences.mutateAsync(patch);
+      const reconciled = normalizeViewPreferences(res?.preferences || optimistic);
+      applyViewPrefs(reconciled);
+      saveLocalViewPrefs(reconciled);
+      if (successMessage) toast.success(successMessage);
+    } catch (err) {
+      applyViewPrefs(prev);
+      saveLocalViewPrefs(prev);
+      toast.error(err.message || 'Could not save view preferences');
+    }
+  }
+
+  async function handleMinimalSolidToggle(checked) {
+    if (checked) {
+      const prior = {
+        backgroundStyle:
+          viewPrefs.backgroundStyle === 'minimal_solid'
+            ? viewPrefs.minimalSolidPrior?.backgroundStyle || 'fluid_water_mood'
+            : viewPrefs.backgroundStyle,
+        surfaceStyle:
+          viewPrefs.backgroundStyle === 'minimal_solid' && viewPrefs.surfaceStyle === 'crisp_solid'
+            ? viewPrefs.minimalSolidPrior?.surfaceStyle || 'glassy'
+            : viewPrefs.surfaceStyle,
+        motionLevel:
+          viewPrefs.backgroundStyle === 'minimal_solid' && viewPrefs.motionLevel === 'off'
+            ? viewPrefs.minimalSolidPrior?.motionLevel || 'subtle'
+            : viewPrefs.motionLevel,
+        density: viewPrefs.density,
+      };
+      await saveViewPrefsPatch(
+        {
+          backgroundStyle: 'minimal_solid',
+          surfaceStyle: 'crisp_solid',
+          motionLevel: 'off',
+          minimalSolidPrior: prior,
+        },
+        'Minimal Solid mode enabled',
+      );
+      return;
+    }
+
+    const restored = viewPrefs.minimalSolidPrior || {
+      backgroundStyle: 'fluid_water_mood',
+      surfaceStyle: 'glassy',
+      motionLevel: 'subtle',
+      density: viewPrefs.density,
+    };
+    await saveViewPrefsPatch(
+      {
+        backgroundStyle: restored.backgroundStyle,
+        surfaceStyle: restored.surfaceStyle,
+        motionLevel: restored.motionLevel,
+        density: restored.density,
+        minimalSolidPrior: null,
+      },
+      'Previous view preferences restored',
+    );
+  }
+
+  async function handleMoveTodayCard(index, direction) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= orderedTodayCards.length) return;
+    const nextOrder = [...orderedTodayCards];
+    const [moved] = nextOrder.splice(index, 1);
+    nextOrder.splice(targetIndex, 0, moved);
+    await saveViewPrefsPatch({ todayCardOrder: nextOrder });
+  }
+
+  async function handleToggleTodayCardVisibility(cardName, visible) {
+    const nextHidden = visible
+      ? viewPrefs.todayHiddenCards.filter((name) => name !== cardName)
+      : [...new Set([...viewPrefs.todayHiddenCards, cardName])];
+    await saveViewPrefsPatch(
+      { todayHiddenCards: nextHidden },
+      visible ? `${cardName} shown on Today` : `${cardName} hidden from Today`,
+    );
+  }
+
+  async function handleResetTodayCards() {
+    await saveViewPrefsPatch(
+      {
+        todayCardOrder: [...DEFAULT_TODAY_CARD_ORDER],
+        todayHiddenCards: [],
+      },
+      'Today cards reset to default',
+    );
+  }
+
   async function handleSaveWaterSchedule(event) {
     event.preventDefault();
     const target = Number.parseInt(waterTargetInput, 10);
     if (!Number.isInteger(target) || target < 1 || target > 30) {
       toast.error('Daily glass target must be between 1 and 30');
+      return;
+    }
+    if (!waterStartInput || !isValidHHMM(waterStartInput)) {
+      toast.error('Start time must be a valid HH:MM format');
+      return;
+    }
+    if (!waterEndInput || !isValidHHMM(waterEndInput)) {
+      toast.error('End time must be a valid HH:MM format');
       return;
     }
     if (waterEndInput <= waterStartInput) {
@@ -159,6 +330,10 @@ export default function Settings({ user }) {
 
   async function handleSaveBathTime(event) {
     event.preventDefault();
+    if (!bathTimeInput || !isValidHHMM(bathTimeInput)) {
+      toast.error('Bath time must be a valid HH:MM format');
+      return;
+    }
     await saveUserAddon({ bathReminder: { time: bathTimeInput } }, 'Bath reminder time saved');
   }
 
@@ -264,6 +439,187 @@ export default function Settings({ user }) {
           Signed in as {user?.name} (@{user?.username})
         </p>
       </div>
+
+      {/* Customize View & Layout */}
+      <section aria-label="View & Layout" className="flat-panel rounded-2xl p-5 space-y-5">
+        <div>
+          <h2 className="font-display text-lg font-semibold">View &amp; Layout</h2>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Customize backdrop atmosphere, surface style, motion, density, and Today dashboard
+            cards.
+          </p>
+        </div>
+
+        {/* Minimal Solid Mode toggle */}
+        <div className="flex items-center justify-between gap-4 border-t border-[var(--border)] pt-4">
+          <div>
+            <Label htmlFor="minimal-solid-switch" className="mb-0 cursor-pointer">
+              Minimal Solid Mode
+            </Label>
+            <p className="text-xs text-[var(--text-muted)]">
+              Switches to minimal solid backdrop, crisp solid cards, and motion off. Tap again to
+              restore your prior choices.
+            </p>
+          </div>
+          <Switch
+            id="minimal-solid-switch"
+            checked={isMinimalSolidActive}
+            disabled={updatePreferences.isPending}
+            onCheckedChange={handleMinimalSolidToggle}
+            aria-label="Minimal Solid Mode"
+          />
+        </div>
+
+        {/* Appearance Selectors */}
+        <div className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="view-bg-select">Background Style</Label>
+            <Select
+              id="view-bg-select"
+              value={viewPrefs.backgroundStyle}
+              disabled={updatePreferences.isPending}
+              onValueChange={(val) =>
+                saveViewPrefsPatch(
+                  val !== 'minimal_solid' && viewPrefs.minimalSolidPrior
+                    ? { backgroundStyle: val, minimalSolidPrior: null }
+                    : { backgroundStyle: val },
+                  `Background set to ${BACKGROUND_STYLE_LABELS[val] || val}`,
+                )
+              }
+              aria-label="Background Style"
+              options={BACKGROUND_STYLE_OPTIONS}
+            />
+          </div>
+          <div>
+            <Label htmlFor="view-surface-select">Surface Style</Label>
+            <Select
+              id="view-surface-select"
+              value={viewPrefs.surfaceStyle}
+              disabled={updatePreferences.isPending}
+              onValueChange={(val) =>
+                saveViewPrefsPatch(
+                  { surfaceStyle: val },
+                  `Surface set to ${SURFACE_STYLE_LABELS[val] || val}`,
+                )
+              }
+              aria-label="Surface Style"
+              options={SURFACE_STYLE_OPTIONS}
+            />
+          </div>
+          <div>
+            <Label htmlFor="view-motion-select">Motion Level</Label>
+            <Select
+              id="view-motion-select"
+              value={viewPrefs.motionLevel}
+              disabled={updatePreferences.isPending}
+              onValueChange={(val) =>
+                saveViewPrefsPatch(
+                  { motionLevel: val },
+                  `Motion set to ${MOTION_LEVEL_LABELS[val] || val}`,
+                )
+              }
+              aria-label="Motion Level"
+              options={MOTION_LEVEL_OPTIONS}
+            />
+          </div>
+          <div>
+            <Label htmlFor="view-density-select">Density</Label>
+            <Select
+              id="view-density-select"
+              value={viewPrefs.density}
+              disabled={updatePreferences.isPending}
+              onValueChange={(val) =>
+                saveViewPrefsPatch(
+                  { density: val },
+                  `Density set to ${DENSITY_MODE_LABELS[val] || val}`,
+                )
+              }
+              aria-label="Density"
+              options={DENSITY_MODE_OPTIONS}
+            />
+          </div>
+        </div>
+
+        {/* Today Card Customization List */}
+        <div className="space-y-3 border-t border-[var(--border)] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[var(--text)]">
+                Today dashboard cards
+              </h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                Show, hide, or reorder the 11 sections on Today.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={updatePreferences.isPending}
+              onClick={handleResetTodayCards}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset to Default
+            </Button>
+          </div>
+
+          <ul className="space-y-2" aria-label="Today dashboard cards">
+            {orderedTodayCards.map((cardName, index) => {
+              const isVisible = !hiddenTodayCardsSet.has(cardName);
+              return (
+                <li
+                  key={cardName}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2.5"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="w-5 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+                      {index + 1}.
+                    </span>
+                    <span className="truncate text-sm font-medium text-[var(--text)]">
+                      {cardName}
+                    </span>
+                    {!isVisible && (
+                      <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                        Hidden
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Switch
+                      checked={isVisible}
+                      disabled={updatePreferences.isPending}
+                      onCheckedChange={(checked) =>
+                        handleToggleTodayCardVisibility(cardName, checked)
+                      }
+                      aria-label={`Show ${cardName} card on Today`}
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={index === 0 || updatePreferences.isPending}
+                      onClick={() => handleMoveTodayCard(index, -1)}
+                      aria-label={`Move ${cardName} up`}
+                    >
+                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={
+                        index === orderedTodayCards.length - 1 || updatePreferences.isPending
+                      }
+                      onClick={() => handleMoveTodayCard(index, 1)}
+                      aria-label={`Move ${cardName} down`}
+                    >
+                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </section>
 
       {/* Theme */}
       <section className="flat-panel rounded-2xl p-5">

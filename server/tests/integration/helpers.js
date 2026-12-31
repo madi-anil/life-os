@@ -60,7 +60,7 @@ export async function resetDatabase(
   { inviteCode = 'TEST-INVITE', maxMembers = 10 } = {},
 ) {
   await pool.query(`
-    TRUNCATE TABLE admin_audit_logs, diary_entries, recurring_bills, weekly_circle_shares, budgets, expenses, daily_logs, habit_logs, habits, tasks, goals, vision_boards, ick_events, ick_items, users, group_settings
+    TRUNCATE TABLE admin_audit_logs, diary_entries, recurring_bills, weekly_circle_shares, budgets, expenses, credit_cards, loan_emis, savings_goals, split_settlements, split_expenses, split_group_members, split_groups, daily_logs, habit_logs, habits, tasks, goals, vision_boards, ick_events, ick_items, users, group_settings
     RESTART IDENTITY CASCADE
   `);
   const inviteHash = await hashSecret(inviteCode, config.passcodePepper);

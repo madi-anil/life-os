@@ -8,6 +8,19 @@ z.config({ jitless: true });
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const ENERGY_LEVELS = ['high', 'medium', 'low'];
 export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];
+export const EXPENSE_ENTRY_TYPES = ['expense', 'income'];
+export const SPLIT_TYPES = ['equal', 'exact', 'percent'];
+export const PAYMENT_METHODS = ['upi', 'card', 'cash', 'bank_transfer', 'other'];
+export const EXPENSE_SOURCES = [
+  'manual',
+  'voice',
+  'ocr',
+  'sms',
+  'import',
+  'recurring',
+  'share_target',
+];
+export const IMPORT_SOURCES = ['csv', 'ofx', 'xlsx', 'pdf', 'statement'];
 export const MOOD_PIXELS = ['peak_great', 'great', 'good', 'okay', 'low', 'rough'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 export const USER_ROLES = ['admin', 'member'];
@@ -32,6 +45,32 @@ export const DEFAULT_WATER_TARGET = 8;
 export const DEFAULT_DIARY_PREFERENCES = Object.freeze({
   themePreset: 'dark_minimal',
   fontPreset: 'sans',
+});
+export const BACKGROUND_STYLES = ['fluid_water_mood', 'flexible_dark_glass', 'minimal_solid'];
+export const SURFACE_STYLES = ['glassy', 'crisp_solid'];
+export const MOTION_LEVELS = ['subtle', 'off', 'vivid'];
+export const DENSITY_MODES = ['comfortable', 'compact'];
+export const TODAY_CARDS = [
+  'Calendar',
+  'Mood',
+  'Focus',
+  'Tasks',
+  'Habits',
+  'Goals',
+  'Spending',
+  'Diary',
+  'Ick List',
+  'Vision',
+  'Important Days',
+];
+export const DEFAULT_TODAY_CARD_ORDER = Object.freeze([...TODAY_CARDS]);
+export const DEFAULT_VIEW_PREFERENCES = Object.freeze({
+  backgroundStyle: 'fluid_water_mood',
+  surfaceStyle: 'glassy',
+  motionLevel: 'subtle',
+  density: 'comfortable',
+  todayCardOrder: DEFAULT_TODAY_CARD_ORDER,
+  todayHiddenCards: Object.freeze([]),
 });
 export const DEFAULT_USER_PREFERENCES = Object.freeze({
   waterReminder: Object.freeze({
@@ -185,6 +224,83 @@ const hhmmStringSchema = z
   .string({ error: 'Time is required' })
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Use HH:MM format' });
 
+export function normalizeTodayCardOrder(order) {
+  if (!Array.isArray(order)) {
+    return [...DEFAULT_TODAY_CARD_ORDER];
+  }
+  const seen = new Set();
+  const valid = [];
+  for (const item of order) {
+    if (typeof item === 'string' && TODAY_CARDS.includes(item) && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  for (const card of DEFAULT_TODAY_CARD_ORDER) {
+    if (!seen.has(card)) {
+      seen.add(card);
+      valid.push(card);
+    }
+  }
+  return valid;
+}
+
+function normalizeTodayHiddenCards(hidden) {
+  if (!Array.isArray(hidden)) return [];
+  const seen = new Set();
+  const valid = [];
+  for (const item of hidden) {
+    if (typeof item === 'string' && TODAY_CARDS.includes(item) && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  return valid;
+}
+
+function normalizeMinimalSolidPrior(rawPrior) {
+  if (!rawPrior || typeof rawPrior !== 'object' || Array.isArray(rawPrior)) {
+    return null;
+  }
+  return {
+    backgroundStyle: BACKGROUND_STYLES.includes(rawPrior.backgroundStyle)
+      ? rawPrior.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle,
+    surfaceStyle: SURFACE_STYLES.includes(rawPrior.surfaceStyle)
+      ? rawPrior.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle,
+    motionLevel: MOTION_LEVELS.includes(rawPrior.motionLevel)
+      ? rawPrior.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel,
+    density: DENSITY_MODES.includes(rawPrior.density)
+      ? rawPrior.density
+      : DEFAULT_VIEW_PREFERENCES.density,
+  };
+}
+
+export function normalizeViewPreferences(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const normalized = {
+    backgroundStyle: BACKGROUND_STYLES.includes(src.backgroundStyle)
+      ? src.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle,
+    surfaceStyle: SURFACE_STYLES.includes(src.surfaceStyle)
+      ? src.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle,
+    motionLevel: MOTION_LEVELS.includes(src.motionLevel)
+      ? src.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel,
+    density: DENSITY_MODES.includes(src.density) ? src.density : DEFAULT_VIEW_PREFERENCES.density,
+    todayCardOrder: normalizeTodayCardOrder(src.todayCardOrder),
+    todayHiddenCards: normalizeTodayHiddenCards(src.todayHiddenCards),
+  };
+  const prior = normalizeMinimalSolidPrior(src.minimalSolidPrior);
+  if (prior) {
+    normalized.minimalSolidPrior = prior;
+  }
+  return normalized;
+}
+
 export function normalizeUserPreferences(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const w = src.waterReminder && typeof src.waterReminder === 'object' ? src.waterReminder : {};
@@ -244,6 +360,37 @@ export function normalizeUserPreferences(raw) {
     };
   }
 
+  if (src.backgroundStyle !== undefined) {
+    normalized.backgroundStyle = BACKGROUND_STYLES.includes(src.backgroundStyle)
+      ? src.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle;
+  }
+  if (src.surfaceStyle !== undefined) {
+    normalized.surfaceStyle = SURFACE_STYLES.includes(src.surfaceStyle)
+      ? src.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle;
+  }
+  if (src.motionLevel !== undefined) {
+    normalized.motionLevel = MOTION_LEVELS.includes(src.motionLevel)
+      ? src.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel;
+  }
+  if (src.density !== undefined) {
+    normalized.density = DENSITY_MODES.includes(src.density)
+      ? src.density
+      : DEFAULT_VIEW_PREFERENCES.density;
+  }
+  if (src.todayCardOrder !== undefined) {
+    normalized.todayCardOrder = normalizeTodayCardOrder(src.todayCardOrder);
+  }
+  if (src.todayHiddenCards !== undefined) {
+    normalized.todayHiddenCards = normalizeTodayHiddenCards(src.todayHiddenCards);
+  }
+  const prior = normalizeMinimalSolidPrior(src.minimalSolidPrior);
+  if (prior) {
+    normalized.minimalSolidPrior = prior;
+  }
+
   return normalized;
 }
 
@@ -274,9 +421,37 @@ export const userPreferencesUpdateSchema = z
         fontPreset: z.enum(DIARY_FONTS, { error: 'Invalid diary font preset' }).optional(),
       })
       .optional(),
+    backgroundStyle: z.enum(BACKGROUND_STYLES, { error: 'Invalid background style' }).optional(),
+    surfaceStyle: z.enum(SURFACE_STYLES, { error: 'Invalid surface style' }).optional(),
+    motionLevel: z.enum(MOTION_LEVELS, { error: 'Invalid motion level' }).optional(),
+    density: z.enum(DENSITY_MODES, { error: 'Invalid density mode' }).optional(),
+    todayCardOrder: z.array(z.string()).max(50).optional(),
+    todayHiddenCards: z
+      .array(z.enum(TODAY_CARDS, { error: 'Invalid card name' }))
+      .max(TODAY_CARDS.length)
+      .optional(),
+    minimalSolidPrior: z
+      .object({
+        backgroundStyle: z.enum(BACKGROUND_STYLES).optional(),
+        surfaceStyle: z.enum(SURFACE_STYLES).optional(),
+        motionLevel: z.enum(MOTION_LEVELS).optional(),
+        density: z.enum(DENSITY_MODES).optional(),
+      })
+      .nullable()
+      .optional(),
   })
   .refine(
-    (d) => d.waterReminder !== undefined || d.bathReminder !== undefined || d.diary !== undefined,
+    (d) =>
+      d.waterReminder !== undefined ||
+      d.bathReminder !== undefined ||
+      d.diary !== undefined ||
+      d.backgroundStyle !== undefined ||
+      d.surfaceStyle !== undefined ||
+      d.motionLevel !== undefined ||
+      d.density !== undefined ||
+      d.todayCardOrder !== undefined ||
+      d.todayHiddenCards !== undefined ||
+      d.minimalSolidPrior !== undefined,
     {
       error: 'Provide at least one preference to update',
     },
@@ -617,6 +792,15 @@ export const commandRequestSchema = z.object({
 export const expenseQuerySchema = z.object({
   month: monthStringSchema.optional(),
   q: z.string().trim().max(120).optional(),
+  tag: z
+    .string()
+    .trim()
+    .max(40)
+    .transform((t) => (t.startsWith('#') ? t.slice(1).trim() : t).toLowerCase())
+    .optional()
+    .transform((t) => (t === '' ? undefined : t)),
+  payment_method: z.enum(PAYMENT_METHODS, { error: 'Invalid payment method' }).optional(),
+  entry_type: z.enum(EXPENSE_ENTRY_TYPES, { error: 'Invalid entry type' }).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(PAGE_SIZE),
 });
@@ -624,6 +808,20 @@ export const expenseQuerySchema = z.object({
 export const expenseSummaryQuerySchema = z.object({
   month: monthStringSchema.optional(),
 });
+
+export const expenseAskSchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  month: monthStringSchema.optional(),
+  useAi: z.boolean().default(false),
+});
+
+const expenseTagSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .transform((t) => (t.startsWith('#') ? t.slice(1).trim() : t).toLowerCase())
+  .refine((t) => t.length >= 1, { error: 'Invalid tag' });
 
 export const expenseCreateSchema = z.object({
   id: uuidSchema.optional(),
@@ -635,6 +833,71 @@ export const expenseCreateSchema = z.object({
   amount: amountSchema,
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Pick a valid category' }),
   spent_on: dateStringSchema,
+  entry_type: z.enum(EXPENSE_ENTRY_TYPES, { error: 'Invalid entry type' }).default('expense'),
+  merchant: z
+    .string()
+    .trim()
+    .max(120, { error: 'Merchant must be 120 characters or fewer' })
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : (v ?? null))),
+  payment_method: z.enum(PAYMENT_METHODS, { error: 'Invalid payment method' }).default('upi'),
+  tags: z
+    .array(expenseTagSchema)
+    .max(10, { error: 'At most 10 tags allowed' })
+    .default([])
+    .transform((arr) => [...new Set(arr)]),
+  source: z.enum(EXPENSE_SOURCES, { error: 'Invalid source' }).default('manual'),
+  dedupe_hash: z
+    .string()
+    .trim()
+    .max(128, { error: 'Dedupe hash must be 128 characters or fewer' })
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : (v ?? null))),
+});
+
+export const moneyScanSchema = z.object({
+  imageDataUrl: z
+    .string({ error: 'Receipt image data is required' })
+    .trim()
+    .min(22, { error: 'Invalid receipt image data' })
+    .max(750000, { error: 'Receipt image must be 750,000 characters or fewer' })
+    .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/, {
+      error: 'Use a compressed JPEG, PNG, or WebP base64 image data URL',
+    }),
+  hint: z
+    .string()
+    .trim()
+    .max(200, { error: 'Hint must be 200 characters or fewer' })
+    .optional()
+    .default(''),
+});
+
+export const expenseImportRequestSchema = z.object({
+  dryRun: z.boolean().optional().default(false),
+  source: z.enum(IMPORT_SOURCES, { error: 'Invalid import source' }).optional().default('csv'),
+  transactions: z
+    .array(z.unknown(), { error: 'Transactions list is required' })
+    .min(1, { error: 'Provide at least one transaction to import' })
+    .max(1000, { error: 'Import at most 1000 transactions per batch' }),
+});
+
+export const moneyScanStatementSchema = z.object({
+  imageDataUrl: z
+    .string({ error: 'Statement image data is required' })
+    .trim()
+    .min(22, { error: 'Invalid statement image data' })
+    .max(700000, { error: 'Statement image must be 700,000 characters or fewer' })
+    .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/, {
+      error: 'Use a compressed JPEG, PNG, or WebP base64 image data URL',
+    }),
+  hint: z
+    .string()
+    .trim()
+    .max(160, { error: 'Hint must be 160 characters or fewer' })
+    .optional()
+    .default(''),
 });
 
 // Budgets schemas
@@ -642,6 +905,8 @@ export const budgetItemSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Invalid category' }),
   monthly_limit: monthlyLimitSchema,
   bucket: z.enum(BUDGET_BUCKETS, { error: 'Invalid bucket' }).optional(),
+  weekly_cap: monthlyLimitSchema.nullable().optional(),
+  rollover_enabled: z.boolean().optional(),
 });
 
 export const budgetsPutSchema = z.object({
@@ -916,7 +1181,10 @@ export const visionCoachSchema = z
     template_id: z.string().trim().max(80).optional().default('editorial-clean'),
     template_name: z.string().trim().max(60).optional().default(''),
     mood: z.string().trim().max(200).optional().default(''),
-    areas: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) })).max(6).optional(),
+    areas: z
+      .array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) }))
+      .max(6)
+      .optional(),
     palette: z.record(z.string(), z.string().max(32)).optional(),
     has_reference_photo: z.boolean().optional().default(false),
     north_star: visionNorthStarSchemaObj.optional(),
@@ -959,7 +1227,10 @@ export const visionScenePromptSchema = z.object({
   goal: z.string().trim().min(1).max(240),
   answers: z.record(z.string(), z.string().max(500)).optional().default({}),
   style_line: z.string().trim().max(240).optional().default(''),
-  view_mode: z.enum(['from-behind', 'environment', 'reference-photo']).optional().default('from-behind'),
+  view_mode: z
+    .enum(['from-behind', 'environment', 'reference-photo'])
+    .optional()
+    .default('from-behind'),
   has_reference_photo: z.boolean().optional().default(false),
   palette: z.record(z.string(), z.string().max(32)).optional(),
 });
@@ -984,7 +1255,10 @@ const workspaceFormFieldSchema = z.object({
     .trim()
     .min(1, { error: 'Field label is required' })
     .max(80, { error: 'Field label must be 80 characters or fewer' }),
-  value: z.string().max(1000, { error: 'Field value must be 1000 characters or fewer' }).default(''),
+  value: z
+    .string()
+    .max(1000, { error: 'Field value must be 1000 characters or fewer' })
+    .default(''),
 });
 
 const workspaceFormRecordSchema = z
@@ -1005,7 +1279,11 @@ export const workspaceEventCreateSchema = z.object({
     .max(200, { error: 'Title must be 200 characters or fewer' }),
   event_date: dateStringSchema,
   all_day: z.boolean().default(true),
-  notes: z.string().trim().max(2000, { error: 'Notes must be 2000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(2000, { error: 'Notes must be 2000 characters or fewer' })
+    .default(''),
 });
 
 export const workspaceContactCreateSchema = z.object({
@@ -1028,7 +1306,11 @@ export const workspaceContactCreateSchema = z.object({
     .trim()
     .max(80, { error: 'Relation must be 80 characters or fewer' })
     .default(''),
-  notes: z.string().trim().max(1000, { error: 'Notes must be 1000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(1000, { error: 'Notes must be 1000 characters or fewer' })
+    .default(''),
 });
 
 export const workspaceFormCreateSchema = z.object({
@@ -1045,7 +1327,11 @@ export const workspaceFormCreateSchema = z.object({
   fields: z
     .union([z.array(workspaceFormFieldSchema).max(30), workspaceFormRecordSchema])
     .default([]),
-  notes: z.string().trim().max(4000, { error: 'Notes must be 4000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(4000, { error: 'Notes must be 4000 characters or fewer' })
+    .default(''),
 });
 
 // Stage 2: 2027 Weighted Habit Scorecard schemas
@@ -1121,10 +1407,18 @@ const trackerMonthlyHabitOverrideSchema = z.object({
 
 export const trackerConfigUpdateSchema = z
   .object({
-    mind: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    body: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    career: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    ai: z.object({ habits: z.array(trackerMonthlyHabitOverrideSchema).max(10).optional() }).optional(),
+    mind: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    body: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    career: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    ai: z
+      .object({ habits: z.array(trackerMonthlyHabitOverrideSchema).max(10).optional() })
+      .optional(),
   })
   .refine(
     (d) =>
@@ -1308,11 +1602,7 @@ export const importantDayCreateSchema = z.object({
   category: z
     .enum(IMPORTANT_DAY_CATEGORIES, { error: 'Select a valid category' })
     .default('personal'),
-  note: z
-    .string()
-    .trim()
-    .max(500, { error: 'Note must be 500 characters or fewer' })
-    .default(''),
+  note: z.string().trim().max(500, { error: 'Note must be 500 characters or fewer' }).default(''),
   custom_nudge: z
     .string()
     .trim()
@@ -1351,3 +1641,163 @@ export const hybridQuerySchema = z.object({
     .max(500, { error: 'Query must be 500 characters or fewer' }),
   limit: z.coerce.number().int().min(1).max(10).optional(),
 });
+
+// SplitMoney schemas
+const splitUpiIdSchema = z
+  .string()
+  .trim()
+  .max(100, { error: 'UPI ID must be 100 characters or fewer' })
+  .nullable()
+  .optional()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine((v) => v === null || /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(v), {
+    error: 'Enter a valid UPI ID (e.g. name@bank)',
+  });
+
+export const splitMemberAddSchema = z.object({
+  display_name: z
+    .string({ error: 'Display name is required' })
+    .trim()
+    .min(1, { error: 'Display name is required' })
+    .max(60, { error: 'Display name must be 60 characters or fewer' }),
+  upi_id: splitUpiIdSchema,
+});
+
+export const splitGroupCreateSchema = z.object({
+  name: z
+    .string({ error: 'Group name is required' })
+    .trim()
+    .min(1, { error: 'Group name is required' })
+    .max(80, { error: 'Group name must be 80 characters or fewer' }),
+  display_name: z
+    .string()
+    .trim()
+    .min(1, { error: 'Display name cannot be empty' })
+    .max(60, { error: 'Display name must be 60 characters or fewer' })
+    .optional(),
+  upi_id: splitUpiIdSchema,
+  your_upi_id: splitUpiIdSchema,
+  members: z
+    .array(splitMemberAddSchema)
+    .max(30, { error: 'Add at most 30 initial friends' })
+    .default([]),
+});
+
+export const splitJoinSchema = z
+  .object({
+    inviteCode: z.string().trim().min(4).max(80).optional(),
+    invite_code: z.string().trim().min(4).max(80).optional(),
+    code: z.string().trim().min(4).max(80).optional(),
+    display_name: z
+      .string()
+      .trim()
+      .min(1, { error: 'Display name cannot be empty' })
+      .max(60, { error: 'Display name must be 60 characters or fewer' })
+      .optional(),
+    upi_id: splitUpiIdSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (!data.inviteCode && !data.invite_code && !data.code) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['inviteCode'],
+        message: 'Invite code is required',
+      });
+    }
+  })
+  .transform((data) => ({
+    inviteCode: data.inviteCode || data.invite_code || data.code,
+    display_name: data.display_name,
+    upi_id: data.upi_id,
+  }));
+
+const splitShareItemSchema = z.object({
+  member_id: uuidSchema,
+  amount_paise: z.coerce.number().int().min(0).optional(),
+  percent: z.coerce.number().finite().min(0).max(100).optional(),
+});
+
+export const splitExpenseCreateSchema = z
+  .object({
+    title: z
+      .string({ error: 'Title is required' })
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(160, { error: 'Title must be 160 characters or fewer' }),
+    amount: amountSchema.optional(),
+    amount_paise: z.coerce
+      .number()
+      .int()
+      .positive({ error: 'Amount must be greater than 0' })
+      .optional(),
+    paid_by_member_id: uuidSchema,
+    split_type: z.enum(SPLIT_TYPES, { error: 'Pick a valid split type' }).default('equal'),
+    member_ids: z
+      .array(uuidSchema)
+      .min(1, { error: 'Select at least one participant' })
+      .max(50, { error: 'At most 50 participants allowed' })
+      .optional(),
+    shares: z.array(splitShareItemSchema).min(1).max(50).optional(),
+    exact_shares: z.record(uuidSchema, monthlyLimitSchema).optional(),
+    exact_shares_paise: z.record(uuidSchema, z.coerce.number().int().min(0)).optional(),
+    percent_shares: z.record(uuidSchema, z.coerce.number().finite().min(0).max(100)).optional(),
+    spent_on: dateStringSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.amount === undefined && data.amount_paise === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Amount is required',
+      });
+    }
+    if (
+      data.split_type === 'exact' &&
+      !data.exact_shares_paise &&
+      !data.exact_shares &&
+      !data.shares
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['exact_shares'],
+        message: 'Exact split requires per-member amounts',
+      });
+    }
+    if (data.split_type === 'percent' && !data.percent_shares && !data.shares) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['percent_shares'],
+        message: 'Percent split requires per-member percentages',
+      });
+    }
+  });
+
+export const splitSettlementCreateSchema = z
+  .object({
+    from_member_id: uuidSchema,
+    to_member_id: uuidSchema,
+    amount: amountSchema.optional(),
+    amount_paise: z.coerce
+      .number()
+      .int()
+      .positive({ error: 'Amount must be greater than 0' })
+      .optional(),
+    settled_on: dateStringSchema.optional(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.amount === undefined && d.amount_paise === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Amount is required',
+      });
+    }
+    if (d.from_member_id === d.to_member_id) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to_member_id'],
+        message: 'Payer and payee must be different members',
+      });
+    }
+  });

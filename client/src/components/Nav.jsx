@@ -233,7 +233,7 @@ export function Nav({ user }) {
         data-tour-step="main-nav"
         data-collapsed={collapsed ? 'true' : 'false'}
         className={cn(
-          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:pt-[max(1rem,env(safe-area-inset-top))] lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:sticky lg:top-0 lg:h-screen transition-[width] duration-150',
+          'hidden lg:flex lg:shrink-0 lg:flex-col lg:relative lg:z-10 lg:border-r lg:border-[var(--glass-border)] lg:pt-[max(1rem,env(safe-area-inset-top))] lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:h-dvh lg:overflow-hidden transition-[width] duration-150',
           collapsed
             ? 'lg:w-20 lg:px-2.5 lg:pl-[max(0.625rem,env(safe-area-inset-left))]'
             : 'lg:w-60 lg:pr-4 lg:pl-[max(1rem,env(safe-area-inset-left))]',
@@ -370,7 +370,7 @@ export function Nav({ user }) {
       {/* Mobile / tablet bottom tab bar (< 1024px) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--border)] bg-[var(--surface)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around glass-anchor border-t border-[var(--glass-border)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {PRIMARY_LINKS.map((item) => {
           const Icon = item.icon;

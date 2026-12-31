@@ -102,6 +102,22 @@ export const PWA_MANIFEST = {
       icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
     },
   ],
+  share_target: {
+    action: '/money?share=1',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      title: 'title',
+      text: 'text',
+      url: 'url',
+      files: [
+        {
+          name: 'media',
+          accept: ['image/*'],
+        },
+      ],
+    },
+  },
 };
 
 export default defineConfig({
@@ -112,7 +128,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       devOptions: { enabled: false },
       includeAssets: [
         'icons/icon.svg',
@@ -125,6 +141,7 @@ export default defineConfig({
       ],
       manifest: PWA_MANIFEST,
       workbox: {
+        importScripts: ['/sw-share-target.js'],
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,
