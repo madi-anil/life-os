@@ -790,12 +790,27 @@ export const commandRequestSchema = z.object({
 export const expenseQuerySchema = z.object({
   month: monthStringSchema.optional(),
   q: z.string().trim().max(120).optional(),
+  tag: z
+    .string()
+    .trim()
+    .max(40)
+    .transform((t) => (t.startsWith('#') ? t.slice(1).trim() : t).toLowerCase())
+    .optional()
+    .transform((t) => (t === '' ? undefined : t)),
+  payment_method: z.enum(PAYMENT_METHODS, { error: 'Invalid payment method' }).optional(),
+  entry_type: z.enum(EXPENSE_ENTRY_TYPES, { error: 'Invalid entry type' }).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(PAGE_SIZE),
 });
 
 export const expenseSummaryQuerySchema = z.object({
   month: monthStringSchema.optional(),
+});
+
+export const expenseAskSchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  month: monthStringSchema.optional(),
+  useAi: z.boolean().default(false),
 });
 
 const expenseTagSchema = z
@@ -862,6 +877,8 @@ export const budgetItemSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Invalid category' }),
   monthly_limit: monthlyLimitSchema,
   bucket: z.enum(BUDGET_BUCKETS, { error: 'Invalid bucket' }).optional(),
+  weekly_cap: monthlyLimitSchema.nullable().optional(),
+  rollover_enabled: z.boolean().optional(),
 });
 
 export const budgetsPutSchema = z.object({

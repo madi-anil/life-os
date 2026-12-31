@@ -2,20 +2,33 @@ import { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
   Calculator,
   CalendarClock,
   Check,
   CheckCircle2,
   CircleDashed,
+  Flame,
   Plus,
+  RefreshCw,
   Repeat,
   Search,
   Settings2,
+  Tag,
   Trash2,
+  TrendingUp,
   Wallet,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { BUDGET_BUCKETS, EXPENSE_CATEGORIES, monthInTz, todayInTz } from '@life-os/shared';
+import {
+  BUDGET_BUCKETS,
+  EXPENSE_CATEGORIES,
+  PAYMENT_METHODS,
+  monthInTz,
+  todayInTz,
+} from '@life-os/shared';
 import {
   useBudgets,
   useCreateExpense,
@@ -43,10 +56,25 @@ import {
   TabsList,
   TabsTrigger,
 } from '../components/ui/primitives.jsx';
+import AskMoneyCard from '../components/money/AskMoneyCard.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
 import SmartCaptureBar from '../components/money/SmartCaptureBar.jsx';
+import WeeklyMoneyWrapped from '../components/money/WeeklyMoneyWrapped.jsx';
 import { EXPENSE_CATEGORY_COLORS } from '../lib/constants.js';
 import { formatINR, formatMonthLabel, formatReadableDate, newUuid } from '../lib/utils.js';
+
+const PAYMENT_METHOD_LABELS = {
+  upi: 'UPI',
+  card: 'Card',
+  cash: 'Cash',
+  bank_transfer: 'Bank transfer',
+  other: 'Other',
+};
+
+function formatPaymentMethod(method) {
+  const key = String(method || 'other').toLowerCase();
+  return PAYMENT_METHOD_LABELS[key] || key.replace(/_/g, ' ');
+}
 
 const BUCKET_META = {
   fixed: {
@@ -164,6 +192,9 @@ export default function Money() {
   const [month, setMonth] = useState(() => monthInTz(new Date(), 'Asia/Kolkata'));
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
+  const [tagFilter, setTagFilter] = useState('');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('');
+  const [entryTypeFilter, setEntryTypeFilter] = useState('');
 
   const [addOpen, setAddOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -178,6 +209,8 @@ export default function Money() {
 
   const [budgetDraft, setBudgetDraft] = useState({});
   const [bucketDraft, setBucketDraft] = useState({});
+  const [weeklyCapDraft, setWeeklyCapDraft] = useState({});
+  const [rolloverDraft, setRolloverDraft] = useState({});
 
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
@@ -186,7 +219,13 @@ export default function Money() {
   const [billErrors, setBillErrors] = useState({});
   const payIntentIdsRef = useRef({});
 
-  const expensesQuery = useExpensesList({ month, q: debouncedSearch });
+  const expensesQuery = useExpensesList({
+    month,
+    q: debouncedSearch,
+    tag: tagFilter,
+    payment_method: paymentMethodFilter,
+    entry_type: entryTypeFilter,
+  });
   const summaryQuery = useExpenseSummary(month);
   const budgetsQuery = useBudgets();
   const recurringBillsQuery = useRecurringBills();
@@ -208,6 +247,36 @@ export default function Money() {
     const map = new Map();
     for (const b of budgetsQuery.data?.budgets || []) {
       map.set(b.category, b.monthly_limit);
+    }
+    return map;
+  }, [budgetsQuery.data]);
+
+  const budgetDetailsMap = useMemo(() => {
+    const map = new Map();
+    const details = budgetsQuery.data?.budgetDetails;
+    if (Array.isArray(details)) {
+      for (const detail of details) {
+        if (detail && detail.category) {
+          map.set(detail.category, detail);
+        }
+      }
+    } else if (details && typeof details === 'object') {
+      for (const [cat, detail] of Object.entries(details)) {
+        if (detail && typeof detail === 'object') {
+          map.set(cat, detail);
+        }
+      }
+    }
+    for (const b of budgetsQuery.data?.budgets || []) {
+      const existing = map.get(b.category) || {};
+      map.set(b.category, {
+        ...existing,
+        monthly_limit: b.monthly_limit ?? existing.monthly_limit,
+        bucket: b.bucket ?? existing.bucket,
+        weekly_cap: b.weekly_cap !== undefined ? b.weekly_cap : existing.weekly_cap,
+        rollover_enabled:
+          b.rollover_enabled !== undefined ? b.rollover_enabled : existing.rollover_enabled,
+      });
     }
     return map;
   }, [budgetsQuery.data]);
@@ -236,13 +305,25 @@ export default function Money() {
   function openBudgetEditor() {
     const nextLimits = {};
     const nextBuckets = {};
+    const nextWeeklyCaps = {};
+    const nextRollovers = {};
     for (const cat of EXPENSE_CATEGORIES) {
       const limit = budgetMap.get(cat);
+      const detail = budgetDetailsMap.get(cat);
       nextLimits[cat] = limit !== undefined ? String(limit) : '';
-      nextBuckets[cat] = savedBuckets[cat] || 'flexible';
+      nextBuckets[cat] = savedBuckets[cat] || detail?.bucket || 'flexible';
+      nextWeeklyCaps[cat] =
+        detail?.weekly_cap !== null &&
+        detail?.weekly_cap !== undefined &&
+        Number(detail.weekly_cap) > 0
+          ? String(detail.weekly_cap)
+          : '';
+      nextRollovers[cat] = Boolean(detail?.rollover_enabled);
     }
     setBudgetDraft(nextLimits);
     setBucketDraft(nextBuckets);
+    setWeeklyCapDraft(nextWeeklyCaps);
+    setRolloverDraft(nextRollovers);
     setBudgetOpen(true);
   }
 
@@ -284,13 +365,41 @@ export default function Money() {
       const rawLimit = budgetDraft[cat];
       const hasLimit = rawLimit !== '' && rawLimit !== undefined;
       const existingBucket = savedBuckets[cat];
+      const existingDetail = budgetDetailsMap.get(cat);
       const nextBucket = bucketDraft[cat] || 'flexible';
       const bucketChanged = nextBucket !== (existingBucket || 'flexible');
-      if (hasLimit || bucketChanged || existingBucket !== undefined) {
+
+      const rawWeeklyCap = weeklyCapDraft[cat];
+      const hasWeeklyCap =
+        rawWeeklyCap !== '' && rawWeeklyCap !== undefined && Number(rawWeeklyCap) > 0;
+      const nextWeeklyCap = hasWeeklyCap ? Number(rawWeeklyCap) : null;
+      const existingWeeklyCap =
+        existingDetail?.weekly_cap !== null &&
+        existingDetail?.weekly_cap !== undefined &&
+        Number(existingDetail.weekly_cap) > 0
+          ? Number(existingDetail.weekly_cap)
+          : null;
+      const weeklyCapChanged = nextWeeklyCap !== existingWeeklyCap;
+
+      const nextRollover = Boolean(rolloverDraft[cat]);
+      const rolloverChanged = nextRollover !== Boolean(existingDetail?.rollover_enabled);
+
+      if (
+        hasLimit ||
+        hasWeeklyCap ||
+        nextRollover ||
+        bucketChanged ||
+        weeklyCapChanged ||
+        rolloverChanged ||
+        existingBucket !== undefined ||
+        existingDetail !== undefined
+      ) {
         payload.push({
           category: cat,
           monthly_limit: hasLimit ? rawLimit : 0,
           bucket: nextBucket,
+          weekly_cap: nextWeeklyCap,
+          rollover_enabled: nextRollover,
         });
       }
     }
@@ -364,7 +473,15 @@ export default function Money() {
 
   const summary = summaryQuery.data || {
     total: 0,
+    incomeTotal: 0,
+    netCashflow: 0,
     byCategory: [],
+    byTag: [],
+    byPaymentMethod: [],
+    weeklySpent: 0,
+    weeklyCap: 0,
+    rolloverCarryIn: 0,
+    pace: { dailySafeToSpend: 0, projectedMonthEndBurn: 0 },
     byBucket: {
       fixed: { spent: 0, budget: 0, remaining: 0 },
       non_monthly: { spent: 0, budget: 0, remaining: 0 },
@@ -375,6 +492,28 @@ export default function Money() {
   const byBucket = summary.byBucket || {};
   const flexBucket = byBucket.flexible || { spent: 0, budget: 0, remaining: 0 };
   const safeToSpend = summary.safeToSpend ?? flexBucket.remaining ?? 0;
+  const pace = summary.pace || {};
+  const dailySafeToSpend = Number(pace.dailySafeToSpend ?? 0);
+  const projectedMonthEndBurn = Number(pace.projectedMonthEndBurn ?? 0);
+  const incomeTotal = Number(summary.incomeTotal ?? 0);
+  const netCashflow = Number(summary.netCashflow ?? incomeTotal - Number(summary.total ?? 0));
+  const weeklySpent = Number(summary.weeklySpent ?? 0);
+  const weeklyCap = Number(summary.weeklyCap ?? 0);
+  const weeklyPct = weeklyCap > 0 ? Math.max(0, Math.min(100, (weeklySpent / weeklyCap) * 100)) : 0;
+  const weeklyOver = weeklyCap > 0 && weeklySpent > weeklyCap;
+  const rolloverCarryIn = Number(summary.rolloverCarryIn ?? 0);
+  const byTag = Array.isArray(summary.byTag) ? summary.byTag : [];
+  const byPaymentMethod = Array.isArray(summary.byPaymentMethod) ? summary.byPaymentMethod : [];
+  const hasActiveFilters = Boolean(
+    debouncedSearch || tagFilter || paymentMethodFilter || entryTypeFilter,
+  );
+
+  function clearAllFilters() {
+    setSearch('');
+    setTagFilter('');
+    setPaymentMethodFilter('');
+    setEntryTypeFilter('');
+  }
   const flexGaugePct =
     flexBucket.budget > 0
       ? Math.max(0, Math.min(100, (flexBucket.spent / flexBucket.budget) * 100))
@@ -578,6 +717,133 @@ export default function Money() {
             })}
           </section>
 
+          {/* Forward-looking pace & cashflow strip */}
+          <section
+            aria-label="Pace and cashflow"
+            data-testid="pace-cashflow-strip"
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <div className="frosted-card rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-muted)]">Daily Safe-to-Spend</p>
+                {rolloverCarryIn > 0 && (
+                  <span
+                    data-testid="rollover-carry-badge"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#2F9E74]/14 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--leaf-text)]"
+                  >
+                    <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>+{formatINR(rolloverCarryIn)} rollover</span>
+                  </span>
+                )}
+              </div>
+              <p
+                className={
+                  dailySafeToSpend < 0
+                    ? 'mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--rose-text)]'
+                    : 'mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text)]'
+                }
+              >
+                {formatINR(dailySafeToSpend)}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
+                {Number.isFinite(Number(pace.remainingDaysIST ?? pace.daysRemaining))
+                  ? `Across ${pace.remainingDaysIST ?? pace.daysRemaining} day${(pace.remainingDaysIST ?? pace.daysRemaining) === 1 ? '' : 's'} left this month`
+                  : 'Daily flexible runway'}
+              </p>
+            </div>
+
+            <div className="frosted-card rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-muted)]">
+                  Projected Month-End Burn
+                </p>
+                <TrendingUp className="h-4 w-4 shrink-0 text-[#F2A61D]" aria-hidden="true" />
+              </div>
+              <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text)]">
+                {formatINR(projectedMonthEndBurn)}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
+                {totalBudget > 0
+                  ? `vs ${formatINR(totalBudget)} monthly budget`
+                  : 'Based on current month run-rate'}
+              </p>
+            </div>
+
+            <div className="frosted-card rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-muted)]">Money In vs Out</p>
+                <span
+                  className={
+                    netCashflow >= 0
+                      ? 'inline-flex items-center gap-1 rounded-full bg-[#2F9E74]/14 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--leaf-text)]'
+                      : 'inline-flex items-center gap-1 rounded-full bg-[#D6455D]/14 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--rose-text)]'
+                  }
+                >
+                  {netCashflow >= 0 ? '+' : ''}
+                  {formatINR(netCashflow)} net
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 text-sm tabular-nums">
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--leaf-text)]">
+                  <ArrowDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  {formatINR(incomeTotal)}
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  {formatINR(summary.total)}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+                Income credited vs expenses logged
+              </p>
+            </div>
+
+            <div className="frosted-card rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-muted)]">Weekly Leak Cap</p>
+                <Flame
+                  className={
+                    weeklyOver
+                      ? 'h-4 w-4 shrink-0 text-[var(--rose-text)]'
+                      : 'h-4 w-4 shrink-0 text-[#2F9E74]'
+                  }
+                  aria-hidden="true"
+                />
+              </div>
+              <p
+                className={
+                  weeklyOver
+                    ? 'mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--rose-text)]'
+                    : 'mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text)]'
+                }
+              >
+                {formatINR(weeklySpent)}
+              </p>
+              {weeklyCap > 0 ? (
+                <>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                    <div
+                      className="h-full rounded-full transition-all duration-500 ease-out"
+                      style={{
+                        width: `${weeklyPct}%`,
+                        backgroundColor: weeklyOver ? '#D6455D' : '#2F9E74',
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
+                    {weeklyOver
+                      ? `Over ${formatINR(weeklyCap)} weekly cap`
+                      : `of ${formatINR(weeklyCap)} weekly cap`}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Set weekly caps in Budgets to guard leaks.
+                </p>
+              )}
+            </div>
+          </section>
+
           {/* Upcoming bills (next 3 days) */}
           <section aria-label="Upcoming bills" className="frosted-card rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -745,18 +1011,161 @@ export default function Money() {
             </section>
           </div>
 
+          {/* Insights: Weekly Money Wrapped + Ask Your Ledger */}
+          <section aria-label="Money insights" className="grid gap-5 lg:grid-cols-2">
+            <WeeklyMoneyWrapped summary={summary} month={month} />
+            <AskMoneyCard month={month} />
+          </section>
+
+          {/* Breakdown & Ledger Filters */}
+          <section aria-label="Ledger filters" className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Entry type filter"
+              >
+                {[
+                  { value: '', label: 'All entries' },
+                  { value: 'expense', label: 'Expenses' },
+                  { value: 'income', label: 'Income' },
+                ].map((opt) => {
+                  const active = entryTypeFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setEntryTypeFilter(opt.value)}
+                      className={
+                        active
+                          ? 'min-h-9 rounded-full bg-[#14213D] px-3 py-1 text-xs font-semibold text-white dark:bg-[#F2A61D] dark:text-[#14213D] cursor-pointer'
+                          : 'min-h-9 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--surface-muted)] cursor-pointer'
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(byPaymentMethod.length > 0 || paymentMethodFilter) && (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Payment method filters"
+                >
+                  {(byPaymentMethod.length > 0
+                    ? byPaymentMethod
+                    : PAYMENT_METHODS.map((m) => ({ payment_method: m }))
+                  ).map((item) => {
+                    const methodKey = String(
+                      item.payment_method ?? item.method ?? item.paymentMethod ?? '',
+                    ).toLowerCase();
+                    if (!methodKey) return null;
+                    const active = paymentMethodFilter === methodKey;
+                    const amt = item.total ?? item.amount;
+                    return (
+                      <button
+                        key={methodKey}
+                        type="button"
+                        onClick={() => setPaymentMethodFilter(active ? '' : methodKey)}
+                        aria-pressed={active}
+                        className={
+                          active
+                            ? 'min-h-9 rounded-full bg-[#F2A61D] px-3 py-1 text-xs font-semibold text-[#14213D] cursor-pointer'
+                            : 'min-h-9 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-muted)] cursor-pointer'
+                        }
+                      >
+                        <span>{formatPaymentMethod(methodKey)}</span>
+                        {amt !== undefined && (
+                          <span className="ml-1.5 tabular-nums opacity-80">{formatINR(amt)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#D6455D]/40 bg-[#D6455D]/10 px-3 py-1 text-xs font-semibold text-[var(--rose-text)] hover:bg-[#D6455D]/15 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Clear filters</span>
+                </button>
+              )}
+            </div>
+
+            {(byTag.length > 0 || tagFilter) && (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Tag filters"
+              >
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)]">
+                  <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tags:</span>
+                </span>
+                {byTag.map((item) => {
+                  const tagKey = String(item.tag ?? item.name ?? '')
+                    .replace(/^#+/, '')
+                    .toLowerCase();
+                  if (!tagKey) return null;
+                  const active = tagFilter === tagKey;
+                  const amt = item.total ?? item.amount;
+                  return (
+                    <button
+                      key={tagKey}
+                      type="button"
+                      onClick={() => setTagFilter(active ? '' : tagKey)}
+                      aria-pressed={active}
+                      className={
+                        active
+                          ? 'min-h-9 rounded-full bg-[#2F9E74] px-3 py-1 text-xs font-semibold text-white cursor-pointer'
+                          : 'min-h-9 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-muted)] cursor-pointer'
+                      }
+                    >
+                      <span>#{tagKey}</span>
+                      {amt !== undefined && (
+                        <span className="ml-1.5 tabular-nums opacity-80">{formatINR(amt)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+                {tagFilter &&
+                  !byTag.some(
+                    (t) =>
+                      String(t.tag ?? t.name ?? '')
+                        .replace(/^#+/, '')
+                        .toLowerCase() === tagFilter,
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => setTagFilter('')}
+                      aria-pressed={true}
+                      className="min-h-9 rounded-full bg-[#2F9E74] px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      #{tagFilter} ×
+                    </button>
+                  )}
+              </div>
+            )}
+          </section>
+
           {/* Expense list */}
           {expenses.length === 0 ? (
             <EmptyState
               icon={Wallet}
-              title={debouncedSearch ? 'No matching expenses' : 'No expenses logged'}
+              title={hasActiveFilters ? 'No matching entries' : 'No expenses logged'}
               description={
-                debouncedSearch
-                  ? 'Clear the search box or switch months.'
+                hasActiveFilters
+                  ? 'Clear active filters or switch months.'
                   : 'Add your first expense for this month to see category bars.'
               }
-              actionLabel="Add expense"
-              onAction={openAddForm}
+              actionLabel={hasActiveFilters ? 'Clear filters' : 'Add expense'}
+              onAction={hasActiveFilters ? clearAllFilters : openAddForm}
             />
           ) : (
             <div className="flat-panel divide-y divide-[var(--border)] rounded-2xl">
@@ -769,16 +1178,23 @@ export default function Money() {
                     className="flex items-center justify-between gap-3 px-4 py-3.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[var(--text)]">
-                        {expense.title}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-[var(--text)]">
+                          {expense.title}
+                        </p>
+                        {isIncome && (
+                          <span className="rounded-full bg-[#2F9E74]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--leaf-text)]">
+                            Income
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
                         <span>
                           {expense.category} · {formatReadableDate(expense.spent_on)}
                         </span>
                         {expense.payment_method && (
                           <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] uppercase">
-                            {expense.payment_method}
+                            {formatPaymentMethod(expense.payment_method)}
                           </span>
                         )}
                         {rowTags.map((tag) => (
@@ -919,30 +1335,76 @@ export default function Money() {
         open={budgetOpen}
         onOpenChange={setBudgetOpen}
         title="Monthly budgets & buckets"
-        description="Assign each category to Fixed, Non-Monthly, or Flexible and set monthly limits."
+        description="Assign monthly limits, buckets, optional weekly caps, and rollover carry-forward."
       >
         <form onSubmit={handleSaveBudgets} className="space-y-3">
           {EXPENSE_CATEGORIES.map((cat) => (
-            <div key={cat} className="grid grid-cols-[5.5rem_1fr_7.5rem] items-center gap-2">
-              <Label htmlFor={`budget-${cat}`} className="mb-0 text-sm">
-                {cat}
-              </Label>
-              <Input
-                id={`budget-${cat}`}
-                name={`budget-${cat}`}
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0"
-                value={budgetDraft[cat] ?? ''}
-                onChange={(e) => setBudgetDraft((prev) => ({ ...prev, [cat]: e.target.value }))}
-              />
-              <Select
-                value={bucketDraft[cat] || 'flexible'}
-                onValueChange={(val) => setBucketDraft((prev) => ({ ...prev, [cat]: val }))}
-                aria-label={`${cat} bucket`}
-                options={BUCKET_OPTIONS}
-              />
+            <div
+              key={cat}
+              className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3"
+            >
+              <div className="grid grid-cols-[5.5rem_1fr_7.5rem] items-center gap-2">
+                <Label htmlFor={`budget-${cat}`} className="mb-0 text-sm">
+                  {cat}
+                </Label>
+                <Input
+                  id={`budget-${cat}`}
+                  name={`budget-${cat}`}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0"
+                  value={budgetDraft[cat] ?? ''}
+                  onChange={(e) => setBudgetDraft((prev) => ({ ...prev, [cat]: e.target.value }))}
+                />
+                <Select
+                  value={bucketDraft[cat] || 'flexible'}
+                  onValueChange={(val) => setBucketDraft((prev) => ({ ...prev, [cat]: val }))}
+                  aria-label={`${cat} bucket`}
+                  options={BUCKET_OPTIONS}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <Label
+                    htmlFor={`weekly-cap-${cat}`}
+                    className="mb-0 text-xs text-[var(--text-muted)]"
+                  >
+                    Weekly cap
+                  </Label>
+                  <Input
+                    id={`weekly-cap-${cat}`}
+                    name={`weekly-cap-${cat}`}
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Optional"
+                    value={weeklyCapDraft[cat] ?? ''}
+                    onChange={(e) =>
+                      setWeeklyCapDraft((prev) => ({ ...prev, [cat]: e.target.value }))
+                    }
+                    className="w-28"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Label
+                    htmlFor={`rollover-${cat}`}
+                    className="mb-0 text-xs text-[var(--text-muted)]"
+                  >
+                    Rollover
+                  </Label>
+                  <Switch
+                    id={`rollover-${cat}`}
+                    checked={Boolean(rolloverDraft[cat])}
+                    onCheckedChange={(checked) =>
+                      setRolloverDraft((prev) => ({ ...prev, [cat]: checked }))
+                    }
+                    aria-label={`${cat} rollover`}
+                  />
+                </div>
+              </div>
             </div>
           ))}
           <div className="flex justify-end gap-2 pt-3">

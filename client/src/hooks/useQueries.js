@@ -351,14 +351,28 @@ export function useRunCommand() {
 }
 
 // --- Expenses & Budgets ---
-export function useExpensesList({ month, q }) {
+export function useExpensesList({ month, q, tag, payment_method, entry_type, limit = 20 }) {
   return useInfiniteQuery({
-    queryKey: ['expenses', { month, q: q || '' }],
+    queryKey: [
+      'expenses',
+      {
+        month,
+        q: q || '',
+        tag: tag || '',
+        payment_method: payment_method || '',
+        entry_type: entry_type || '',
+        limit,
+      },
+    ],
     initialPageParam: null,
     enabled: Boolean(month),
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ month });
       if (q) params.set('q', q);
+      if (tag) params.set('tag', tag);
+      if (payment_method) params.set('payment_method', payment_method);
+      if (entry_type) params.set('entry_type', entry_type);
+      if (limit) params.set('limit', String(limit));
       if (pageParam) params.set('cursor', pageParam);
       return api.get(`/api/expenses?${params.toString()}`, { signal });
     },
@@ -371,6 +385,12 @@ export function useExpenseSummary(month) {
     queryKey: ['expense-summary', month],
     enabled: Boolean(month),
     queryFn: () => api.get(`/api/expenses/summary?month=${month}`),
+  });
+}
+
+export function useAskExpenses() {
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/expenses/ask', payload),
   });
 }
 

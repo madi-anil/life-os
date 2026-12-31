@@ -17,3 +17,4 @@ export * from './okf.js';
 export * from './hybridRouter.js';
 export * from './indiaCalculators.js';
 export * from './expenseParser.js';
+export * from './moneyPace.js';
