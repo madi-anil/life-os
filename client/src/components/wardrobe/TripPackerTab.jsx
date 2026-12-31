@@ -190,7 +190,7 @@ export function TripPackerTab({ user, items = [] }) {
   return (
     <div className="space-y-5">
       {/* Generator Card */}
-      <Card className="p-4 sm:p-5 space-y-4">
+      <Card className="frosted-card p-4 sm:p-5 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[var(--text)]">Trip Packer</h2>
           <p className="text-xs text-[var(--text-muted)]">
@@ -303,7 +303,7 @@ export function TripPackerTab({ user, items = [] }) {
           </div>
 
           {activeList && (
-            <Card className="p-4 sm:p-5 space-y-4">
+            <Card className="frosted-card p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="font-display text-lg font-semibold text-[var(--text)]">

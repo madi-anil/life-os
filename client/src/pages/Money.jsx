@@ -1,7 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
   CalendarClock,
   Check,
+  CheckCircle2,
+  CircleDashed,
   Plus,
   Repeat,
   Search,
@@ -60,6 +64,93 @@ const BUCKET_OPTIONS = BUDGET_BUCKETS.map((b) => ({
   label: BUCKET_META[b].label,
 }));
 
+const HEALTH_META = {
+  healthy: {
+    label: 'Under budget',
+    stroke: '#2F9E74',
+    pillClass: 'bg-[#2F9E74]/15 text-[var(--leaf-text)]',
+    glow: 'rgba(47, 158, 116, 0.24)',
+    Icon: CheckCircle2,
+  },
+  near: {
+    label: 'Near limit',
+    stroke: '#F2A61D',
+    pillClass: 'bg-[#F2A61D]/18 text-[#925E04] dark:text-[#FFD27D]',
+    glow: 'rgba(242, 166, 29, 0.26)',
+    Icon: AlertTriangle,
+  },
+  over: {
+    label: 'Over budget',
+    stroke: '#D6455D',
+    pillClass: 'bg-[#D6455D]/15 text-[var(--rose-text)]',
+    glow: 'rgba(214, 69, 93, 0.28)',
+    Icon: AlertCircle,
+  },
+  neutral: {
+    label: 'No budget set',
+    stroke: 'var(--text-muted)',
+    pillClass: 'bg-[var(--surface-muted)] text-[var(--text-muted)]',
+    glow: null,
+    Icon: CircleDashed,
+  },
+};
+
+function budgetHealthStatus(spent, budget) {
+  const numBudget = Number(budget) || 0;
+  if (numBudget <= 0) return 'neutral';
+  const pct = (Number(spent || 0) / numBudget) * 100;
+  if (pct < 80) return 'healthy';
+  if (pct <= 100) return 'near';
+  return 'over';
+}
+
+function edgeGlowStyle(glow) {
+  if (!glow) return undefined;
+  return {
+    boxShadow: `inset 0 1px 0 var(--glass-highlight), var(--glass-shadow), 0 0 22px -10px ${glow}`,
+  };
+}
+
+function UtilizationRing({ spent, budget, stroke }) {
+  const numBudget = Number(budget) || 0;
+  const rawPct = numBudget > 0 ? (Number(spent || 0) / numBudget) * 100 : 0;
+  const clampedPct = Math.max(0, Math.min(100, rawPct));
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - clampedPct / 100);
+
+  return (
+    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+      <svg className="h-12 w-12" viewBox="0 0 48 48" aria-hidden="true">
+        <circle
+          cx="24"
+          cy="24"
+          r={radius}
+          fill="none"
+          stroke="var(--surface-muted)"
+          strokeWidth="4"
+        />
+        <circle
+          cx="24"
+          cy="24"
+          r={radius}
+          fill="none"
+          stroke={stroke}
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-all duration-500 ease-out"
+          style={{ transform: 'rotate(-90deg)', transformOrigin: '50% 50%' }}
+        />
+      </svg>
+      <span className="absolute text-[10px] font-bold tabular-nums text-[var(--text)]">
+        {numBudget > 0 ? `${Math.round(rawPct)}%` : '—'}
+      </span>
+    </div>
+  );
+}
+
 export default function Money() {
   const today = todayInTz(new Date(), 'Asia/Kolkata');
   const [month, setMonth] = useState(() => monthInTz(new Date(), 'Asia/Kolkata'));
@@ -112,6 +203,15 @@ export default function Money() {
     }
     return map;
   }, [budgetsQuery.data]);
+
+  const totalBudget = useMemo(() => {
+    let sum = 0;
+    for (const limit of budgetMap.values()) {
+      const n = Number(limit) || 0;
+      if (n > 0) sum += n;
+    }
+    return sum;
+  }, [budgetMap]);
 
   const savedBuckets = useMemo(() => budgetsQuery.data?.buckets || {}, [budgetsQuery.data]);
 
@@ -270,6 +370,13 @@ export default function Money() {
       ? Math.max(0, Math.min(100, (flexBucket.spent / flexBucket.budget) * 100))
       : 0;
   const flexOver = flexBucket.budget > 0 && safeToSpend < 0;
+  const flexStatus = budgetHealthStatus(flexBucket.spent, flexBucket.budget);
+  const flexMeta = HEALTH_META[flexStatus];
+  const FlexIcon = flexMeta.Icon;
+
+  const totalStatus = budgetHealthStatus(summary.total, totalBudget);
+  const totalMeta = HEALTH_META[totalStatus];
+  const TotalIcon = totalMeta.Icon;
 
   const bills = recurringBillsQuery.data?.bills || [];
   const upcomingBills = recurringBillsQuery.data?.upcoming || [];
@@ -339,39 +446,43 @@ export default function Money() {
 
       {/* 3-Bucket Flex Money + Safe to Spend gauge */}
       <section aria-label="3-Bucket Flex Money" className="grid gap-4 lg:grid-cols-4">
-        <div className="flat-panel rounded-2xl p-5">
+        <div className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(flexMeta.glow)}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-[var(--text-muted)]">Safe to Spend</p>
             <span
-              className={
-                flexOver
-                  ? 'rounded-full bg-[#D6455D]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--rose-text)]'
-                  : 'rounded-full bg-[#2F9E74]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--leaf-text)]'
-              }
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${flexMeta.pillClass}`}
             >
-              Flexible left
+              <FlexIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{flexBucket.budget > 0 ? flexMeta.label : 'Flexible left'}</span>
             </span>
           </div>
-          <p
-            data-testid="safe-to-spend"
-            className={
-              flexOver
-                ? 'mt-2 font-display text-3xl font-bold tabular-nums text-[var(--rose-text)]'
-                : 'mt-2 font-display text-3xl font-bold tabular-nums text-[var(--text)]'
-            }
-          >
-            {formatINR(safeToSpend)}
-          </p>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p
+              data-testid="safe-to-spend"
+              className={
+                flexOver
+                  ? 'font-display text-3xl font-bold tabular-nums text-[var(--rose-text)]'
+                  : 'font-display text-3xl font-bold tabular-nums text-[var(--text)]'
+              }
+            >
+              {formatINR(safeToSpend)}
+            </p>
+            <UtilizationRing
+              spent={flexBucket.spent}
+              budget={flexBucket.budget}
+              stroke={flexMeta.stroke}
+            />
+          </div>
           <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
             <div
-              className="h-full rounded-full transition-all duration-200"
+              className="h-full rounded-full transition-all duration-500 ease-out"
               style={{
                 width: `${flexGaugePct}%`,
-                backgroundColor: flexOver ? '#D6455D' : '#2F9E74',
+                backgroundColor: flexOver ? '#D6455D' : flexMeta.stroke,
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-[var(--text-muted)]">
+          <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
             {flexBucket.budget > 0
               ? `${formatINR(flexBucket.spent)} of ${formatINR(flexBucket.budget)} flexible budget`
               : 'Set Flexible category budgets to calibrate.'}
@@ -381,24 +492,47 @@ export default function Money() {
         {BUDGET_BUCKETS.map((bucketKey) => {
           const meta = BUCKET_META[bucketKey];
           const data = byBucket[bucketKey] || { spent: 0, budget: 0, remaining: 0 };
-          const over = data.budget > 0 && data.spent > data.budget;
+          const status = budgetHealthStatus(data.spent, data.budget);
+          const healthMeta = HEALTH_META[status];
+          const HealthIcon = healthMeta.Icon;
+          const over = status === 'over';
+          const barPct =
+            data.budget > 0 ? Math.max(0, Math.min(100, (data.spent / data.budget) * 100)) : 0;
           return (
-            <div key={bucketKey} className="flat-panel rounded-2xl p-5">
+            <div
+              key={bucketKey}
+              className="frosted-card rounded-2xl p-5"
+              style={edgeGlowStyle(healthMeta.glow)}
+            >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold text-[var(--text)]">
                   {meta.label}
                 </h2>
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: over ? '#D6455D' : meta.accent }}
-                  aria-hidden="true"
-                />
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                >
+                  <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{healthMeta.label}</span>
+                </span>
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">{meta.description}</p>
               <p className="mt-3 font-display text-2xl font-bold tabular-nums">
                 {formatINR(data.spent)}
               </p>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-[var(--text-muted)]">
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                <div
+                  className="h-full rounded-full transition-all duration-500 ease-out"
+                  style={{
+                    width: `${barPct}%`,
+                    backgroundColor: over
+                      ? '#D6455D'
+                      : data.budget > 0
+                        ? healthMeta.stroke
+                        : meta.accent,
+                  }}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs tabular-nums text-[var(--text-muted)]">
                 <span>Budget: {formatINR(data.budget)}</span>
                 <span
                   className={
@@ -416,7 +550,7 @@ export default function Money() {
       </section>
 
       {/* Upcoming bills (next 3 days) */}
-      <section aria-label="Upcoming bills" className="flat-panel rounded-2xl p-5">
+      <section aria-label="Upcoming bills" className="frosted-card rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CalendarClock className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
@@ -480,42 +614,57 @@ export default function Money() {
 
       {/* Total + category bars */}
       <div className="grid gap-5 md:grid-cols-3">
-        <section className="flat-panel rounded-2xl p-5">
-          <p className="text-sm font-medium text-[var(--text-muted)]">Month total</p>
-          <p
-            className="mt-2 font-display text-4xl font-bold tabular-nums"
-            data-testid="money-total"
-          >
-            {formatINR(summary.total)}
-          </p>
-          <p className="mt-2 text-xs text-[var(--text-muted)]">
+        <section className="frosted-card rounded-2xl p-5" style={edgeGlowStyle(totalMeta.glow)}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-[var(--text-muted)]">Month total</p>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${totalMeta.pillClass}`}
+            >
+              <TotalIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{totalMeta.label}</span>
+            </span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="font-display text-4xl font-bold tabular-nums" data-testid="money-total">
+              {formatINR(summary.total)}
+            </p>
+            <UtilizationRing spent={summary.total} budget={totalBudget} stroke={totalMeta.stroke} />
+          </div>
+          <p className="mt-2 text-xs tabular-nums text-[var(--text-muted)]">
             Across all {summary.byCategory.reduce((acc, c) => acc + c.count, 0)} entries in{' '}
-            {formatMonthLabel(month)}.
+            {formatMonthLabel(month)}
+            {totalBudget > 0 ? ` · ${formatINR(totalBudget)} budgeted` : ''}.
           </p>
         </section>
 
-        <section className="flat-panel rounded-2xl p-5 md:col-span-2">
+        <section className="frosted-card rounded-2xl p-5 md:col-span-2">
           <h2 className="mb-3 font-display text-lg font-semibold">By category</h2>
           {summary.byCategory.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No spending in this month yet.</p>
           ) : (
             <div className="space-y-3">
               {summary.byCategory.map((item) => {
-                const limit = budgetMap.get(item.category);
-                const over = limit > 0 && item.total > limit;
+                const limit = budgetMap.get(item.category) || 0;
+                const status = budgetHealthStatus(item.total, limit);
+                const healthMeta = HEALTH_META[status];
+                const HealthIcon = healthMeta.Icon;
+                const over = status === 'over';
                 const widthPct = Math.min(100, (item.total / maxBar) * 100);
                 const bucketLabel = BUCKET_META[savedBuckets[item.category] || 'flexible']?.label;
                 return (
                   <div key={item.category}>
-                    <div className="mb-1 flex items-center justify-between text-sm">
-                      <span className="font-medium text-[var(--text)]">
-                        {item.category}{' '}
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text)]">
+                        <span>{item.category}</span>
                         <span className="text-xs text-[var(--text-muted)]">
                           ({item.count} · {bucketLabel})
                         </span>
-                        {over && (
-                          <span className="ml-2 rounded-full bg-[#D6455D] px-2 py-0.5 text-[11px] font-semibold text-white">
-                            Over budget
+                        {limit > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${healthMeta.pillClass}`}
+                          >
+                            <HealthIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>{healthMeta.label}</span>
                           </span>
                         )}
                       </span>
@@ -537,12 +686,13 @@ export default function Money() {
                     </div>
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                       <div
-                        className="h-full rounded-full transition-all duration-150"
+                        className="h-full rounded-full transition-all duration-500 ease-out"
                         style={{
                           width: `${widthPct}%`,
                           backgroundColor: over
                             ? '#D6455D'
                             : EXPENSE_CATEGORY_COLORS[item.category] || 'var(--text)',
+                          boxShadow: healthMeta.glow ? `0 0 8px ${healthMeta.glow}` : 'none',
                         }}
                       />
                     </div>

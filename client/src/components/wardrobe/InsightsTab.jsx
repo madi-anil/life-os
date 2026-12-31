@@ -51,7 +51,7 @@ export function InsightsTab({ user, items = [], onStyleItem }) {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((kpi) => (
-          <Card key={kpi.label} className="p-4">
+          <Card key={kpi.label} className="frosted-card p-4">
             <p className="text-xs font-medium text-[var(--text-muted)]">{kpi.label}</p>
             <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">{kpi.value}</p>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{kpi.hint}</p>
@@ -60,7 +60,7 @@ export function InsightsTab({ user, items = [], onStyleItem }) {
       </div>
 
       {/* Category Distribution */}
-      <Card className="p-4 sm:p-5 space-y-3">
+      <Card className="frosted-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-semibold text-[var(--text)]">
             Wardrobe Breakdown
@@ -99,7 +99,7 @@ export function InsightsTab({ user, items = [], onStyleItem }) {
 
       {/* Best Value + Most Worn */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="p-4 sm:p-5 space-y-3">
+        <Card className="frosted-card p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2">
             <TrendingDown className="h-5 w-5 text-[var(--leaf-text)]" aria-hidden="true" />
             <h2 className="font-display text-lg font-semibold text-[var(--text)]">
@@ -139,7 +139,7 @@ export function InsightsTab({ user, items = [], onStyleItem }) {
           )}
         </Card>
 
-        <Card className="p-4 sm:p-5 space-y-3">
+        <Card className="frosted-card p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Award className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
             <h2 className="font-display text-lg font-semibold text-[var(--text)]">
@@ -184,7 +184,7 @@ export function InsightsTab({ user, items = [], onStyleItem }) {
       </div>
 
       {/* Closet Ghosts */}
-      <Card className="p-4 sm:p-5 space-y-3">
+      <Card className="frosted-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2">
           <Ghost className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
           <div>

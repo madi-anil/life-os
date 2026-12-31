@@ -34,7 +34,7 @@ export default function Wardrobe({ user }) {
 
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5 pb-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="frosted-card flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--text)]">
             Private Wardrobe
@@ -44,9 +44,11 @@ export default function Wardrobe({ user }) {
           </p>
         </div>
 
-        <div className="inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-muted)]">
+        <div className="inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-full border border-[var(--glass-border)] glass-anchor bg-[var(--glass-anchor-bg)] px-3.5 text-xs font-medium text-[var(--text-muted)]">
           <Lock className="h-3.5 w-3.5 text-[var(--leaf-text)]" aria-hidden="true" />
-          <span>100% private • {items.length} {items.length === 1 ? 'piece' : 'pieces'}</span>
+          <span>
+            100% private • {items.length} {items.length === 1 ? 'piece' : 'pieces'}
+          </span>
         </div>
       </header>
 
@@ -63,7 +65,10 @@ export default function Wardrobe({ user }) {
       ) : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
           <div className="w-full max-w-full overflow-x-auto pb-1">
-            <TabsList aria-label="Wardrobe sections" className="flex w-max min-w-full flex-nowrap sm:inline-flex sm:w-auto sm:flex-wrap">
+            <TabsList
+              aria-label="Wardrobe sections"
+              className="flex w-max min-w-full flex-nowrap sm:inline-flex sm:w-auto sm:flex-wrap"
+            >
               {WARDROBE_TABS.map((tab) => {
                 const Icon = tab.icon;
                 return (

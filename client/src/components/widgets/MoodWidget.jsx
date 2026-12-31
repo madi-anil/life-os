@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { monthDateBounds, monthInTz } from '@life-os/shared';
 import { MOOD_OPTIONS } from '../../lib/constants.js';
 import { useUpdateLog } from '../../hooks/useQueries.js';
+import { emitMood } from '../../lib/moodSignal.js';
 import { cn } from '../../lib/utils.js';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -48,6 +49,10 @@ export function MoodWidget({ date, mood = null, recentLogs = [] }) {
   const monthCells = useMemo(() => buildMonthCells(month, logsByDate), [month, logsByDate]);
   const selectedOpt = mood ? MOOD_OPTIONS.find((m) => m.value === mood) : null;
 
+  useEffect(() => {
+    emitMood(mood);
+  }, [mood]);
+
   function pick(value) {
     updateLog.mutate({ date, mood_pixel: value });
   }
@@ -55,7 +60,7 @@ export function MoodWidget({ date, mood = null, recentLogs = [] }) {
   return (
     <div
       id="today-mood-card"
-      className="flat-panel flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
+      className="frosted-card flex min-h-[168px] flex-col justify-between rounded-2xl p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <button
@@ -86,9 +91,9 @@ export function MoodWidget({ date, mood = null, recentLogs = [] }) {
               aria-label={`Mood: ${opt.label}`}
               aria-pressed={active}
               className={cn(
-                'flex min-h-11 items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer',
+                'mood-pixel-btn flex min-h-11 items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer',
                 active
-                  ? 'border-[var(--text)] ring-2 ring-[var(--ring)]'
+                  ? 'mood-pixel-active border-[var(--text)] ring-2 ring-[var(--ring)]'
                   : 'border-[var(--border)] opacity-90 hover:opacity-100',
               )}
               style={{ backgroundColor: opt.color, color: opt.ink }}

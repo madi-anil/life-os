@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../api/client.js';
 import { clearUserOfflineData } from '../lib/offlineDb.js';
+import { clearLocalViewPrefs } from '../lib/viewPrefs.js';
 import { clearUserWardrobePhotos } from '../lib/wardrobeMediaDb.js';
 
 export const AUTH_KEY = ['auth', 'me'];
@@ -57,6 +58,7 @@ export function useLogout() {
         await Promise.allSettled([clearUserOfflineData(), clearUserWardrobePhotos(prevUserId)]);
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem('lifeos_vibe_prefs');
+          clearLocalViewPrefs();
           for (const key of Object.keys(localStorage)) {
             if (
               key.startsWith('life-os-diary-draft:') ||

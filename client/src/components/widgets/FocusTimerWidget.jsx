@@ -29,8 +29,7 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   const [activeSound, setActiveSound] = useState(() => soundscape.getActivePreset());
   const [soundVolume, setSoundVolume] = useState(() => soundscape.getVolume());
   const isQaMode =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('qa') === '1';
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('qa') === '1';
 
   const updateLog = useUpdateLog();
   const mutateRef = useRef(updateLog.mutate);
@@ -125,7 +124,9 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
 
     // Guard: sessions over 180 minutes are split or prevented to avoid data loss.
     if (wholeMinutes > 180) {
-      toast.error('Session too long — please stop and log in under 3-hour blocks, or split your session.');
+      toast.error(
+        'Session too long — please stop and log in under 3-hour blocks, or split your session.',
+      );
       return;
     }
 
@@ -140,8 +141,6 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
             toast.success(`Logged ${wholeMinutes} min${wholeMinutes === 1 ? '' : 's'} of focus`);
           },
           onError: () => {
-            setAccumulatedMs(0); // preserve state on error too, so user can retry
-            setElapsedSeconds(0);
             toast.error('Could not log focus session — please try again.');
           },
         },
@@ -165,7 +164,8 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
   return (
     <div
       id="today-focus-card"
-      className="frosted-card flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
+      data-running={running ? 'true' : 'false'}
+      className="frosted-card focus-flower-glass flex flex-col justify-between rounded-2xl p-5 min-h-[168px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
@@ -333,9 +333,7 @@ export function FocusTimerWidget({ date, focusMinutes = 0 }) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
-                mutateRef.current({ date, focus_minutes: focusMinutes + 195 })
-              }
+              onClick={() => mutateRef.current({ date, focus_minutes: focusMinutes + 195 })}
             >
               +195m Test
             </Button>

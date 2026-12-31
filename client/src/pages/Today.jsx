@@ -31,6 +31,8 @@ import {
   minutesNowInTz,
   minutesToTime,
   monthInTz,
+  normalizeTodayCardOrder,
+  normalizeViewPreferences,
   runLate,
   timeToMinutes,
   todayInTz,
@@ -244,8 +246,13 @@ export default function Today({ user }) {
             : daysUntilImportantDay(day.day_date, today, Boolean(day.recurring_yearly));
         return { ...day, daysUntil: computed };
       })
-      .filter((day) => typeof day.daysUntil === 'number' && day.daysUntil >= 0 && day.daysUntil <= 14)
-      .sort((a, b) => a.daysUntil - b.daysUntil || String(a.title || '').localeCompare(String(b.title || '')));
+      .filter(
+        (day) => typeof day.daysUntil === 'number' && day.daysUntil >= 0 && day.daysUntil <= 14,
+      )
+      .sort(
+        (a, b) =>
+          a.daysUntil - b.daysUntil || String(a.title || '').localeCompare(String(b.title || '')),
+      );
   }, [importantDaysQuery.data, today]);
 
   const scheduledTasks = todayTasks.filter((t) => t.start_time);
@@ -265,6 +272,12 @@ export default function Today({ user }) {
   };
   const waterTarget = user?.preferences?.waterReminder?.targetGlasses || DEFAULT_WATER_TARGET;
   const bathAddonEnabled = Boolean(user?.preferences?.bathReminder?.enabled);
+  const viewPrefs = normalizeViewPreferences(user?.preferences);
+  const cardOrder = normalizeTodayCardOrder(viewPrefs.todayCardOrder);
+  const hiddenCardsSet = new Set(viewPrefs.todayHiddenCards);
+  const visibleCardOrder = cardOrder.filter((key) => !hiddenCardsSet.has(key));
+  const hasVisibleMoodOrFocus =
+    visibleCardOrder.includes('Mood') || visibleCardOrder.includes('Focus');
   const anchorQuote = visionQuery.data?.vision?.anchor_quote || '';
   const visionCategories = visionQuery.data?.vision?.categories || [];
   const visionItemCount = visionCategories.reduce(
@@ -358,7 +371,8 @@ export default function Today({ user }) {
           parsedEnd !== null && parsedEnd > startMin
             ? parsedEnd - startMin
             : Math.max(5, Number(task.duration_min) || 30);
-        const endMin = parsedEnd !== null && parsedEnd > startMin ? parsedEnd : startMin + durationMin;
+        const endMin =
+          parsedEnd !== null && parsedEnd > startMin ? parsedEnd : startMin + durationMin;
         return {
           id: task.id,
           startMin,
@@ -632,6 +646,787 @@ export default function Today({ user }) {
     }
   }
 
+  function renderOrderedCard(cardKey) {
+    switch (cardKey) {
+      case 'Important Days': {
+        if (upcomingImportantDays.length === 0 && !importantDaysQuery.isError) {
+          return null;
+        }
+        return (
+          <section
+            key="Important Days"
+            data-today-card="Important Days"
+            aria-label="Important Days in the next 14 days"
+            className="flat-panel rounded-2xl px-4 py-3.5 sm:px-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 shrink-0 text-[#F2A61D]" aria-hidden="true" />
+                <h2 className="font-display text-base font-semibold text-[var(--text)]">
+                  Important Days
+                </h2>
+                <span className="text-xs font-medium text-[var(--text-muted)]">Next 14 days</span>
+              </div>
+              <Link
+                to="/workspace"
+                className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-[var(--text-muted)] underline-offset-4 hover:text-[var(--text)] hover:underline"
+              >
+                <span>Manage</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            {importantDaysQuery.isError ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[var(--rose-text)]">Could not load upcoming dates.</p>
+                <Button variant="outline" size="sm" onClick={() => importantDaysQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {upcomingImportantDays.map((day) => {
+                  const isToday = day.daysUntil === 0;
+                  return (
+                    <Link
+                      key={day.id}
+                      to="/workspace"
+                      className={cn(
+                        'inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                        isToday
+                          ? 'border-[#F2A61D]/60 bg-[#F2A61D]/20 text-[var(--text)]'
+                          : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text)] hover:border-[#F2A61D]/50',
+                      )}
+                    >
+                      <span className="truncate max-w-[160px]">{day.title}</span>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+                          isToday
+                            ? 'bg-[#F2A61D] text-[#14213D]'
+                            : 'bg-[var(--surface)] text-[var(--text-muted)]',
+                        )}
+                      >
+                        {formatCountdownLabel(day.daysUntil)}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      }
+
+      case 'Goals':
+        return (
+          <section
+            key="Goals"
+            data-today-card="Goals"
+            aria-label="2027 Goals"
+            className="flat-panel rounded-2xl p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/tasks"
+                  className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+                >
+                  <Target className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+                  <span>2027 Goals</span>
+                  <ArrowRight
+                    className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+                <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+                  {goals.length} / {MAX_GOALS_PER_USER}
+                </span>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setGoalsSheetOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {goals.length === 0 ? 'Add goal' : 'Manage goals'}
+              </Button>
+            </div>
+
+            {goals.length === 0 ? (
+              <p className="mt-2.5 text-sm text-[var(--text-muted)]">
+                Set up to {MAX_GOALS_PER_USER} north-star goals for 2027 and link them to your
+                tasks.
+              </p>
+            ) : (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {goals.map((goal) => {
+                  const style = GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold;
+                  return (
+                    <div
+                      key={goal.id}
+                      className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: style.dot }}
+                            aria-hidden="true"
+                          />
+                          <p className="truncate text-xs font-semibold text-[var(--text)]">
+                            {goal.title}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+                          {goal.done_tasks}/{goal.total_tasks}
+                        </span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                        <div
+                          className="h-full rounded-full transition-all duration-200"
+                          style={{
+                            width: `${goal.progress_pct}%`,
+                            backgroundColor: style.dot,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+
+      case 'Tasks':
+        return (
+          <div
+            key="Tasks"
+            data-today-card="Tasks"
+            data-tour-step="today-work"
+            className="grid grid-cols-1 gap-6 lg:grid-cols-3"
+          >
+            <section className="flat-panel min-w-0 rounded-2xl p-5 lg:col-span-2">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  to="/tasks"
+                  className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+                >
+                  <span>Timeline</span>
+                  <ArrowRight
+                    className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+                <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+                  {scheduledTasks.length} scheduled
+                </span>
+              </div>
+
+              {(scheduledOpenTasks.length > 0 || lateUndoState) && (
+                <div className="mb-4 space-y-2">
+                  {scheduledOpenTasks.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Running late?
+                      </span>
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="group"
+                        aria-label="Shift remaining tasks later"
+                      >
+                        {LATE_SHIFT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.minutes}
+                            type="button"
+                            disabled={applySchedule.isPending}
+                            onClick={() => handleRunLate(opt.minutes)}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold tabular-nums text-[var(--text)] transition-colors hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 disabled:opacity-50 cursor-pointer"
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {lateUndoState && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2A61D]/45 bg-[#F2A61D]/12 px-3.5 py-2 text-xs text-[var(--text)]"
+                    >
+                      <span className="min-w-0">
+                        Shifted {lateUndoState.shiftedCount} block
+                        {lateUndoState.shiftedCount === 1 ? '' : 's'} by +
+                        {lateUndoState.shiftMin === 60 ? '1h' : `${lateUndoState.shiftMin}m`}
+                        {lateUndoState.overflowCount > 0
+                          ? ` · ${lateUndoState.overflowCount} stayed unshifted past 23:00`
+                          : ''}
+                        .
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={applySchedule.isPending}
+                        onClick={handleUndoLate}
+                        className="min-h-11"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Undo
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {scheduledTasks.length === 0 ? (
+                <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-8 text-center">
+                  <Clock
+                    className="mx-auto mb-2 h-6 w-6 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-medium text-[var(--text)]">
+                    No time blocks scheduled yet
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Tap “Plan my day” to place open tasks around your energy.
+                  </p>
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--border)]">
+                  {scheduledTasks.map((task) => {
+                    const isDone = task.status === 'DONE';
+                    const linkedGoal = task.goal_id ? goalsById.get(task.goal_id) : null;
+                    return (
+                      <li key={task.id} className="flex min-w-0 items-center gap-3 py-3">
+                        <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+                          {task.start_time}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p
+                              className={`truncate text-sm font-medium ${
+                                isDone
+                                  ? 'line-through text-[var(--text-muted)]'
+                                  : 'text-[var(--text)]'
+                              }`}
+                            >
+                              {task.title}
+                            </p>
+                            <GoalPill goal={linkedGoal} />
+                          </div>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {task.start_time}–{task.end_time || '—'} · {task.energy_level} energy
+                          </p>
+                        </div>
+                        {!task.on_board && (
+                          <Button
+                            variant={isDone ? 'leaf' : 'outline'}
+                            size="sm"
+                            onClick={(event) => {
+                              if (!isDone) {
+                                triggerBurstFromEvent(event, { count: 12, word: 'Done!' });
+                              }
+                              moveStatus.mutate({ id: task.id, status: isDone ? 'TODO' : 'DONE' });
+                            }}
+                          >
+                            {isDone ? 'Done' : 'Complete'}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="flat-panel min-w-0 rounded-2xl p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <Link
+                  to="/board"
+                  className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+                >
+                  <span>Doing now</span>
+                  <ArrowRight
+                    className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+                <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+                  {doingNow.length} / 3
+                </span>
+              </div>
+
+              {doingNow.length === 0 ? (
+                <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-8 text-center">
+                  <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[var(--text-muted)]" />
+                  <p className="text-sm font-medium">Nothing in progress</p>
+                  <Link
+                    to="/board"
+                    className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
+                  >
+                    Open board
+                  </Link>
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {doingNow.map((card) => {
+                    const linkedGoal = card.goal_id ? goalsById.get(card.goal_id) : null;
+                    return (
+                      <li
+                        key={card.id}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+                      >
+                        <p className="break-words text-sm font-semibold text-[var(--text)]">
+                          {card.title}
+                        </p>
+                        {linkedGoal && (
+                          <div className="mt-2">
+                            <GoalPill goal={linkedGoal} />
+                          </div>
+                        )}
+                        <div className="mt-3 flex justify-end">
+                          <Button
+                            size="sm"
+                            variant="leaf"
+                            onClick={(event) => {
+                              triggerBurstFromEvent(event, { count: 14, word: 'One less thing' });
+                              moveStatus.mutate({ id: card.id, status: 'DONE' });
+                            }}
+                          >
+                            Mark done
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
+        );
+
+      case 'Mood':
+        return (
+          <div key="Mood" data-today-card="Mood" className="min-w-0">
+            <MoodWidget date={today} mood={todayLog.mood_pixel} recentLogs={logs} />
+          </div>
+        );
+
+      case 'Focus':
+        return (
+          <div key="Focus" data-today-card="Focus" className="min-w-0">
+            <FocusTimerWidget date={today} focusMinutes={todayLog.focus_minutes} />
+          </div>
+        );
+
+      case 'Habits':
+        return (
+          <section
+            key="Habits"
+            data-today-card="Habits"
+            id="today-habits-card"
+            data-tour-step="today-habits"
+            aria-label="Habits"
+            className="flat-panel rounded-2xl p-5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <Flame className="mt-1.5 h-5 w-5 shrink-0 text-[#F2A61D]" aria-hidden="true" />
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/circle')}
+                    className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+                  >
+                    <span>Habits</span>
+                    <ArrowRight
+                      className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Gentle strength % · miss a day without resetting, or freeze 1 day per week.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setHabitTitle('');
+                  setHabitTargetPerWeek('5');
+                  setHabitGoalId(NO_GOAL_VALUE);
+                  setHabitSheetOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add habit
+              </Button>
+            </div>
+
+            {habitsQuery.isLoading ? (
+              <p className="py-4 text-sm text-[var(--text-muted)]">Loading habits…</p>
+            ) : habitsQuery.isError ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm text-[var(--rose-text)]">Could not load habits.</p>
+                <Button variant="outline" size="sm" onClick={() => habitsQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : habits.length === 0 ? (
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm font-medium text-[var(--text)]">
+                  Start with one small daily anchor
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Tap a starter habit below to create it in one tap, or add your own.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {STARTER_HABITS.map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      disabled={createHabit.isPending}
+                      onClick={() => handleAddStarterHabit(starter)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text)] hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 cursor-pointer disabled:opacity-50"
+                    >
+                      <Plus className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {habits.map((habit) => {
+                  const linkedGoal = habit.goal_id ? goalsById.get(habit.goal_id) : null;
+                  const isDone = habit.today_status === 'DONE';
+                  const isFrozen = habit.today_status === 'FROZEN';
+                  return (
+                    <li
+                      key={habit.id}
+                      className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-[var(--text)]">
+                            {habit.title}
+                          </p>
+                          <GoalPill goal={linkedGoal} />
+                          <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text)]">
+                            {habit.strength_pct}% strength
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-3">
+                          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                            <div
+                              className="h-full rounded-full bg-[#2F9E74] transition-all duration-200"
+                              style={{ width: `${habit.strength_pct}%` }}
+                            />
+                          </div>
+                          <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                            {habit.week_done_count}/{habit.target_per_week} this wk
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant={isDone ? 'leaf' : 'outline'}
+                          disabled={logHabit.isPending}
+                          onClick={(event) => handleToggleHabitDone(habit, event)}
+                          aria-pressed={isDone}
+                        >
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          {isDone ? 'Done' : 'Done'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={isFrozen ? 'secondary' : 'outline'}
+                          disabled={logHabit.isPending}
+                          onClick={() => handleToggleHabitFreeze(habit)}
+                          aria-pressed={isFrozen}
+                          className={
+                            isFrozen
+                              ? 'border-[#3B82D6]/50 bg-[#3B82D6]/15 text-[#1E569E] dark:text-[#93C5FD]'
+                              : ''
+                          }
+                        >
+                          <Snowflake className="h-4 w-4" aria-hidden="true" />
+                          {isFrozen ? 'Frozen' : 'Freeze'}
+                          <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--text-muted)]">
+                            {habit.week_freeze_used && !isFrozen ? '0/wk' : '1/wk'}
+                          </span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete habit "${habit.title}"`}
+                          disabled={deleteHabit.isPending}
+                          onClick={() => handleDeleteHabit(habit)}
+                        >
+                          <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+
+      case 'Vision':
+        return (
+          <section
+            key="Vision"
+            data-today-card="Vision"
+            aria-label="Vision Board summary"
+            className="flat-panel min-w-0 rounded-2xl p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to="/vision"
+                className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+              >
+                <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
+                <span>Vision Board</span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+              <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
+                {visionItemCount} item{visionItemCount === 1 ? '' : 's'}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">
+              {anchorQuote
+                ? `“${anchorQuote}”`
+                : 'Set your 2027 anchor quote, pin inspiration, and export a 365-dot lockscreen wallpaper.'}
+            </p>
+            <p className="mt-3 text-xs font-medium tabular-nums text-[var(--text-muted)]">
+              Mountain climb: {mountain.linkedDone} / {mountain.linkedTotal} linked tasks done (
+              {mountain.percent}%)
+            </p>
+          </section>
+        );
+
+      case 'Ick List':
+        return (
+          <section
+            key="Ick List"
+            data-today-card="Ick List"
+            aria-label="Ick List summary"
+            className="flat-panel min-w-0 rounded-2xl p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/icks')}
+                className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+              >
+                <Ban className="h-5 w-5 text-[var(--rose-text)]" aria-hidden="true" />
+                <span>Ick List</span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </button>
+              <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
+                {activeIcks.length} active
+              </span>
+            </div>
+            {icksQuery.isLoading ? (
+              <p className="mt-2 text-sm text-[var(--text-muted)]">Loading icks…</p>
+            ) : icksQuery.isError ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-sm text-[var(--rose-text)]">Could not load ick summary.</p>
+                <Button variant="outline" size="sm" onClick={() => icksQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : activeIcks.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--text-muted)]">
+                Name habits to drop, build counter-goals, and track rupees &amp; minutes saved in
+                2027.
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-display text-2xl font-bold tabular-nums text-[var(--leaf-text)]">
+                  {formatINR(savings2027.total_inr_saved)}
+                </p>
+                <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                  {pledgedTodayCount}/{activeIcks.length} pledged today ·{' '}
+                  {savings2027.clean_pledge_days} clean day
+                  {savings2027.clean_pledge_days === 1 ? '' : 's'}
+                </p>
+              </div>
+            )}
+          </section>
+        );
+
+      case 'Diary':
+        return (
+          <section
+            key="Diary"
+            data-today-card="Diary"
+            aria-label="Diary"
+            className="flat-panel rounded-2xl p-4 sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to="/diary"
+                className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
+              >
+                <BookOpen className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
+                <span>Diary</span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+              <span className="text-xs font-medium text-[var(--text-muted)]">Private</span>
+            </div>
+            {diaryTodayQuery.isLoading ? (
+              <p className="mt-2 text-sm text-[var(--text-muted)]">Loading today’s note…</p>
+            ) : diaryTodayQuery.isError ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-sm text-[var(--rose-text)]">Could not load diary preview.</p>
+                <Button variant="outline" size="sm" onClick={() => diaryTodayQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              (() => {
+                const todayEntry = diaryTodayQuery.data?.pages?.[0]?.entries?.[0];
+                if (!todayEntry) {
+                  return (
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
+                      Capture a private reflection, mood, tags, or a photo for today.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="mt-2 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--text)]">
+                        {todayEntry.title || 'Untitled entry'}
+                      </p>
+                      {todayEntry.content && (
+                        <p className="mt-0.5 line-clamp-2 text-sm text-[var(--text-muted)]">
+                          {todayEntry.content}
+                        </p>
+                      )}
+                    </div>
+                    {todayEntry.mood_emoji && (
+                      <span className="shrink-0 text-xl" aria-hidden="true">
+                        {todayEntry.mood_emoji}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()
+            )}
+          </section>
+        );
+
+      case 'Calendar':
+        return (
+          <div key="Calendar" data-today-card="Calendar">
+            <TodayCalendarCard today={today} />
+          </div>
+        );
+
+      case 'Spending':
+        return (
+          <div key="Spending" data-today-card="Spending">
+            <SpendingWidget
+              month={month}
+              summary={summaryQuery.data}
+              budgets={budgetsQuery.data?.budgets || []}
+            />
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  }
+
+  function renderOrderedDashboardSections() {
+    const sections = [];
+    let waterPlaced = !hasVisibleMoodOrFocus;
+    let i = 0;
+
+    while (i < visibleCardOrder.length) {
+      const cardKey = visibleCardOrder[i];
+      const nextKey = visibleCardOrder[i + 1];
+
+      if (cardKey === 'Mood' || cardKey === 'Focus') {
+        if (!waterPlaced) {
+          waterPlaced = true;
+          if (nextKey === 'Mood' || nextKey === 'Focus') {
+            sections.push(
+              <section
+                key="daily-habits-grid"
+                aria-label="Daily habits"
+                className="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0"
+              >
+                <WaterWidget
+                  date={today}
+                  count={todayLog.water_count}
+                  targetGlasses={waterTarget}
+                />
+                {renderOrderedCard(cardKey)}
+                {renderOrderedCard(nextKey)}
+              </section>,
+            );
+            i += 2;
+            continue;
+          }
+          sections.push(
+            <section
+              key="daily-habits-grid"
+              aria-label="Daily habits"
+              className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0"
+            >
+              <WaterWidget date={today} count={todayLog.water_count} targetGlasses={waterTarget} />
+              {renderOrderedCard(cardKey)}
+            </section>,
+          );
+          i += 1;
+          continue;
+        }
+        sections.push(renderOrderedCard(cardKey));
+        i += 1;
+        continue;
+      }
+
+      if (
+        (cardKey === 'Vision' && nextKey === 'Ick List') ||
+        (cardKey === 'Ick List' && nextKey === 'Vision')
+      ) {
+        sections.push(
+          <div key="vision-ick-pair" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {renderOrderedCard(cardKey)}
+            {renderOrderedCard(nextKey)}
+          </div>,
+        );
+        i += 2;
+        continue;
+      }
+
+      const rendered = renderOrderedCard(cardKey);
+      if (rendered) {
+        sections.push(rendered);
+      }
+      i += 1;
+    }
+
+    return sections;
+  }
+
   return (
     <div className="space-y-6">
       <div data-tour-step="sky-hero">
@@ -782,139 +1577,6 @@ export default function Today({ user }) {
         </PaperSkyHero>
       </div>
 
-      {/* Upcoming Important Days (next 14 days) countdown pills */}
-      {(upcomingImportantDays.length > 0 || importantDaysQuery.isError) && (
-        <section
-          aria-label="Important Days in the next 14 days"
-          className="flat-panel rounded-2xl px-4 py-3.5 sm:px-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 shrink-0 text-[#F2A61D]" aria-hidden="true" />
-              <h2 className="font-display text-base font-semibold text-[var(--text)]">
-                Important Days
-              </h2>
-              <span className="text-xs font-medium text-[var(--text-muted)]">Next 14 days</span>
-            </div>
-            <Link
-              to="/workspace"
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-[var(--text-muted)] underline-offset-4 hover:text-[var(--text)] hover:underline"
-            >
-              <span>Manage</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-
-          {importantDaysQuery.isError ? (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[var(--rose-text)]">Could not load upcoming dates.</p>
-              <Button variant="outline" size="sm" onClick={() => importantDaysQuery.refetch()}>
-                Retry
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {upcomingImportantDays.map((day) => {
-                const isToday = day.daysUntil === 0;
-                return (
-                  <Link
-                    key={day.id}
-                    to="/workspace"
-                    className={cn(
-                      'inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                      isToday
-                        ? 'border-[#F2A61D]/60 bg-[#F2A61D]/20 text-[var(--text)]'
-                        : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text)] hover:border-[#F2A61D]/50',
-                    )}
-                  >
-                    <span className="truncate max-w-[160px]">{day.title}</span>
-                    <span
-                      className={cn(
-                        'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
-                        isToday
-                          ? 'bg-[#F2A61D] text-[#14213D]'
-                          : 'bg-[var(--surface)] text-[var(--text-muted)]',
-                      )}
-                    >
-                      {formatCountdownLabel(day.daysUntil)}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* 2027 Goals progress bar strip */}
-      <section aria-label="2027 Goals" className="flat-panel rounded-2xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Link
-              to="/tasks"
-              className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
-            >
-              <Target className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
-              <span>2027 Goals</span>
-              <ArrowRight
-                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-            <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
-              {goals.length} / {MAX_GOALS_PER_USER}
-            </span>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => setGoalsSheetOpen(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {goals.length === 0 ? 'Add goal' : 'Manage goals'}
-          </Button>
-        </div>
-
-        {goals.length === 0 ? (
-          <p className="mt-2.5 text-sm text-[var(--text-muted)]">
-            Set up to {MAX_GOALS_PER_USER} north-star goals for 2027 and link them to your tasks.
-          </p>
-        ) : (
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {goals.map((goal) => {
-              const style = GOAL_COLOR_STYLES[goal.color_token] || GOAL_COLOR_STYLES.marigold;
-              return (
-                <div
-                  key={goal.id}
-                  className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: style.dot }}
-                        aria-hidden="true"
-                      />
-                      <p className="truncate text-xs font-semibold text-[var(--text)]">
-                        {goal.title}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
-                      {goal.done_tasks}/{goal.total_tasks}
-                    </span>
-                  </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{
-                        width: `${goal.progress_pct}%`,
-                        backgroundColor: style.dot,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {/* Replan Yesterday card (rendered ONLY when incomplete tasks exist with task_date < today) */}
       {replanTasks.length > 0 && (
         <section
@@ -987,213 +1649,11 @@ export default function Today({ user }) {
         </section>
       )}
 
-      {/* Main layout: Timeline + Doing now (max 3) */}
-      <div data-tour-step="today-work" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="flat-panel min-w-0 rounded-2xl p-5 lg:col-span-2">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Link
-              to="/tasks"
-              className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
-            >
-              <span>Timeline</span>
-              <ArrowRight
-                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-            <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
-              {scheduledTasks.length} scheduled
-            </span>
-          </div>
-
-          {/* Running Late quick-shift pill bar + 1-click Undo notice */}
-          {(scheduledOpenTasks.length > 0 || lateUndoState) && (
-            <div className="mb-4 space-y-2">
-              {scheduledOpenTasks.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    Running late?
-                  </span>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shift remaining tasks later">
-                    {LATE_SHIFT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.minutes}
-                        type="button"
-                        disabled={applySchedule.isPending}
-                        onClick={() => handleRunLate(opt.minutes)}
-                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold tabular-nums text-[var(--text)] transition-colors hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 disabled:opacity-50 cursor-pointer"
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {lateUndoState && (
-                <div
-                  role="status"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2A61D]/45 bg-[#F2A61D]/12 px-3.5 py-2 text-xs text-[var(--text)]"
-                >
-                  <span className="min-w-0">
-                    Shifted {lateUndoState.shiftedCount} block
-                    {lateUndoState.shiftedCount === 1 ? '' : 's'} by +
-                    {lateUndoState.shiftMin === 60 ? '1h' : `${lateUndoState.shiftMin}m`}
-                    {lateUndoState.overflowCount > 0
-                      ? ` · ${lateUndoState.overflowCount} stayed unshifted past 23:00`
-                      : ''}
-                    .
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={applySchedule.isPending}
-                    onClick={handleUndoLate}
-                    className="min-h-11"
-                  >
-                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Undo
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {scheduledTasks.length === 0 ? (
-            <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-8 text-center">
-              <Clock className="mx-auto mb-2 h-6 w-6 text-[var(--text-muted)]" aria-hidden="true" />
-              <p className="text-sm font-medium text-[var(--text)]">No time blocks scheduled yet</p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Tap “Plan my day” to place open tasks around your energy.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-[var(--border)]">
-              {scheduledTasks.map((task) => {
-                const isDone = task.status === 'DONE';
-                const linkedGoal = task.goal_id ? goalsById.get(task.goal_id) : null;
-                return (
-                  <li key={task.id} className="flex min-w-0 items-center gap-3 py-3">
-                    <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
-                      {task.start_time}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p
-                          className={`truncate text-sm font-medium ${
-                            isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
-                          }`}
-                        >
-                          {task.title}
-                        </p>
-                        <GoalPill goal={linkedGoal} />
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {task.start_time}–{task.end_time || '—'} · {task.energy_level} energy
-                      </p>
-                    </div>
-                    {!task.on_board && (
-                      <Button
-                        variant={isDone ? 'leaf' : 'outline'}
-                        size="sm"
-                        onClick={(event) => {
-                          if (!isDone) {
-                            triggerBurstFromEvent(event, { count: 12, word: 'Done!' });
-                          }
-                          moveStatus.mutate({ id: task.id, status: isDone ? 'TODO' : 'DONE' });
-                        }}
-                      >
-                        {isDone ? 'Done' : 'Complete'}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        <section className="flat-panel min-w-0 rounded-2xl p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <Link
-              to="/board"
-              className="group inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-[var(--text)] underline-offset-4 hover:underline"
-            >
-              <span>Doing now</span>
-              <ArrowRight
-                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-            <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
-              {doingNow.length} / 3
-            </span>
-          </div>
-
-          {doingNow.length === 0 ? (
-            <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-8 text-center">
-              <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[var(--text-muted)]" />
-              <p className="text-sm font-medium">Nothing in progress</p>
-              <Link
-                to="/board"
-                className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
-              >
-                Open board
-              </Link>
-            </div>
-          ) : (
-            <ul className="space-y-3">
-              {doingNow.map((card) => {
-                const linkedGoal = card.goal_id ? goalsById.get(card.goal_id) : null;
-                return (
-                  <li
-                    key={card.id}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
-                  >
-                    <p className="break-words text-sm font-semibold text-[var(--text)]">
-                      {card.title}
-                    </p>
-                    {linkedGoal && (
-                      <div className="mt-2">
-                        <GoalPill goal={linkedGoal} />
-                      </div>
-                    )}
-                    <div className="mt-3 flex justify-end">
-                      <Button
-                        size="sm"
-                        variant="leaf"
-                        onClick={(event) => {
-                          triggerBurstFromEvent(event, { count: 14, word: 'One less thing' });
-                          moveStatus.mutate({ id: card.id, status: 'DONE' });
-                        }}
-                      >
-                        Mark done
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      {/* Habit widgets */}
-      <section
-        aria-label="Daily habits"
-        className="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0"
-      >
-        <WaterWidget date={today} count={todayLog.water_count} targetGlasses={waterTarget} />
-        <MoodWidget date={today} mood={todayLog.mood_pixel} recentLogs={logs} />
-        <FocusTimerWidget date={today} focusMinutes={todayLog.focus_minutes} />
-      </section>
-
       {bathAddonEnabled && (
         <section
           aria-label="Bath tracker"
           data-testid="today-bath-tracker"
-          className="flat-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4"
+          className="frosted-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4"
         >
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--leaf-text)]">
@@ -1218,304 +1678,11 @@ export default function Today({ user }) {
         </section>
       )}
 
-      {/* Anti-Fragile Habits check-in card */}
-      <section
-        id="today-habits-card"
-        data-tour-step="today-habits"
-        aria-label="Habits"
-        className="flat-panel rounded-2xl p-5"
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-start gap-2">
-            <Flame className="mt-1.5 h-5 w-5 shrink-0 text-[#F2A61D]" aria-hidden="true" />
-            <div>
-              <button
-                type="button"
-                onClick={() => navigate('/circle')}
-                className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
-              >
-                <span>Habits</span>
-                <ArrowRight
-                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </button>
-              <p className="text-xs text-[var(--text-muted)]">
-                Gentle strength % · miss a day without resetting, or freeze 1 day per week.
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setHabitTitle('');
-              setHabitTargetPerWeek('5');
-              setHabitGoalId(NO_GOAL_VALUE);
-              setHabitSheetOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add habit
-          </Button>
-        </div>
+      {!hasVisibleMoodOrFocus && (
+        <WaterWidget date={today} count={todayLog.water_count} targetGlasses={waterTarget} />
+      )}
 
-        {habitsQuery.isLoading ? (
-          <p className="py-4 text-sm text-[var(--text-muted)]">Loading habits…</p>
-        ) : habitsQuery.isError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--surface-muted)] p-4">
-            <p className="text-sm text-[var(--rose-text)]">Could not load habits.</p>
-            <Button variant="outline" size="sm" onClick={() => habitsQuery.refetch()}>
-              Retry
-            </Button>
-          </div>
-        ) : habits.length === 0 ? (
-          <div className="rounded-xl bg-[var(--surface-muted)] p-4">
-            <p className="text-sm font-medium text-[var(--text)]">
-              Start with one small daily anchor
-            </p>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Tap a starter habit below to create it in one tap, or add your own.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {STARTER_HABITS.map((starter) => (
-                <button
-                  key={starter}
-                  type="button"
-                  disabled={createHabit.isPending}
-                  onClick={() => handleAddStarterHabit(starter)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text)] hover:border-[#F2A61D] hover:bg-[#F2A61D]/15 cursor-pointer disabled:opacity-50"
-                >
-                  <Plus className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
-                  {starter}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <ul className="divide-y divide-[var(--border)]">
-            {habits.map((habit) => {
-              const linkedGoal = habit.goal_id ? goalsById.get(habit.goal_id) : null;
-              const isDone = habit.today_status === 'DONE';
-              const isFrozen = habit.today_status === 'FROZEN';
-              return (
-                <li
-                  key={habit.id}
-                  className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-[var(--text)]">
-                        {habit.title}
-                      </p>
-                      <GoalPill goal={linkedGoal} />
-                      <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text)]">
-                        {habit.strength_pct}% strength
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-3">
-                      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                        <div
-                          className="h-full rounded-full bg-[#2F9E74] transition-all duration-200"
-                          style={{ width: `${habit.strength_pct}%` }}
-                        />
-                      </div>
-                      <span className="text-xs tabular-nums text-[var(--text-muted)]">
-                        {habit.week_done_count}/{habit.target_per_week} this wk
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant={isDone ? 'leaf' : 'outline'}
-                      disabled={logHabit.isPending}
-                      onClick={(event) => handleToggleHabitDone(habit, event)}
-                      aria-pressed={isDone}
-                    >
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      {isDone ? 'Done' : 'Done'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={isFrozen ? 'secondary' : 'outline'}
-                      disabled={logHabit.isPending}
-                      onClick={() => handleToggleHabitFreeze(habit)}
-                      aria-pressed={isFrozen}
-                      className={
-                        isFrozen
-                          ? 'border-[#3B82D6]/50 bg-[#3B82D6]/15 text-[#1E569E] dark:text-[#93C5FD]'
-                          : ''
-                      }
-                    >
-                      <Snowflake className="h-4 w-4" aria-hidden="true" />
-                      {isFrozen ? 'Frozen' : 'Freeze'}
-                      <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--text-muted)]">
-                        {habit.week_freeze_used && !isFrozen ? '0/wk' : '1/wk'}
-                      </span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Delete habit "${habit.title}"`}
-                      disabled={deleteHabit.isPending}
-                      onClick={() => handleDeleteHabit(habit)}
-                    >
-                      <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
-                    </Button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {/* Vision Board & Ick List quick-jump cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section aria-label="Vision Board summary" className="flat-panel min-w-0 rounded-2xl p-5">
-          <div className="flex items-center justify-between gap-2">
-            <Link
-              to="/vision"
-              className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
-            >
-              <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
-              <span>Vision Board</span>
-              <ArrowRight
-                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-            <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
-              {visionItemCount} item{visionItemCount === 1 ? '' : 's'}
-            </span>
-          </div>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            {anchorQuote
-              ? `“${anchorQuote}”`
-              : 'Set your 2027 anchor quote, pin inspiration, and export a 365-dot lockscreen wallpaper.'}
-          </p>
-          <p className="mt-3 text-xs font-medium tabular-nums text-[var(--text-muted)]">
-            Mountain climb: {mountain.linkedDone} / {mountain.linkedTotal} linked tasks done (
-            {mountain.percent}%)
-          </p>
-        </section>
-
-        <section aria-label="Ick List summary" className="flat-panel min-w-0 rounded-2xl p-5">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/icks')}
-              className="group inline-flex min-h-11 items-center gap-2 text-left font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
-            >
-              <Ban className="h-5 w-5 text-[var(--rose-text)]" aria-hidden="true" />
-              <span>Ick List</span>
-              <ArrowRight
-                className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </button>
-            <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">
-              {activeIcks.length} active
-            </span>
-          </div>
-          {icksQuery.isLoading ? (
-            <p className="mt-2 text-sm text-[var(--text-muted)]">Loading icks…</p>
-          ) : icksQuery.isError ? (
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="text-sm text-[var(--rose-text)]">Could not load ick summary.</p>
-              <Button variant="outline" size="sm" onClick={() => icksQuery.refetch()}>
-                Retry
-              </Button>
-            </div>
-          ) : activeIcks.length === 0 ? (
-            <p className="mt-2 text-sm text-[var(--text-muted)]">
-              Name habits to drop, build counter-goals, and track rupees &amp; minutes saved in
-              2027.
-            </p>
-          ) : (
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-display text-2xl font-bold tabular-nums text-[var(--leaf-text)]">
-                {formatINR(savings2027.total_inr_saved)}
-              </p>
-              <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                {pledgedTodayCount}/{activeIcks.length} pledged today ·{' '}
-                {savings2027.clean_pledge_days} clean day
-                {savings2027.clean_pledge_days === 1 ? '' : 's'}
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Private Diary preview card */}
-      <section aria-label="Diary" className="flat-panel rounded-2xl p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            to="/diary"
-            className="group inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold text-[var(--text)] underline-offset-4 hover:underline"
-          >
-            <BookOpen className="h-4 w-4 text-[#F2A61D]" aria-hidden="true" />
-            <span>Diary</span>
-            <ArrowRight
-              className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          </Link>
-          <span className="text-xs font-medium text-[var(--text-muted)]">Private</span>
-        </div>
-        {diaryTodayQuery.isLoading ? (
-          <p className="mt-2 text-sm text-[var(--text-muted)]">Loading today’s note…</p>
-        ) : diaryTodayQuery.isError ? (
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <p className="text-sm text-[var(--rose-text)]">Could not load diary preview.</p>
-            <Button variant="outline" size="sm" onClick={() => diaryTodayQuery.refetch()}>
-              Retry
-            </Button>
-          </div>
-        ) : (
-          (() => {
-            const todayEntry = diaryTodayQuery.data?.pages?.[0]?.entries?.[0];
-            if (!todayEntry) {
-              return (
-                <p className="mt-2 text-sm text-[var(--text-muted)]">
-                  Capture a private reflection, mood, tags, or a photo for today.
-                </p>
-              );
-            }
-            return (
-              <div className="mt-2 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[var(--text)]">
-                    {todayEntry.title || 'Untitled entry'}
-                  </p>
-                  {todayEntry.content && (
-                    <p className="mt-0.5 line-clamp-2 text-sm text-[var(--text-muted)]">
-                      {todayEntry.content}
-                    </p>
-                  )}
-                </div>
-                {todayEntry.mood_emoji && (
-                  <span className="shrink-0 text-xl" aria-hidden="true">
-                    {todayEntry.mood_emoji}
-                  </span>
-                )}
-              </div>
-            );
-          })()
-        )}
-      </section>
-
-      {/* Compact Today Calendar with .ics export */}
-      <TodayCalendarCard today={today} />
-
-      {/* Spending snapshot */}
-      <SpendingWidget
-        month={month}
-        summary={summaryQuery.data}
-        budgets={budgetsQuery.data?.budgets || []}
-      />
+      {renderOrderedDashboardSections()}
 
       {/* Plan my day preview */}
       <ResponsiveSheet

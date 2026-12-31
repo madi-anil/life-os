@@ -33,6 +33,32 @@ export const DEFAULT_DIARY_PREFERENCES = Object.freeze({
   themePreset: 'dark_minimal',
   fontPreset: 'sans',
 });
+export const BACKGROUND_STYLES = ['fluid_water_mood', 'flexible_dark_glass', 'minimal_solid'];
+export const SURFACE_STYLES = ['glassy', 'crisp_solid'];
+export const MOTION_LEVELS = ['subtle', 'off', 'vivid'];
+export const DENSITY_MODES = ['comfortable', 'compact'];
+export const TODAY_CARDS = [
+  'Calendar',
+  'Mood',
+  'Focus',
+  'Tasks',
+  'Habits',
+  'Goals',
+  'Spending',
+  'Diary',
+  'Ick List',
+  'Vision',
+  'Important Days',
+];
+export const DEFAULT_TODAY_CARD_ORDER = Object.freeze([...TODAY_CARDS]);
+export const DEFAULT_VIEW_PREFERENCES = Object.freeze({
+  backgroundStyle: 'fluid_water_mood',
+  surfaceStyle: 'glassy',
+  motionLevel: 'subtle',
+  density: 'comfortable',
+  todayCardOrder: DEFAULT_TODAY_CARD_ORDER,
+  todayHiddenCards: Object.freeze([]),
+});
 export const DEFAULT_USER_PREFERENCES = Object.freeze({
   waterReminder: Object.freeze({
     enabled: false,
@@ -185,6 +211,83 @@ const hhmmStringSchema = z
   .string({ error: 'Time is required' })
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Use HH:MM format' });
 
+export function normalizeTodayCardOrder(order) {
+  if (!Array.isArray(order)) {
+    return [...DEFAULT_TODAY_CARD_ORDER];
+  }
+  const seen = new Set();
+  const valid = [];
+  for (const item of order) {
+    if (typeof item === 'string' && TODAY_CARDS.includes(item) && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  for (const card of DEFAULT_TODAY_CARD_ORDER) {
+    if (!seen.has(card)) {
+      seen.add(card);
+      valid.push(card);
+    }
+  }
+  return valid;
+}
+
+function normalizeTodayHiddenCards(hidden) {
+  if (!Array.isArray(hidden)) return [];
+  const seen = new Set();
+  const valid = [];
+  for (const item of hidden) {
+    if (typeof item === 'string' && TODAY_CARDS.includes(item) && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  return valid;
+}
+
+function normalizeMinimalSolidPrior(rawPrior) {
+  if (!rawPrior || typeof rawPrior !== 'object' || Array.isArray(rawPrior)) {
+    return null;
+  }
+  return {
+    backgroundStyle: BACKGROUND_STYLES.includes(rawPrior.backgroundStyle)
+      ? rawPrior.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle,
+    surfaceStyle: SURFACE_STYLES.includes(rawPrior.surfaceStyle)
+      ? rawPrior.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle,
+    motionLevel: MOTION_LEVELS.includes(rawPrior.motionLevel)
+      ? rawPrior.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel,
+    density: DENSITY_MODES.includes(rawPrior.density)
+      ? rawPrior.density
+      : DEFAULT_VIEW_PREFERENCES.density,
+  };
+}
+
+export function normalizeViewPreferences(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const normalized = {
+    backgroundStyle: BACKGROUND_STYLES.includes(src.backgroundStyle)
+      ? src.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle,
+    surfaceStyle: SURFACE_STYLES.includes(src.surfaceStyle)
+      ? src.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle,
+    motionLevel: MOTION_LEVELS.includes(src.motionLevel)
+      ? src.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel,
+    density: DENSITY_MODES.includes(src.density) ? src.density : DEFAULT_VIEW_PREFERENCES.density,
+    todayCardOrder: normalizeTodayCardOrder(src.todayCardOrder),
+    todayHiddenCards: normalizeTodayHiddenCards(src.todayHiddenCards),
+  };
+  const prior = normalizeMinimalSolidPrior(src.minimalSolidPrior);
+  if (prior) {
+    normalized.minimalSolidPrior = prior;
+  }
+  return normalized;
+}
+
 export function normalizeUserPreferences(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const w = src.waterReminder && typeof src.waterReminder === 'object' ? src.waterReminder : {};
@@ -244,6 +347,37 @@ export function normalizeUserPreferences(raw) {
     };
   }
 
+  if (src.backgroundStyle !== undefined) {
+    normalized.backgroundStyle = BACKGROUND_STYLES.includes(src.backgroundStyle)
+      ? src.backgroundStyle
+      : DEFAULT_VIEW_PREFERENCES.backgroundStyle;
+  }
+  if (src.surfaceStyle !== undefined) {
+    normalized.surfaceStyle = SURFACE_STYLES.includes(src.surfaceStyle)
+      ? src.surfaceStyle
+      : DEFAULT_VIEW_PREFERENCES.surfaceStyle;
+  }
+  if (src.motionLevel !== undefined) {
+    normalized.motionLevel = MOTION_LEVELS.includes(src.motionLevel)
+      ? src.motionLevel
+      : DEFAULT_VIEW_PREFERENCES.motionLevel;
+  }
+  if (src.density !== undefined) {
+    normalized.density = DENSITY_MODES.includes(src.density)
+      ? src.density
+      : DEFAULT_VIEW_PREFERENCES.density;
+  }
+  if (src.todayCardOrder !== undefined) {
+    normalized.todayCardOrder = normalizeTodayCardOrder(src.todayCardOrder);
+  }
+  if (src.todayHiddenCards !== undefined) {
+    normalized.todayHiddenCards = normalizeTodayHiddenCards(src.todayHiddenCards);
+  }
+  const prior = normalizeMinimalSolidPrior(src.minimalSolidPrior);
+  if (prior) {
+    normalized.minimalSolidPrior = prior;
+  }
+
   return normalized;
 }
 
@@ -274,9 +408,37 @@ export const userPreferencesUpdateSchema = z
         fontPreset: z.enum(DIARY_FONTS, { error: 'Invalid diary font preset' }).optional(),
       })
       .optional(),
+    backgroundStyle: z.enum(BACKGROUND_STYLES, { error: 'Invalid background style' }).optional(),
+    surfaceStyle: z.enum(SURFACE_STYLES, { error: 'Invalid surface style' }).optional(),
+    motionLevel: z.enum(MOTION_LEVELS, { error: 'Invalid motion level' }).optional(),
+    density: z.enum(DENSITY_MODES, { error: 'Invalid density mode' }).optional(),
+    todayCardOrder: z.array(z.string()).max(50).optional(),
+    todayHiddenCards: z
+      .array(z.enum(TODAY_CARDS, { error: 'Invalid card name' }))
+      .max(TODAY_CARDS.length)
+      .optional(),
+    minimalSolidPrior: z
+      .object({
+        backgroundStyle: z.enum(BACKGROUND_STYLES).optional(),
+        surfaceStyle: z.enum(SURFACE_STYLES).optional(),
+        motionLevel: z.enum(MOTION_LEVELS).optional(),
+        density: z.enum(DENSITY_MODES).optional(),
+      })
+      .nullable()
+      .optional(),
   })
   .refine(
-    (d) => d.waterReminder !== undefined || d.bathReminder !== undefined || d.diary !== undefined,
+    (d) =>
+      d.waterReminder !== undefined ||
+      d.bathReminder !== undefined ||
+      d.diary !== undefined ||
+      d.backgroundStyle !== undefined ||
+      d.surfaceStyle !== undefined ||
+      d.motionLevel !== undefined ||
+      d.density !== undefined ||
+      d.todayCardOrder !== undefined ||
+      d.todayHiddenCards !== undefined ||
+      d.minimalSolidPrior !== undefined,
     {
       error: 'Provide at least one preference to update',
     },
@@ -916,7 +1078,10 @@ export const visionCoachSchema = z
     template_id: z.string().trim().max(80).optional().default('editorial-clean'),
     template_name: z.string().trim().max(60).optional().default(''),
     mood: z.string().trim().max(200).optional().default(''),
-    areas: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) })).max(6).optional(),
+    areas: z
+      .array(z.object({ id: z.string().optional(), name: z.string().min(1).max(50) }))
+      .max(6)
+      .optional(),
     palette: z.record(z.string(), z.string().max(32)).optional(),
     has_reference_photo: z.boolean().optional().default(false),
     north_star: visionNorthStarSchemaObj.optional(),
@@ -959,7 +1124,10 @@ export const visionScenePromptSchema = z.object({
   goal: z.string().trim().min(1).max(240),
   answers: z.record(z.string(), z.string().max(500)).optional().default({}),
   style_line: z.string().trim().max(240).optional().default(''),
-  view_mode: z.enum(['from-behind', 'environment', 'reference-photo']).optional().default('from-behind'),
+  view_mode: z
+    .enum(['from-behind', 'environment', 'reference-photo'])
+    .optional()
+    .default('from-behind'),
   has_reference_photo: z.boolean().optional().default(false),
   palette: z.record(z.string(), z.string().max(32)).optional(),
 });
@@ -984,7 +1152,10 @@ const workspaceFormFieldSchema = z.object({
     .trim()
     .min(1, { error: 'Field label is required' })
     .max(80, { error: 'Field label must be 80 characters or fewer' }),
-  value: z.string().max(1000, { error: 'Field value must be 1000 characters or fewer' }).default(''),
+  value: z
+    .string()
+    .max(1000, { error: 'Field value must be 1000 characters or fewer' })
+    .default(''),
 });
 
 const workspaceFormRecordSchema = z
@@ -1005,7 +1176,11 @@ export const workspaceEventCreateSchema = z.object({
     .max(200, { error: 'Title must be 200 characters or fewer' }),
   event_date: dateStringSchema,
   all_day: z.boolean().default(true),
-  notes: z.string().trim().max(2000, { error: 'Notes must be 2000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(2000, { error: 'Notes must be 2000 characters or fewer' })
+    .default(''),
 });
 
 export const workspaceContactCreateSchema = z.object({
@@ -1028,7 +1203,11 @@ export const workspaceContactCreateSchema = z.object({
     .trim()
     .max(80, { error: 'Relation must be 80 characters or fewer' })
     .default(''),
-  notes: z.string().trim().max(1000, { error: 'Notes must be 1000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(1000, { error: 'Notes must be 1000 characters or fewer' })
+    .default(''),
 });
 
 export const workspaceFormCreateSchema = z.object({
@@ -1045,7 +1224,11 @@ export const workspaceFormCreateSchema = z.object({
   fields: z
     .union([z.array(workspaceFormFieldSchema).max(30), workspaceFormRecordSchema])
     .default([]),
-  notes: z.string().trim().max(4000, { error: 'Notes must be 4000 characters or fewer' }).default(''),
+  notes: z
+    .string()
+    .trim()
+    .max(4000, { error: 'Notes must be 4000 characters or fewer' })
+    .default(''),
 });
 
 // Stage 2: 2027 Weighted Habit Scorecard schemas
@@ -1121,10 +1304,18 @@ const trackerMonthlyHabitOverrideSchema = z.object({
 
 export const trackerConfigUpdateSchema = z
   .object({
-    mind: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    body: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    career: z.object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() }).optional(),
-    ai: z.object({ habits: z.array(trackerMonthlyHabitOverrideSchema).max(10).optional() }).optional(),
+    mind: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    body: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    career: z
+      .object({ habits: z.array(trackerWeeklyHabitOverrideSchema).max(10).optional() })
+      .optional(),
+    ai: z
+      .object({ habits: z.array(trackerMonthlyHabitOverrideSchema).max(10).optional() })
+      .optional(),
   })
   .refine(
     (d) =>
@@ -1308,11 +1499,7 @@ export const importantDayCreateSchema = z.object({
   category: z
     .enum(IMPORTANT_DAY_CATEGORIES, { error: 'Select a valid category' })
     .default('personal'),
-  note: z
-    .string()
-    .trim()
-    .max(500, { error: 'Note must be 500 characters or fewer' })
-    .default(''),
+  note: z.string().trim().max(500, { error: 'Note must be 500 characters or fewer' }).default(''),
   custom_nudge: z
     .string()
     .trim()

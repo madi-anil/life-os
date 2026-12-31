@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { CloudUpload, RefreshCw, WifiOff } from 'lucide-react';
@@ -9,6 +9,7 @@ import { ReminderManager } from './ReminderManager.jsx';
 import { AlarmWatcher } from './AlarmWatcher.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
 import { VibeFeed } from './VibeFeed.jsx';
+import { emitMood } from '../lib/moodSignal.js';
 import { subscribeSlowServer } from '../api/client.js';
 import {
   flushOutbox,
@@ -21,8 +22,24 @@ export function AppShell({ user }) {
   const [slowServer, setSlowServer] = useState(false);
   const [offlineStatus, setOfflineStatus] = useState(getOfflineStatus);
   const location = useLocation();
+  const mainRef = useRef(null);
 
   useEffect(() => subscribeSlowServer(setSlowServer), []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      emitMood(null);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     const cleanupSync = initOfflineSync();
@@ -37,7 +54,7 @@ export function AppShell({ user }) {
   const pendingLabel = `${offlineStatus.pendingCount} change${offlineStatus.pendingCount === 1 ? '' : 's'}`;
 
   return (
-    <div className="flex min-h-screen w-full bg-[var(--bg)] text-[var(--text)]">
+    <div className="relative flex min-h-dvh w-full overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:h-dvh lg:overflow-hidden">
       <Nav user={user} />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -95,7 +112,10 @@ export function AppShell({ user }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:pt-[max(1.75rem,env(safe-area-inset-top))]">
+        <main
+          ref={mainRef}
+          className="min-h-0 w-full flex-1 lg:overflow-y-auto lg:overscroll-contain pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:pt-[max(1.75rem,env(safe-area-inset-top))]"
+        >
           <ReminderManager />
           <AlarmWatcher />
           <CarryOverFlashcard user={user} />

@@ -203,7 +203,7 @@ export function PlannerTab({ user, items = [], outfits = [] }) {
   return (
     <div className="space-y-5">
       {/* 7-Day Rolling Strip */}
-      <Card className="p-3 sm:p-4">
+      <Card className="frosted-card p-3 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-semibold text-[var(--text)]">
             7-Day Outfit Planner
@@ -261,7 +261,7 @@ export function PlannerTab({ user, items = [], outfits = [] }) {
       </Card>
 
       {/* Active Day Editor */}
-      <Card className="p-4 sm:p-5 space-y-4">
+      <Card className="frosted-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-lg font-semibold text-[var(--text)]">

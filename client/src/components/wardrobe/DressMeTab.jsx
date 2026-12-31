@@ -189,7 +189,9 @@ export function DressMeTab({
 
   const studioSlots = useMemo(() => buildStudioSlots(shuffleResult), [shuffleResult]);
   const currentItemIds = useMemo(
-    () => [...new Set((shuffleResult?.items || []).map((i) => Number(i.id)).filter(Number.isFinite))],
+    () => [
+      ...new Set((shuffleResult?.items || []).map((i) => Number(i.id)).filter(Number.isFinite)),
+    ],
     [shuffleResult],
   );
 
@@ -288,7 +290,11 @@ export function DressMeTab({
     }
   }
 
-  async function handlePlanForToday({ outfitId = null, itemIds = [], weatherTag = stylistWeather }) {
+  async function handlePlanForToday({
+    outfitId = null,
+    itemIds = [],
+    weatherTag = stylistWeather,
+  }) {
     const today = todayInTz(new Date(), 'Asia/Kolkata');
     try {
       await upsertPlan.mutateAsync({
@@ -337,7 +343,7 @@ export function DressMeTab({
   return (
     <div className="space-y-6">
       {/* Dice Shuffle Studio */}
-      <Card className="p-4 sm:p-5 space-y-4">
+      <Card className="frosted-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="font-display text-xl font-semibold text-[var(--text)]">
@@ -445,7 +451,9 @@ export function DressMeTab({
                     </div>
                     <button
                       type="button"
-                      aria-label={extraLocked ? `Unlock ${slot.extra.name}` : `Lock ${slot.extra.name}`}
+                      aria-label={
+                        extraLocked ? `Unlock ${slot.extra.name}` : `Lock ${slot.extra.name}`
+                      }
                       aria-pressed={extraLocked}
                       onClick={() => toggleLock(slot.extra.id)}
                       className={cn(
@@ -478,11 +486,7 @@ export function DressMeTab({
             variant="secondary"
             disabled={currentItemIds.length === 0}
             onClick={() =>
-              openSaveLook(
-                currentItemIds,
-                '',
-                occasionFilter === 'any' ? 'casual' : occasionFilter,
-              )
+              openSaveLook(currentItemIds, '', occasionFilter === 'any' ? 'casual' : occasionFilter)
             }
           >
             <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
@@ -507,12 +511,10 @@ export function DressMeTab({
       </Card>
 
       {/* Smart Stylist */}
-      <Card className="p-4 sm:p-5 space-y-4">
+      <Card className="frosted-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-xl font-semibold text-[var(--text)]">
-              Smart Stylist
-            </h2>
+            <h2 className="font-display text-xl font-semibold text-[var(--text)]">Smart Stylist</h2>
             <p className="text-xs text-[var(--text-muted)]">
               Curates 2 outfits strictly from the pieces you already own.
             </p>
