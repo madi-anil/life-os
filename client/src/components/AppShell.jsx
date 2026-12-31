@@ -9,6 +9,7 @@ import { ReminderManager } from './ReminderManager.jsx';
 import { AlarmWatcher } from './AlarmWatcher.jsx';
 import { TourOverlay } from './TourOverlay.jsx';
 import { VibeFeed } from './VibeFeed.jsx';
+import { AmbientBackdrop } from './effects/AmbientBackdrop.jsx';
 import { emitMood } from '../lib/moodSignal.js';
 import { subscribeSlowServer } from '../api/client.js';
 import {
@@ -55,9 +56,10 @@ export function AppShell({ user }) {
 
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:h-dvh lg:overflow-hidden">
+      <AmbientBackdrop />
       <Nav user={user} />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         {slowServer && (
           <div
             role="status"
@@ -119,7 +121,6 @@ export function AppShell({ user }) {
           <ReminderManager />
           <AlarmWatcher />
           <CarryOverFlashcard user={user} />
-          <TourOverlay />
           <QuickCaptureBar />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -135,6 +136,7 @@ export function AppShell({ user }) {
         </main>
       </div>
 
+      <TourOverlay user={user} />
       <VibeFeed user={user} />
     </div>
   );
