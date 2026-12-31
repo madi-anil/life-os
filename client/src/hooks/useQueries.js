@@ -405,6 +405,19 @@ export function useCreateExpense() {
   });
 }
 
+export function useImportExpenses() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api.post('/api/expenses/import', payload),
+    onSuccess(data, variables) {
+      if (!variables?.dryRun && data?.dryRun !== true) {
+        qc.invalidateQueries({ queryKey: ['expenses'] });
+        qc.invalidateQueries({ queryKey: ['expense-summary'] });
+      }
+    },
+  });
+}
+
 export function useDeleteExpense() {
   const qc = useQueryClient();
   return useMutation({

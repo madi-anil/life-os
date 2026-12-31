@@ -1,20 +1,29 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
   DEFAULT_TIMEZONE,
+  EXPENSE_CATEGORIES,
+  EXPENSE_ENTRY_TYPES,
+  PAYMENT_METHODS,
   addDaysToDateString,
+  amountSchema,
   expenseAskSchema,
   expenseCreateSchema,
+  expenseImportRequestSchema,
   expenseQuerySchema,
   expenseSummaryQuerySchema,
+  inferExpenseCategory,
   isFutureDateInTz,
+  isValidDateString,
   isoWeekBoundsInTz,
   monthDateBounds,
   monthInTz,
   todayInTz,
   uuidSchema,
 } from '@life-os/shared';
+import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
-import { expenseSummaryCacheKey, getBudgetVersion } from '../services/cache.js';
+import { bumpBudgetVersion, expenseSummaryCacheKey, getBudgetVersion } from '../services/cache.js';
 import { getExpenseSummary } from '../services/expenseSummary.js';
 
 const GEMINI_TIMEOUT_MS = 8000;
@@ -102,6 +111,44 @@ function handleDedupeError(err) {
     throw new AppError(409, 'This transaction was already logged (duplicate reference)');
   }
   throw err;
+}
+
+function normalizeImportPaymentMethod(rawMethod) {
+  const token = String(rawMethod || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+  if (PAYMENT_METHODS.includes(token)) return token;
+  if (token === 'debit_card' || token === 'credit_card') return 'card';
+  if (token === 'neft' || token === 'imps' || token === 'rtgs') return 'bank_transfer';
+  return 'bank_transfer';
+}
+
+function normalizeImportTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const seen = new Set();
+  const tags = [];
+  for (const item of rawTags) {
+    const cleaned = String(item || '')
+      .trim()
+      .replace(/^#+/, '')
+      .toLowerCase()
+      .slice(0, 32);
+    if (cleaned && !seen.has(cleaned) && tags.length < 10) {
+      seen.add(cleaned);
+      tags.push(cleaned);
+    }
+  }
+  return tags;
+}
+
+function normalizeImportCategory(rawCategory, title, merchant, tags) {
+  const candidate = typeof rawCategory === 'string' ? rawCategory.trim() : '';
+  if (candidate) {
+    const matched = EXPENSE_CATEGORIES.find((c) => c.toLowerCase() === candidate.toLowerCase());
+    if (matched) return matched;
+  }
+  return inferExpenseCategory(`${title} ${merchant || ''}`, tags);
 }
 
 function encodeCursor(spentOn, createdAt, id) {
@@ -548,6 +595,238 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
     );
 
     return res.status(201).json({ expense: formatExpense(row) });
+  });
+
+  router.post('/import', async (req, res) => {
+    const body = validate(expenseImportRequestSchema, req.body);
+    const now = new Date();
+
+    const invalidRows = [];
+    const duplicateRows = [];
+    const validCandidates = [];
+    const occurrenceCounts = new Map();
+    const batchSeenHashes = new Set();
+
+    for (let index = 0; index < body.transactions.length; index += 1) {
+      const raw = body.transactions[index];
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        invalidRows.push({
+          index,
+          reason: 'Transaction must be an object',
+          title: null,
+        });
+        continue;
+      }
+
+      const rawMerchant =
+        raw.merchant === null || raw.merchant === undefined ? '' : String(raw.merchant).trim();
+      const merchant = rawMerchant ? rawMerchant.slice(0, 120) : null;
+      const rawTitle =
+        raw.title === null || raw.title === undefined ? '' : String(raw.title).trim();
+      const title = (rawTitle || rawMerchant || '').slice(0, 160);
+      const previewTitle = title || null;
+
+      if (!title) {
+        invalidRows.push({
+          index,
+          reason: 'Title is required',
+          title: null,
+        });
+        continue;
+      }
+
+      const amountRes = amountSchema.safeParse(raw.amount);
+      if (!amountRes.success) {
+        invalidRows.push({
+          index,
+          reason: amountRes.error?.issues?.[0]?.message || 'Invalid amount',
+          title: previewTitle,
+        });
+        continue;
+      }
+      const amount = amountRes.data;
+
+      const spentOn = typeof raw.spent_on === 'string' ? raw.spent_on.trim() : '';
+      if (!isValidDateString(spentOn)) {
+        invalidRows.push({
+          index,
+          reason: 'Invalid spent_on date (use YYYY-MM-DD)',
+          title: previewTitle,
+        });
+        continue;
+      }
+      if (isFutureDateInTz(spentOn, now, timeZone)) {
+        invalidRows.push({
+          index,
+          reason: 'spent_on cannot be in the future',
+          title: previewTitle,
+        });
+        continue;
+      }
+
+      const rawEntryType =
+        typeof raw.entry_type === 'string' ? raw.entry_type.trim().toLowerCase() : '';
+      const entry_type = EXPENSE_ENTRY_TYPES.includes(rawEntryType) ? rawEntryType : 'expense';
+      const payment_method = normalizeImportPaymentMethod(raw.payment_method);
+      const tags = normalizeImportTags(raw.tags);
+      const category = normalizeImportCategory(raw.category, title, merchant, tags);
+
+      const paise = Math.round(amount * 100);
+      const normalizedMerchant = String(merchant || title)
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+      const rawRef = String(raw.ref || raw.utr || raw.reference || '').trim();
+
+      let refPart;
+      if (rawRef) {
+        refPart = `ref:${rawRef.toLowerCase()}`;
+      } else {
+        const occKey = `${spentOn}|${paise}|${normalizedMerchant}|${entry_type}`;
+        const count = (occurrenceCounts.get(occKey) || 0) + 1;
+        occurrenceCounts.set(occKey, count);
+        refPart = `seq:${count}`;
+      }
+
+      const dedupe_hash = crypto
+        .createHash('sha256')
+        .update(`${req.user.id}|${spentOn}|${paise}|${normalizedMerchant}|${refPart}`)
+        .digest('hex');
+
+      const normalizedRow = {
+        index,
+        title,
+        amount,
+        category,
+        spent_on: spentOn,
+        entry_type,
+        merchant,
+        payment_method,
+        tags,
+        source: 'import',
+        dedupe_hash,
+        ...(rawRef ? { ref: rawRef.slice(0, 64) } : {}),
+      };
+
+      if (batchSeenHashes.has(dedupe_hash)) {
+        duplicateRows.push({ ...normalizedRow, reason: 'Duplicate within batch' });
+        continue;
+      }
+      batchSeenHashes.add(dedupe_hash);
+      validCandidates.push(normalizedRow);
+    }
+
+    const existingSet = new Set();
+    if (validCandidates.length > 0) {
+      const candidateHashes = validCandidates.map((r) => r.dedupe_hash);
+      const existingRes = await pool.query(
+        `SELECT dedupe_hash
+         FROM expenses
+         WHERE user_id = $1
+           AND dedupe_hash = ANY($2::text[])`,
+        [req.user.id, candidateHashes],
+      );
+      for (const row of existingRes.rows) {
+        existingSet.add(row.dedupe_hash);
+      }
+    }
+
+    const newRows = [];
+    for (const row of validCandidates) {
+      if (existingSet.has(row.dedupe_hash)) {
+        duplicateRows.push({ ...row, reason: 'Already imported' });
+      } else {
+        newRows.push(row);
+      }
+    }
+
+    if (body.dryRun) {
+      return res.json({
+        dryRun: true,
+        totalRows: body.transactions.length,
+        newCount: newRows.length,
+        duplicateCount: duplicateRows.length,
+        invalidCount: invalidRows.length,
+        insertedCount: 0,
+        skippedDuplicateCount: duplicateRows.length,
+        newRows,
+        duplicateRows,
+        invalidRows,
+        inserted: [],
+      });
+    }
+
+    const inserted = [];
+    const skippedByDb = [];
+
+    if (newRows.length > 0) {
+      await withTransaction(pool, async (client) => {
+        for (const row of newRows) {
+          const { rows: insRows } = await client.query(
+            `INSERT INTO expenses (
+               user_id, title, amount, category, spent_on,
+               entry_type, merchant, payment_method, tags, source, dedupe_hash
+             )
+             VALUES ($1, $2, $3::numeric, $4, $5::date, $6, $7, $8, $9::text[], $10, $11)
+             ON CONFLICT (user_id, dedupe_hash) WHERE dedupe_hash IS NOT NULL DO NOTHING
+             RETURNING ${EXPENSE_COLS}`,
+            [
+              req.user.id,
+              row.title,
+              row.amount.toFixed(2),
+              row.category,
+              row.spent_on,
+              row.entry_type,
+              row.merchant,
+              row.payment_method,
+              row.tags,
+              'import',
+              row.dedupe_hash,
+            ],
+          );
+          if (insRows[0]) {
+            inserted.push(formatExpense(insRows[0]));
+          } else {
+            skippedByDb.push({ ...row, reason: 'Already imported' });
+          }
+        }
+      });
+    }
+
+    if (inserted.length > 0) {
+      const prevBudgetVer = await getBudgetVersion(cache, req.user.id);
+      await bumpBudgetVersion(cache, req.user.id);
+      const touchedMonths = new Set([monthInTz(now, timeZone)]);
+      for (const exp of inserted) {
+        const m = exp.spent_on.slice(0, 7);
+        touchedMonths.add(m);
+        touchedMonths.add(getNextMonth(m));
+      }
+      const keysToDelete = [];
+      for (const m of touchedMonths) {
+        keysToDelete.push(expenseSummaryCacheKey(req.user.id, m, prevBudgetVer));
+      }
+      if (keysToDelete.length > 0) {
+        await cache.del(...keysToDelete);
+      }
+    }
+
+    const allDuplicates =
+      skippedByDb.length > 0 ? [...duplicateRows, ...skippedByDb] : duplicateRows;
+
+    return res.status(inserted.length > 0 ? 201 : 200).json({
+      dryRun: false,
+      totalRows: body.transactions.length,
+      newCount: newRows.length,
+      duplicateCount: duplicateRows.length,
+      invalidCount: invalidRows.length,
+      insertedCount: inserted.length,
+      skippedDuplicateCount: duplicateRows.length + skippedByDb.length,
+      newRows,
+      duplicateRows: allDuplicates,
+      invalidRows,
+      inserted,
+    });
   });
 
   router.delete('/:id', async (req, res) => {

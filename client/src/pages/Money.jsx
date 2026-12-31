@@ -18,6 +18,7 @@ import {
   Tag,
   Trash2,
   TrendingUp,
+  Upload,
   Users,
   Wallet,
   X,
@@ -61,6 +62,7 @@ import AskMoneyCard from '../components/money/AskMoneyCard.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
 import SmartCaptureBar from '../components/money/SmartCaptureBar.jsx';
 import SplitMoneyTab from '../components/money/SplitMoneyTab.jsx';
+import StatementImportSheet from '../components/money/StatementImportSheet.jsx';
 import WeeklyMoneyWrapped from '../components/money/WeeklyMoneyWrapped.jsx';
 import { EXPENSE_CATEGORY_COLORS } from '../lib/constants.js';
 import { formatINR, formatMonthLabel, formatReadableDate, newUuid } from '../lib/utils.js';
@@ -201,6 +203,7 @@ export default function Money() {
   const [addOpen, setAddOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [billsOpen, setBillsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [draftId, setDraftId] = useState(newUuid);
   const [title, setTitle] = useState('');
@@ -552,6 +555,10 @@ export default function Money() {
         </div>
         {activeTab === 'ledger' && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Import
+            </Button>
             <Button variant="outline" onClick={openBillsManager}>
               <Repeat className="h-4 w-4" aria-hidden="true" />
               Recurring bills
@@ -1563,6 +1570,8 @@ export default function Money() {
           )}
         </div>
       </ResponsiveSheet>
+
+      <StatementImportSheet open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );
 }

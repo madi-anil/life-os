@@ -95,12 +95,19 @@ export function createApp({
   app.use(cookieParser());
   const defaultJsonParser = express.json({ limit: config.maxBodyBytes });
   const scanJsonParser = express.json({ limit: '512kb' });
+  const importJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
     if (
       req.method === 'POST' &&
       (req.path === '/api/wardrobe/scan-photo' || req.path === '/api/money/scan')
     ) {
       return scanJsonParser(req, res, next);
+    }
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/expenses/import' || req.path === '/api/money/scan-statement')
+    ) {
+      return importJsonParser(req, res, next);
     }
     return defaultJsonParser(req, res, next);
   });

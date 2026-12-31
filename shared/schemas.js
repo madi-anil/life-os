@@ -20,6 +20,7 @@ export const EXPENSE_SOURCES = [
   'recurring',
   'share_target',
 ];
+export const IMPORT_SOURCES = ['csv', 'ofx', 'xlsx', 'pdf', 'statement'];
 export const MOOD_PIXELS = ['peak_great', 'great', 'good', 'okay', 'low', 'rough'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 export const USER_ROLES = ['admin', 'member'];
@@ -869,6 +870,32 @@ export const moneyScanSchema = z.object({
     .string()
     .trim()
     .max(200, { error: 'Hint must be 200 characters or fewer' })
+    .optional()
+    .default(''),
+});
+
+export const expenseImportRequestSchema = z.object({
+  dryRun: z.boolean().optional().default(false),
+  source: z.enum(IMPORT_SOURCES, { error: 'Invalid import source' }).optional().default('csv'),
+  transactions: z
+    .array(z.unknown(), { error: 'Transactions list is required' })
+    .min(1, { error: 'Provide at least one transaction to import' })
+    .max(1000, { error: 'Import at most 1000 transactions per batch' }),
+});
+
+export const moneyScanStatementSchema = z.object({
+  imageDataUrl: z
+    .string({ error: 'Statement image data is required' })
+    .trim()
+    .min(22, { error: 'Invalid statement image data' })
+    .max(700000, { error: 'Statement image must be 700,000 characters or fewer' })
+    .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/, {
+      error: 'Use a compressed JPEG, PNG, or WebP base64 image data URL',
+    }),
+  hint: z
+    .string()
+    .trim()
+    .max(160, { error: 'Hint must be 160 characters or fewer' })
     .optional()
     .default(''),
 });
