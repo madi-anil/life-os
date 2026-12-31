@@ -16,6 +16,9 @@ function escapeLikePattern(text) {
   return String(text).replace(/[\\%_]/g, '\\$&');
 }
 
+const EXPENSE_COLS =
+  'id, title, amount::text AS amount, category, spent_on, entry_type, merchant, payment_method, tags, source, dedupe_hash, created_at';
+
 function formatExpense(row) {
   return {
     id: row.id,
@@ -23,8 +26,21 @@ function formatExpense(row) {
     amount: Number(row.amount),
     category: row.category,
     spent_on: row.spent_on,
+    entry_type: row.entry_type || 'expense',
+    merchant: row.merchant ?? null,
+    payment_method: row.payment_method || 'upi',
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    source: row.source || 'manual',
+    dedupe_hash: row.dedupe_hash ?? null,
     created_at: row.created_at,
   };
+}
+
+function handleDedupeError(err) {
+  if (err?.code === '23505' && (!err.constraint || err.constraint === 'expenses_user_dedupe_idx')) {
+    throw new AppError(409, 'This transaction was already logged (duplicate reference)');
+  }
+  throw err;
 }
 
 function encodeCursor(spentOn, createdAt, id) {
@@ -83,7 +99,9 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
     let idx = 4;
 
     if (query.q) {
-      conditions.push(`(title ILIKE $${idx} ESCAPE '\\' OR category ILIKE $${idx} ESCAPE '\\')`);
+      conditions.push(
+        `(title ILIKE $${idx} ESCAPE '\\' OR category ILIKE $${idx} ESCAPE '\\' OR COALESCE(merchant, '') ILIKE $${idx} ESCAPE '\\')`,
+      );
       values.push(`%${escapeLikePattern(query.q)}%`);
       idx += 1;
     }
@@ -101,7 +119,7 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
 
     values.push(query.limit + 1);
     const { rows } = await pool.query(
-      `SELECT id, title, amount::text AS amount, category, spent_on, created_at
+      `SELECT ${EXPENSE_COLS}
        FROM expenses
        WHERE ${conditions.join(' AND ')}
        ORDER BY spent_on DESC, created_at DESC, id DESC
@@ -129,30 +147,65 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
     }
 
     let row;
-    if (body.id) {
-      await pool.query(
-        `INSERT INTO expenses (id, user_id, title, amount, category, spent_on)
-         VALUES ($1, $2, $3, $4::numeric, $5, $6::date)
-         ON CONFLICT (id) DO NOTHING`,
-        [body.id, req.user.id, body.title, body.amount.toFixed(2), body.category, body.spent_on],
-      );
-      const found = await pool.query(
-        `SELECT id, title, amount::text AS amount, category, spent_on, created_at
-         FROM expenses WHERE id = $1 AND user_id = $2`,
-        [body.id, req.user.id],
-      );
-      if (!found.rows[0]) {
-        throw new AppError(404, 'Expense not found');
+    try {
+      if (body.id) {
+        await pool.query(
+          `INSERT INTO expenses (
+             id, user_id, title, amount, category, spent_on,
+             entry_type, merchant, payment_method, tags, source, dedupe_hash
+           )
+           VALUES ($1, $2, $3, $4::numeric, $5, $6::date, $7, $8, $9, $10::text[], $11, $12)
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            body.id,
+            req.user.id,
+            body.title,
+            body.amount.toFixed(2),
+            body.category,
+            body.spent_on,
+            body.entry_type,
+            body.merchant,
+            body.payment_method,
+            body.tags,
+            body.source,
+            body.dedupe_hash,
+          ],
+        );
+        const found = await pool.query(
+          `SELECT ${EXPENSE_COLS}
+           FROM expenses WHERE id = $1 AND user_id = $2`,
+          [body.id, req.user.id],
+        );
+        if (!found.rows[0]) {
+          throw new AppError(404, 'Expense not found');
+        }
+        row = found.rows[0];
+      } else {
+        const inserted = await pool.query(
+          `INSERT INTO expenses (
+             user_id, title, amount, category, spent_on,
+             entry_type, merchant, payment_method, tags, source, dedupe_hash
+           )
+           VALUES ($1, $2, $3::numeric, $4, $5::date, $6, $7, $8, $9::text[], $10, $11)
+           RETURNING ${EXPENSE_COLS}`,
+          [
+            req.user.id,
+            body.title,
+            body.amount.toFixed(2),
+            body.category,
+            body.spent_on,
+            body.entry_type,
+            body.merchant,
+            body.payment_method,
+            body.tags,
+            body.source,
+            body.dedupe_hash,
+          ],
+        );
+        row = inserted.rows[0];
       }
-      row = found.rows[0];
-    } else {
-      const inserted = await pool.query(
-        `INSERT INTO expenses (user_id, title, amount, category, spent_on)
-         VALUES ($1, $2, $3::numeric, $4, $5::date)
-         RETURNING id, title, amount::text AS amount, category, spent_on, created_at`,
-        [req.user.id, body.title, body.amount.toFixed(2), body.category, body.spent_on],
-      );
-      row = inserted.rows[0];
+    } catch (err) {
+      handleDedupeError(err);
     }
 
     const month = row.spent_on.slice(0, 7);

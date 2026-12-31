@@ -21,6 +21,7 @@ import { createVisionRouter } from './routes/vision.js';
 import { createDiaryRouter } from './routes/diary.js';
 import { createTasksRouter } from './routes/tasks.js';
 import { createExpensesRouter } from './routes/expenses.js';
+import { createMoneyRouter } from './routes/money.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createRecurringBillsRouter } from './routes/recurringBills.js';
 import { createCircleRouter } from './routes/circle.js';
@@ -92,10 +93,13 @@ export function createApp({
   app.use(createHttpLogger(logger));
   app.use(cookieParser());
   const defaultJsonParser = express.json({ limit: config.maxBodyBytes });
-  const wardrobeScanJsonParser = express.json({ limit: '512kb' });
+  const scanJsonParser = express.json({ limit: '512kb' });
   app.use((req, res, next) => {
-    if (req.method === 'POST' && req.path === '/api/wardrobe/scan-photo') {
-      return wardrobeScanJsonParser(req, res, next);
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/wardrobe/scan-photo' || req.path === '/api/money/scan')
+    ) {
+      return scanJsonParser(req, res, next);
     }
     return defaultJsonParser(req, res, next);
   });
@@ -203,6 +207,11 @@ export function createApp({
     '/expenses',
     ...protectedMiddlewares,
     createExpensesRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/money',
+    ...protectedMiddlewares,
+    createMoneyRouter({ config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/budgets',

@@ -24,6 +24,7 @@ export async function getExpenseSummary(pool, userId, month) {
               COUNT(*)::int AS count
        FROM expenses
        WHERE user_id = $1
+         AND entry_type = 'expense'
          AND spent_on >= $2::date
          AND spent_on <= $3::date
        GROUP BY category

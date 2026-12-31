@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../api/client.js';
 import { clearUserOfflineData } from '../lib/offlineDb.js';
+import { clearShareTargetBlobs } from '../lib/shareTargetDb.js';
 import { SEEN_TOUR_VERSION_KEY, WELCOME_DISMISSED_KEY } from '../lib/tour.js';
 import { clearLocalViewPrefs } from '../lib/viewPrefs.js';
 import { clearUserWardrobePhotos } from '../lib/wardrobeMediaDb.js';
@@ -56,7 +57,11 @@ export function useLogout() {
       const prevUserId = qc.getQueryData(AUTH_KEY)?.id;
       await qc.cancelQueries();
       try {
-        await Promise.allSettled([clearUserOfflineData(), clearUserWardrobePhotos(prevUserId)]);
+        await Promise.allSettled([
+          clearUserOfflineData(),
+          clearUserWardrobePhotos(prevUserId),
+          clearShareTargetBlobs(),
+        ]);
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem('lifeos_vibe_prefs');
           localStorage.removeItem(WELCOME_DISMISSED_KEY);
@@ -71,6 +76,8 @@ export function useLogout() {
               key.startsWith('life-os-important') ||
               key.startsWith('life-os-nav') ||
               key.startsWith('life-os-view') ||
+              key.startsWith('life-os-statement') ||
+              key.startsWith('lifeos_statement_draft') ||
               key.startsWith('lifeos_') ||
               key.startsWith('life_os_')
             ) {

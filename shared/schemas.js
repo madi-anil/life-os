@@ -8,6 +8,17 @@ z.config({ jitless: true });
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const ENERGY_LEVELS = ['high', 'medium', 'low'];
 export const EXPENSE_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];
+export const EXPENSE_ENTRY_TYPES = ['expense', 'income'];
+export const PAYMENT_METHODS = ['upi', 'card', 'cash', 'bank_transfer', 'other'];
+export const EXPENSE_SOURCES = [
+  'manual',
+  'voice',
+  'ocr',
+  'sms',
+  'import',
+  'recurring',
+  'share_target',
+];
 export const MOOD_PIXELS = ['peak_great', 'great', 'good', 'okay', 'low', 'rough'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 export const USER_ROLES = ['admin', 'member'];
@@ -787,6 +798,14 @@ export const expenseSummaryQuerySchema = z.object({
   month: monthStringSchema.optional(),
 });
 
+const expenseTagSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .transform((t) => (t.startsWith('#') ? t.slice(1).trim() : t).toLowerCase())
+  .refine((t) => t.length >= 1, { error: 'Invalid tag' });
+
 export const expenseCreateSchema = z.object({
   id: uuidSchema.optional(),
   title: z
@@ -797,6 +816,45 @@ export const expenseCreateSchema = z.object({
   amount: amountSchema,
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Pick a valid category' }),
   spent_on: dateStringSchema,
+  entry_type: z.enum(EXPENSE_ENTRY_TYPES, { error: 'Invalid entry type' }).default('expense'),
+  merchant: z
+    .string()
+    .trim()
+    .max(120, { error: 'Merchant must be 120 characters or fewer' })
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : (v ?? null))),
+  payment_method: z.enum(PAYMENT_METHODS, { error: 'Invalid payment method' }).default('upi'),
+  tags: z
+    .array(expenseTagSchema)
+    .max(10, { error: 'At most 10 tags allowed' })
+    .default([])
+    .transform((arr) => [...new Set(arr)]),
+  source: z.enum(EXPENSE_SOURCES, { error: 'Invalid source' }).default('manual'),
+  dedupe_hash: z
+    .string()
+    .trim()
+    .max(128, { error: 'Dedupe hash must be 128 characters or fewer' })
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : (v ?? null))),
+});
+
+export const moneyScanSchema = z.object({
+  imageDataUrl: z
+    .string({ error: 'Receipt image data is required' })
+    .trim()
+    .min(22, { error: 'Invalid receipt image data' })
+    .max(750000, { error: 'Receipt image must be 750,000 characters or fewer' })
+    .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/, {
+      error: 'Use a compressed JPEG, PNG, or WebP base64 image data URL',
+    }),
+  hint: z
+    .string()
+    .trim()
+    .max(200, { error: 'Hint must be 200 characters or fewer' })
+    .optional()
+    .default(''),
 });
 
 // Budgets schemas

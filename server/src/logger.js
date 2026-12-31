@@ -16,11 +16,16 @@ const REDACT_PATHS = [
   'req.body.inviteCode',
   'req.body.invite_code',
   'req.body.turnstileToken',
+  'req.body.transactions',
+  'req.body.statement',
+  'req.body.upiId',
+  'req.body.imageDataUrl',
   'passcode',
   'passcode_hash',
   'invite_code_hash',
   'vault',
   'ciphertext',
+  'upiId',
 ];
 
 export function createLogger(level = 'info') {

@@ -16,3 +16,4 @@ export * from './vibeCompanion.js';
 export * from './okf.js';
 export * from './hybridRouter.js';
 export * from './indiaCalculators.js';
+export * from './expenseParser.js';

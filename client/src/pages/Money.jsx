@@ -44,6 +44,7 @@ import {
   TabsTrigger,
 } from '../components/ui/primitives.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
+import SmartCaptureBar from '../components/money/SmartCaptureBar.jsx';
 import { EXPENSE_CATEGORY_COLORS } from '../lib/constants.js';
 import { formatINR, formatMonthLabel, formatReadableDate, newUuid } from '../lib/utils.js';
 
@@ -437,6 +438,8 @@ export default function Money() {
         </TabsList>
 
         <TabsContent value="ledger" className="space-y-6">
+          <SmartCaptureBar defaultDate={today} />
+
           {/* Filters */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
@@ -757,38 +760,65 @@ export default function Money() {
             />
           ) : (
             <div className="flat-panel divide-y divide-[var(--border)] rounded-2xl">
-              {expenses.map((expense) => (
-                <div
-                  key={expense.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--text)]">
-                      {expense.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {expense.category} · {formatReadableDate(expense.spent_on)}
-                    </p>
+              {expenses.map((expense) => {
+                const isIncome = expense.entry_type === 'income';
+                const rowTags = Array.isArray(expense.tags) ? expense.tags : [];
+                return (
+                  <div
+                    key={expense.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[var(--text)]">
+                        {expense.title}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                        <span>
+                          {expense.category} · {formatReadableDate(expense.spent_on)}
+                        </span>
+                        {expense.payment_method && (
+                          <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] uppercase">
+                            {expense.payment_method}
+                          </span>
+                        )}
+                        {rowTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[11px]"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={
+                          isIncome
+                            ? 'font-semibold tabular-nums text-sm text-[var(--leaf-text)]'
+                            : 'font-semibold tabular-nums text-sm'
+                        }
+                      >
+                        {isIncome ? '+' : ''}
+                        {formatINR(expense.amount)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete "${expense.title}"`}
+                        onClick={() =>
+                          deleteExpense.mutate(expense.id, {
+                            onError: (err) =>
+                              toast.error(err.message || 'Could not delete expense'),
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold tabular-nums text-sm">
-                      {formatINR(expense.amount)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Delete "${expense.title}"`}
-                      onClick={() =>
-                        deleteExpense.mutate(expense.id, {
-                          onError: (err) => toast.error(err.message || 'Could not delete expense'),
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4 text-[var(--text-muted)]" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
