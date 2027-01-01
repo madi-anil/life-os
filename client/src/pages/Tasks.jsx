@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarCheck, Check, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarCheck, Check, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ENERGY_LEVELS, todayInTz } from '@life-os/shared';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../hooks/useQueries.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { CommandBar } from '../components/CommandBar.jsx';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
 import { EmptyState, ErrorState, ListPageSkeleton } from '../components/states/States.jsx';
 import {
   Button,
@@ -57,6 +58,7 @@ export default function Tasks() {
   const debouncedSearch = useDebounce(search, 300);
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
   const [draftId, setDraftId] = useState(newUuid);
   const [title, setTitle] = useState('');
   const [taskDate, setTaskDate] = useState(today);
@@ -139,10 +141,16 @@ export default function Tasks() {
             Inbox to-dos, timeline, and quick commands.
           </p>
         </div>
-        <Button onClick={openNewTask}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New task
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={openNewTask}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New task
+          </Button>
+          <Button variant="outline" onClick={() => setPromptOpen(true)}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI Prompt
+          </Button>
+        </div>
       </div>
 
       <CommandBar date={today} />
@@ -388,6 +396,16 @@ export default function Tasks() {
           </div>
         </form>
       </ResponsiveSheet>
+
+      <AiPromptBridgeModal
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        defaultPresetId="exam_timetable"
+        defaultDate={today}
+        busyItems={tasks}
+        existingTasks={tasks}
+        defaultGoalId={goalId !== NO_GOAL_VALUE ? goalId : null}
+      />
     </div>
   );
 }

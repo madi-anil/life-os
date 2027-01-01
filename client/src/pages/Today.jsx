@@ -71,6 +71,7 @@ import { MoodWidget } from '../components/widgets/MoodWidget.jsx';
 import { FocusTimerWidget } from '../components/widgets/FocusTimerWidget.jsx';
 import { SpendingWidget } from '../components/widgets/SpendingWidget.jsx';
 import { TodayCalendarCard } from '../components/widgets/TodayCalendarCard.jsx';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
 import { ErrorState, TodaySkeleton } from '../components/states/States.jsx';
 import {
   Button,
@@ -210,6 +211,7 @@ export default function Today({ user }) {
   const [closeReflection, setCloseReflection] = useState('');
 
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
   const [reviewStep, setReviewStep] = useState(1);
   const [shareToCircle, setShareToCircle] = useState(false);
   const [winNote, setWinNote] = useState('');
@@ -1481,6 +1483,14 @@ export default function Today({ user }) {
                 <Users className="h-4 w-4" aria-hidden="true" />
                 Weekly Review
               </Button>
+              <Button
+                variant="secondary"
+                className="bg-white/90 text-[#14213D] border-transparent hover:bg-white"
+                onClick={() => setPromptOpen(true)}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                AI Prompt
+              </Button>
               {undoSnapshot && (
                 <Button
                   variant="secondary"
@@ -2132,6 +2142,16 @@ export default function Today({ user }) {
         onSaveReflection={handleSaveCloseDay}
         saving={updateLog.isPending}
         alreadyWrapped={Boolean(todayLog.wrapped_up_at)}
+      />
+
+      <AiPromptBridgeModal
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        defaultPresetId="daily_rescue"
+        defaultDate={today}
+        busyItems={todayTasks}
+        existingTasks={todayTasks}
+        defaultGoalId={null}
       />
     </div>
   );

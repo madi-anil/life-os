@@ -21,3 +21,4 @@ export * from './expenseParser.js';
 export * from './moneyPace.js';
 export * from './splitMath.js';
 export * from './moneyPlan.js';
+export * from './aiPrompts.js';
