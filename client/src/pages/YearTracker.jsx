@@ -1,12 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ExternalLink,
-  Flame,
-  Grid3X3,
-  SlidersHorizontal,
-  Sparkles,
-  Trophy,
-} from 'lucide-react';
+import { ExternalLink, Flame, Grid3X3, SlidersHorizontal, Sparkles, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   TRACKER_AREA_KEYS,
@@ -36,6 +29,7 @@ import {
   Td,
   Th,
 } from '../components/ui/primitives.jsx';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
 import { ErrorState } from '../components/states/States.jsx';
 
 const MONTHS = [
@@ -350,7 +344,9 @@ function CustomizeTrackerSheet({ open, onOpenChange, year, config }) {
       ...prev,
       [areaKey]: {
         ...prev[areaKey],
-        habits: prev[areaKey].habits.map((h) => (h.key === habitKey ? { ...h, [field]: value } : h)),
+        habits: prev[areaKey].habits.map((h) =>
+          h.key === habitKey ? { ...h, [field]: value } : h,
+        ),
       },
     }));
   }
@@ -535,6 +531,7 @@ export default function YearTracker() {
   const [selectedMonth, setSelectedMonth] = useState(() => getDefaultMonth(fallbackToday));
   const [activeTab, setActiveTab] = useState('month');
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
 
   const monthQuery = useTrackerMonth(year, selectedMonth);
   const yearQuery = useTrackerYear(year, { enabled: activeTab === 'year' });
@@ -544,13 +541,29 @@ export default function YearTracker() {
 
   const monthMeta = MONTHS[selectedMonth - 1] || MONTHS[0];
   const monthData = monthQuery.data;
-  const trackerConfig = useMemo(() => normalizeTrackerConfig(monthData?.config), [monthData?.config]);
+  const trackerConfig = useMemo(
+    () => normalizeTrackerConfig(monthData?.config),
+    [monthData?.config],
+  );
   const entries = monthData?.entries || {};
   const score = monthData?.score;
   const todayISO = monthData?.today || fallbackToday;
 
+  const habitBusyItems = useMemo(
+    () =>
+      TRACKER_AREA_KEYS.flatMap((areaKey) => {
+        const area = trackerConfig[areaKey];
+        return area.habits.map((habit) => ({
+          title: `[${area.label}] ${habit.label}`,
+          task_date: todayISO,
+        }));
+      }),
+    [trackerConfig, todayISO],
+  );
+
   const days = useMemo(() => {
-    const daysInMonth = score?.daysInMonth || new Date(Date.UTC(year, selectedMonth, 0)).getUTCDate();
+    const daysInMonth =
+      score?.daysInMonth || new Date(Date.UTC(year, selectedMonth, 0)).getUTCDate();
     return buildDayList(year, selectedMonth, daysInMonth);
   }, [year, selectedMonth, score?.daysInMonth]);
 
@@ -647,10 +660,16 @@ export default function YearTracker() {
           </p>
         </div>
 
-        <Button variant="secondary" onClick={() => setCustomizeOpen(true)}>
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          Customize
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setPromptOpen(true)}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI Prompt
+          </Button>
+          <Button variant="secondary" onClick={() => setCustomizeOpen(true)}>
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Customize
+          </Button>
+        </div>
       </div>
 
       {/* View Toggle Tabs */}
@@ -663,9 +682,19 @@ export default function YearTracker() {
 
           {activeTab === 'month' && (
             <p className="text-xs text-[var(--text-muted)]">
-              Click or tap to toggle · Keys: <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">1</kbd> tick,{' '}
-              <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">0</kbd> /{' '}
-              <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">Del</kbd> untick
+              Click or tap to toggle · Keys:{' '}
+              <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">
+                1
+              </kbd>{' '}
+              tick,{' '}
+              <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">
+                0
+              </kbd>{' '}
+              /{' '}
+              <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px]">
+                Del
+              </kbd>{' '}
+              untick
             </p>
           )}
         </div>
@@ -1136,8 +1165,12 @@ export default function YearTracker() {
                               <span>{mMeta?.long || `Month ${mScore.month}`}</span>
                             </button>
                           </Td>
-                          <Td className="text-right tabular-nums">{mScore.areas?.mind?.pct ?? 0}%</Td>
-                          <Td className="text-right tabular-nums">{mScore.areas?.body?.pct ?? 0}%</Td>
+                          <Td className="text-right tabular-nums">
+                            {mScore.areas?.mind?.pct ?? 0}%
+                          </Td>
+                          <Td className="text-right tabular-nums">
+                            {mScore.areas?.body?.pct ?? 0}%
+                          </Td>
                           <Td className="text-right tabular-nums">
                             {mScore.areas?.career?.pct ?? 0}%
                           </Td>
@@ -1184,6 +1217,16 @@ export default function YearTracker() {
         onOpenChange={setCustomizeOpen}
         year={year}
         config={trackerConfig}
+      />
+
+      <AiPromptBridgeModal
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        defaultPresetId="habit_stack"
+        defaultDate={todayISO}
+        busyItems={habitBusyItems}
+        existingTasks={[]}
+        defaultGoalId={null}
       />
     </div>
   );

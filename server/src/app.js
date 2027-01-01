@@ -309,6 +309,8 @@ export function createApp({
       }),
     );
 
+    app.use('/assets', (_req, res) => res.status(404).end());
+
     // Express 5 wildcard syntax: bare '*' crashes.
     app.get('/{*splat}', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');

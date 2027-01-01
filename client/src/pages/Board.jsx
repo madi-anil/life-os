@@ -10,9 +10,9 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowLeft, ArrowRight, GripVertical, Kanban, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, GripVertical, Kanban, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ALLOWED_TRANSITIONS, WIP_LIMIT } from '@life-os/shared';
+import { ALLOWED_TRANSITIONS, WIP_LIMIT, todayInTz } from '@life-os/shared';
 import {
   useBoard,
   useCreateTask,
@@ -20,6 +20,7 @@ import {
   useGoals,
   useMoveTaskStatus,
 } from '../hooks/useQueries.js';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
 import { BoardSkeleton, EmptyState, ErrorState } from '../components/states/States.jsx';
 import { Button, Input, Label, ResponsiveSheet, Select } from '../components/ui/primitives.jsx';
 import { STATUS_LABELS } from '../lib/constants.js';
@@ -192,6 +193,7 @@ function BoardColumn({ status, cards, count, hasMoreDone, goalsById, onMove, onD
 }
 
 export default function Board() {
+  const today = todayInTz(new Date(), 'Asia/Kolkata');
   const boardQuery = useBoard();
   const goalsQuery = useGoals();
   const createTask = useCreateTask();
@@ -199,6 +201,7 @@ export default function Board() {
   const deleteTask = useDeleteTask();
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [goalId, setGoalId] = useState(NO_GOAL_VALUE);
   const [draftId, setDraftId] = useState(newUuid);
@@ -220,6 +223,7 @@ export default function Board() {
 
   const { columns, counts, hasMoreDone } = boardQuery.data;
   const totalCards = counts.TODO + counts.IN_PROGRESS + counts.DONE;
+  const boardTasks = [...columns.TODO, ...columns.IN_PROGRESS, ...columns.DONE];
 
   function handleMove(id, nextStatus) {
     moveStatus.mutate({ id, status: nextStatus });
@@ -271,17 +275,23 @@ export default function Board() {
             Swipe columns on phones. At most {WIP_LIMIT} cards in progress at once.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setDraftId(newUuid());
-            setTitle('');
-            setGoalId(NO_GOAL_VALUE);
-            setSheetOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add card
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setPromptOpen(true)}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI Prompt
+          </Button>
+          <Button
+            onClick={() => {
+              setDraftId(newUuid());
+              setTitle('');
+              setGoalId(NO_GOAL_VALUE);
+              setSheetOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add card
+          </Button>
+        </div>
       </div>
 
       {totalCards === 0 ? (
@@ -351,6 +361,16 @@ export default function Board() {
           </div>
         </form>
       </ResponsiveSheet>
+
+      <AiPromptBridgeModal
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        defaultPresetId="project_sprint"
+        defaultDate={today}
+        busyItems={boardTasks}
+        existingTasks={boardTasks}
+        defaultGoalId={goalId !== NO_GOAL_VALUE ? goalId : null}
+      />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   Repeat,
   Search,
   Settings2,
+  Sparkles,
   Tag,
   Target,
   Trash2,
@@ -59,6 +60,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '../components/ui/primitives.jsx';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
 import AskMoneyCard from '../components/money/AskMoneyCard.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
 import PlanHubTab from '../components/money/PlanHubTab.jsx';
@@ -206,6 +208,7 @@ export default function Money() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [billsOpen, setBillsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
 
   const [draftId, setDraftId] = useState(newUuid);
   const [title, setTitle] = useState('');
@@ -555,26 +558,32 @@ export default function Money() {
                 : `${formatMonthLabel(month)} · accurate to the paisa`}
           </p>
         </div>
-        {activeTab === 'ledger' && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Import
-            </Button>
-            <Button variant="outline" onClick={openBillsManager}>
-              <Repeat className="h-4 w-4" aria-hidden="true" />
-              Recurring bills
-            </Button>
-            <Button variant="outline" onClick={openBudgetEditor}>
-              <Settings2 className="h-4 w-4" aria-hidden="true" />
-              Budgets
-            </Button>
-            <Button onClick={openAddForm}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add expense
-            </Button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setPromptOpen(true)}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI Prompt
+          </Button>
+          {activeTab === 'ledger' && (
+            <>
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Import
+              </Button>
+              <Button variant="outline" onClick={openBillsManager}>
+                <Repeat className="h-4 w-4" aria-hidden="true" />
+                Recurring bills
+              </Button>
+              <Button variant="outline" onClick={openBudgetEditor}>
+                <Settings2 className="h-4 w-4" aria-hidden="true" />
+                Budgets
+              </Button>
+              <Button onClick={openAddForm}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add expense
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
@@ -1582,6 +1591,16 @@ export default function Money() {
       </ResponsiveSheet>
 
       <StatementImportSheet open={importOpen} onOpenChange={setImportOpen} />
+
+      <AiPromptBridgeModal
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        defaultPresetId="budget_audit"
+        defaultDate={today}
+        busyItems={[]}
+        existingTasks={[]}
+        defaultGoalId={null}
+      />
     </div>
   );
 }

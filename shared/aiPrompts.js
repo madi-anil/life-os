@@ -51,6 +51,19 @@ export const AI_PROMPT_PRESETS = {
     requiresAttachments: true,
     outputSchemaHint: 'summary',
   },
+  habit_stack: {
+    id: 'habit_stack',
+    section: 'tracker',
+    label: 'Habit Stack & 2027 Scorecard',
+    defaultGoal: 'Stay consistent across Mind, Body, Career, and AI habits',
+    defaultFromDate: '2027-01-01',
+    defaultToDate: '2027-01-31',
+    defaultCount: 'Mind, Body, Career & AI habits',
+    defaultWindow: 'Daily morning & evening anchor blocks',
+    defaultBufferDays: 0,
+    requiresAttachments: false,
+    outputSchemaHint: 'tasks',
+  },
 };
 
 export const PACE_CONFIG = {

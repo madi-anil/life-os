@@ -20,6 +20,15 @@ import App from './App.jsx';
 
 initInstallPromptCapture();
 
+window.addEventListener('vite:preloadError', (event) => {
+  const key = 'life-os:preload-reloaded';
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    event.preventDefault();
+    window.location.reload();
+  }
+});
+
 function ResponsiveToaster() {
   const isDesktop = useIsDesktop();
   return (
