@@ -1,35 +1,45 @@
-import { useRegisterSW } from 'virtual:pwa-register/react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 
 export function PwaUpdatePrompt() {
-  const { onUpdateReady, ready } = useRegisterSW();
+  const [needRefresh, setNeedRefresh] = useState(false);
+  const updateSWRef = useRef(null);
 
   useEffect(() => {
-    if (!onUpdateReady) return;
-
-    const timeout = setTimeout(() => {
-      // Non-blocking docked prompt: show once, then auto-hide
-      // The browser will handle the SW update on next reload
-      alert('Update available — Refresh');
-      clearTimeout(timeout);
-    }, 100);
+    let mounted = true;
+    const updateSW = registerSW({
+      onNeedRefresh() {
+        if (mounted) {
+          setNeedRefresh(true);
+        }
+      },
+      onOfflineReady() {
+        // Offline cache is ready; no blocking banner required.
+      },
+    });
+    updateSWRef.current = updateSW;
 
     return () => {
-      // Cleanup: prevent duplicate prompts
-      // The useRegisterSW hook manages the SW lifecycle
+      mounted = false;
     };
-  }, [onUpdateReady]);
+  }, []);
 
-  // If the SW is already active and no update is pending, don't render anything
-  if (!ready) return null;
+  if (!needRefresh) return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-0 left-0 right-0 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-sm font-medium text-[var(--text)] z-50"
+      className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-sm font-medium text-[var(--text)]"
     >
-      Update available — Refresh
+      <span>Update available</span>
+      <button
+        type="button"
+        onClick={() => updateSWRef.current?.(true)}
+        className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-white"
+      >
+        Refresh
+      </button>
     </div>
   );
 }
