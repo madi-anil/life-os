@@ -1801,3 +1801,171 @@ export const splitSettlementCreateSchema = z
       });
     }
   });
+// Money 2.0 Plan Hub schemas (Credit Cards, Loan EMIs, Savings Goals)
+const creditCardLast4CreateSchema = z
+  .string()
+  .trim()
+  .max(4, { error: 'Last 4 must be 4 digits' })
+  .nullable()
+  .optional()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine((v) => v === null || /^\d{4}$/.test(v), {
+    error: 'Last 4 must be exactly 4 digits',
+  });
+
+const creditCardLast4UpdateSchema = z
+  .string()
+  .trim()
+  .max(4, { error: 'Last 4 must be 4 digits' })
+  .nullable()
+  .optional()
+  .transform((v) => (v === '' ? null : v))
+  .refine((v) => v === undefined || v === null || /^\d{4}$/.test(v), {
+    error: 'Last 4 must be exactly 4 digits',
+  });
+
+const planDayOfMonthSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Day must be between 1 and 31' })
+    .int({ error: 'Day must be a whole number' })
+    .min(1, { error: 'Day must be between 1 and 31' })
+    .max(31, { error: 'Day must be between 1 and 31' }),
+);
+
+const planOptionalDayOfMonthSchema = z
+  .preprocess(
+    (v) => (v === '' ? null : v === null || v === undefined ? v : parseIntInput(v)),
+    z.number().int().min(1).max(31).nullable(),
+  )
+  .optional();
+
+const annualRatePctSchema = z.preprocess(
+  parseDecimalInput,
+  z
+    .number({ error: 'Annual rate must be between 0 and 100' })
+    .finite({ error: 'Annual rate must be between 0 and 100' })
+    .min(0, { error: 'Annual rate must be 0 or greater' })
+    .max(100, { error: 'Annual rate must be 100 or less' })
+    .refine(hasAtMostTwoDecimals, { error: 'At most 2 decimal places' })
+    .transform((val) => Number(val.toFixed(2))),
+);
+
+const tenureMonthsSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Tenure must be between 1 and 600 months' })
+    .int({ error: 'Tenure must be a whole number' })
+    .min(1, { error: 'Tenure must be between 1 and 600 months' })
+    .max(600, { error: 'Tenure must be between 1 and 600 months' }),
+);
+
+const paidMonthsSchema = z.preprocess(
+  parseIntInput,
+  z
+    .number({ error: 'Paid months must be between 0 and 600' })
+    .int({ error: 'Paid months must be a whole number' })
+    .min(0, { error: 'Paid months must be 0 or greater' })
+    .max(600, { error: 'Paid months must be 600 or fewer' }),
+);
+
+const optionalTargetDateSchema = z
+  .preprocess((v) => (v === '' ? null : v), dateStringSchema.nullable())
+  .optional();
+
+export const creditCardCreateSchema = z.object({
+  name: z
+    .string({ error: 'Name is required' })
+    .trim()
+    .min(1, { error: 'Name is required' })
+    .max(80, { error: 'Name must be 80 characters or fewer' }),
+  last4: creditCardLast4CreateSchema,
+  credit_limit: amountSchema,
+  current_balance: monthlyLimitSchema.default(0),
+  due_day: planDayOfMonthSchema,
+  statement_day: planOptionalDayOfMonthSchema,
+  is_active: z.boolean().default(true),
+});
+
+export const creditCardUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    last4: creditCardLast4UpdateSchema,
+    credit_limit: amountSchema.optional(),
+    current_balance: monthlyLimitSchema.optional(),
+    due_day: planDayOfMonthSchema.optional(),
+    statement_day: planOptionalDayOfMonthSchema,
+    is_active: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
+
+export const loanEmiCreateSchema = z
+  .object({
+    title: z
+      .string({ error: 'Title is required' })
+      .trim()
+      .min(1, { error: 'Title is required' })
+      .max(120, { error: 'Title must be 120 characters or fewer' }),
+    principal: amountSchema,
+    annual_rate_pct: annualRatePctSchema,
+    tenure_months: tenureMonthsSchema,
+    paid_months: paidMonthsSchema.default(0),
+    emi_amount: amountSchema,
+    due_day: planDayOfMonthSchema.default(5),
+    is_active: z.boolean().default(true),
+  })
+  .refine((d) => d.paid_months <= d.tenure_months, {
+    path: ['paid_months'],
+    error: 'Paid months cannot exceed tenure',
+  });
+
+export const loanEmiUpdateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+    principal: amountSchema.optional(),
+    annual_rate_pct: annualRatePctSchema.optional(),
+    tenure_months: tenureMonthsSchema.optional(),
+    paid_months: paidMonthsSchema.optional(),
+    emi_amount: amountSchema.optional(),
+    due_day: planDayOfMonthSchema.optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  })
+  .refine(
+    (d) =>
+      d.paid_months === undefined ||
+      d.tenure_months === undefined ||
+      d.paid_months <= d.tenure_months,
+    { path: ['paid_months'], error: 'Paid months cannot exceed tenure' },
+  );
+
+export const savingsGoalCreateSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(1, { error: 'Title is required' })
+    .max(120, { error: 'Title must be 120 characters or fewer' }),
+  target_amount: amountSchema,
+  current_amount: monthlyLimitSchema.default(0),
+  target_date: optionalTargetDateSchema,
+  monthly_contribution: monthlyLimitSchema.default(0),
+  is_active: z.boolean().default(true),
+});
+
+export const savingsGoalUpdateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+    target_amount: amountSchema.optional(),
+    current_amount: monthlyLimitSchema.optional(),
+    target_date: optionalTargetDateSchema,
+    monthly_contribution: monthlyLimitSchema.optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    error: 'Provide at least one field to update',
+  });
+

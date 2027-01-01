@@ -27,8 +27,8 @@ import {
   MAX_GOALS_PER_USER,
   daysUntilImportantDay,
   getSkyBand,
-  greetingForBand,
   minutesNowInTz,
+  greetingInTz,
   minutesToTime,
   monthInTz,
   normalizeTodayCardOrder,
@@ -163,7 +163,7 @@ export default function Today({ user }) {
   const today = todayInTz(new Date(), 'Asia/Kolkata');
   const month = monthInTz(new Date(), 'Asia/Kolkata');
   const band = getSkyBand(new Date(), 'Asia/Kolkata');
-  const greeting = greetingForBand(band);
+  const greeting = greetingInTz(new Date(), 'Asia/Kolkata');
 
   const boardQuery = useBoard();
   const tasksQuery = useTasksList({ date: today, q: '', limit: 50 });
