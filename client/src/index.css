@@ -646,3 +646,162 @@
 [data-density='compact'] .density-stack {
   gap: var(--density-gap);
 }
+
+/* ============================================================================
+   Water Tank Hydration Card Animations (GPU-composited transform/opacity only)
+   ============================================================================ */
+@keyframes water-wave-slow {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes water-wave-fast {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes water-bubble-rise {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(4px, -96px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes water-fish-ltr {
+  0% {
+    transform: translate3d(-18%, 2px, 0);
+  }
+  50% {
+    transform: translate3d(48%, -4px, 0);
+  }
+  100% {
+    transform: translate3d(114%, 2px, 0);
+  }
+}
+
+@keyframes water-fish-rtl {
+  0% {
+    transform: translate3d(18%, -2px, 0);
+  }
+  50% {
+    transform: translate3d(-48%, 4px, 0);
+  }
+  100% {
+    transform: translate3d(-114%, -2px, 0);
+  }
+}
+
+@keyframes water-diver-glide {
+  0% {
+    transform: translate3d(-22%, -8px, 0) rotate(7deg);
+  }
+  35% {
+    transform: translate3d(26%, 6px, 0) rotate(-3deg);
+  }
+  70% {
+    transform: translate3d(72%, -4px, 0) rotate(-6deg);
+  }
+  100% {
+    transform: translate3d(116%, -10px, 0) rotate(3deg);
+  }
+}
+
+@keyframes water-caustic-shimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate3d(0, 2px, 0);
+  }
+}
+
+@keyframes water-splash-ripple {
+  0% {
+    opacity: 0.85;
+    transform: scaleX(0.45) scaleY(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.08) scaleY(1.8);
+  }
+}
+
+.water-wave-back {
+  animation: water-wave-slow 9s linear infinite;
+  will-change: transform;
+}
+
+.water-wave-front {
+  animation: water-wave-fast 5.5s linear infinite;
+  will-change: transform;
+}
+
+.water-bubble {
+  animation-name: water-bubble-rise;
+  animation-timing-function: ease-in;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.water-fish-ltr {
+  animation-name: water-fish-ltr;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.water-fish-rtl {
+  animation-name: water-fish-rtl;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.water-diver-glide {
+  animation-name: water-diver-glide;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.water-caustic-shimmer {
+  animation: water-caustic-shimmer 4.5s ease-in-out infinite;
+}
+
+.water-splash-ripple {
+  animation: water-splash-ripple 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-wave-back,
+  .water-wave-front,
+  .water-bubble,
+  .water-fish-ltr,
+  .water-fish-rtl,
+  .water-diver-glide,
+  .water-caustic-shimmer,
+  .water-splash-ripple {
+    animation: none !important;
+  }
+}
