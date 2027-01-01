@@ -805,3 +805,23 @@
     animation: none !important;
   }
 }
+/* ============================================================================
+   Tablet & Desktop Layout Polish (View-only, zero logic changes)
+   ============================================================================ */
+@media (min-width: 768px) {
+  /* Prevent pages from stretching too wide on tablet & desktop monitors */
+  main {
+    max-width: 1180px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+  }
+
+  /* Stop the Water card from stretching vertically in multi-column rows */
+  #today-water-card {
+    align-self: start;
+    height: auto;
+    min-height: 184px;
+    max-height: 220px;
+  }
+}
