@@ -280,6 +280,9 @@ export function createMeRouter({ pool, config, requireAuth }) {
       expensesRes,
       budgetsRes,
       recurringBillsRes,
+      creditCardsRes,
+      loanEmisRes,
+      savingsGoalsRes,
       circleSharesRes,
       diaryEntriesRes,
       workspaceEventsRes,
@@ -366,6 +369,23 @@ export function createMeRouter({ pool, config, requireAuth }) {
         `SELECT id, title, amount::text AS amount, category, due_day, last_paid_on,
                 is_active, created_at
            FROM recurring_bills WHERE user_id = $1 ORDER BY due_day ASC, created_at ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, name, last4, credit_limit, current_balance, due_day, statement_day,
+                is_active, created_at
+           FROM credit_cards WHERE user_id = $1 AND is_active = true ORDER BY created_at ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, principal, annual_rate_pct, tenure_months, paid_months, emi_amount, due_day,
+                is_active, created_at
+           FROM loan_emis WHERE user_id = $1 AND is_active = true ORDER BY created_at ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, target_amount, current_amount, target_date, monthly_contribution, is_active, created_at
+           FROM savings_goals WHERE user_id = $1 ORDER BY created_at ASC`,
         [userId],
       ),
       pool.query(
@@ -458,6 +478,9 @@ export function createMeRouter({ pool, config, requireAuth }) {
       expenses: expensesRes.rows,
       budgets: budgetsRes.rows,
       recurring_bills: recurringBillsRes.rows,
+      credit_cards: creditCardsRes.rows,
+      loan_emis: loanEmisRes.rows,
+      savings_goals: savingsGoalsRes.rows,
       weekly_circle_shares: circleSharesRes.rows,
       diary_entries: diaryEntriesRes.rows,
       workspace_events: workspaceEventsRes.rows,

@@ -34,6 +34,7 @@ import { createTrackerRouter } from './routes/tracker.js';
 import { createBlueprintRouter } from './routes/blueprint.js';
 import { createWardrobeRouter } from './routes/wardrobe.js';
 import { createImportantDaysRouter } from './routes/importantDays.js';
+import { createMoneyPlanRouter } from './routes/moneyPlan.js';
 import { verifyDbConnection } from './db.js';
 import { createCache } from './services/cache.js';
 
@@ -230,6 +231,11 @@ export function createApp({
     '/recurring-bills',
     ...protectedMiddlewares,
     createRecurringBillsRouter({ pool, config, cache, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/money-plan',
+    ...protectedMiddlewares,
+    createMoneyPlanRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/splits',

@@ -16,6 +16,7 @@ import {
   Search,
   Settings2,
   Tag,
+  Target,
   Trash2,
   TrendingUp,
   Upload,
@@ -60,6 +61,7 @@ import {
 } from '../components/ui/primitives.jsx';
 import AskMoneyCard from '../components/money/AskMoneyCard.jsx';
 import IndiaCalculatorsPanel from '../components/money/IndiaCalculatorsPanel.jsx';
+import PlanHubTab from '../components/money/PlanHubTab.jsx';
 import SmartCaptureBar from '../components/money/SmartCaptureBar.jsx';
 import SplitMoneyTab from '../components/money/SplitMoneyTab.jsx';
 import StatementImportSheet from '../components/money/StatementImportSheet.jsx';
@@ -588,6 +590,10 @@ export default function Money() {
           <TabsTrigger value="calculators">
             <Calculator className="mr-1.5 h-4 w-4" aria-hidden="true" />
             Tax &amp; FD/RD
+          </TabsTrigger>
+          <TabsTrigger value="plan">
+            <Target className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Plan Hub
           </TabsTrigger>
         </TabsList>
 
@@ -1272,6 +1278,10 @@ export default function Money() {
 
         <TabsContent value="calculators">
           <IndiaCalculatorsPanel />
+        </TabsContent>
+
+        <TabsContent value="plan">
+          <PlanHubTab />
         </TabsContent>
       </Tabs>
 

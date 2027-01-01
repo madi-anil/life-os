@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   getSkyBand,
+  greetingForHour,
+  greetingInTz,
+  hourInTz,
   isFutureDateInTz,
   isValidDateString,
   monthDateBounds,
@@ -35,5 +38,46 @@ describe('IST timezone date helpers', () => {
     expect(isValidDateString('2027-02-28')).toBe(true);
     expect(isValidDateString('2027-02-29')).toBe(false);
     expect(monthDateBounds('2028-02')).toEqual({ start: '2028-02-01', end: '2028-02-29' });
+  });
+
+  describe('time-of-day greeting fix', () => {
+    it('returns Good morning for 05:00–11:59 IST', () => {
+      // IST = UTC + 5:30
+      expect(greetingInTz(new Date('2026-12-25T23:30:00Z'), 'Asia/Kolkata')).toBe('Good morning'); // 05:00 IST
+      expect(greetingInTz(new Date('2026-12-25T03:00:00Z'), 'Asia/Kolkata')).toBe('Good morning'); // 08:30 IST
+      expect(greetingInTz(new Date('2026-12-25T06:29:00Z'), 'Asia/Kolkata')).toBe('Good morning'); // 11:59 IST
+    });
+
+    it('returns Good afternoon for 12:00–16:59 IST', () => {
+      expect(greetingInTz(new Date('2026-12-25T06:30:00Z'), 'Asia/Kolkata')).toBe('Good afternoon'); // 12:00 IST
+      expect(greetingInTz(new Date('2026-12-25T11:29:00Z'), 'Asia/Kolkata')).toBe('Good afternoon'); // 16:59 IST
+    });
+
+    it('returns Good evening for 17:00–04:59 IST', () => {
+      expect(greetingInTz(new Date('2026-12-25T11:30:00Z'), 'Asia/Kolkata')).toBe('Good evening'); // 17:00 IST
+      expect(greetingInTz(new Date('2026-12-25T15:29:00Z'), 'Asia/Kolkata')).toBe('Good evening'); // 20:59 IST
+      expect(greetingInTz(new Date('2026-12-25T18:00:00Z'), 'Asia/Kolkata')).toBe('Good evening'); // 23:30 IST
+      expect(greetingInTz(new Date('2026-12-25T18:45:00Z'), 'Asia/Kolkata')).toBe('Good evening'); // 00:15 IST
+      expect(greetingInTz(new Date('2026-12-25T23:00:00Z'), 'Asia/Kolkata')).toBe('Good evening'); // 04:30 IST
+    });
+
+    it('hourInTz normalizes 24->0 and returns correct hour in IST', () => {
+      expect(hourInTz(new Date('2026-12-25T18:30:00Z'), 'Asia/Kolkata')).toBe(0); // 00:00 IST
+      expect(hourInTz(new Date('2026-12-25T18:45:00Z'), 'Asia/Kolkata')).toBe(0); // 00:15 IST
+      expect(hourInTz(new Date('2026-12-25T23:30:00Z'), 'Asia/Kolkata')).toBe(5); // 05:00 IST
+      expect(hourInTz(new Date('2026-12-26T06:30:00Z'), 'Asia/Kolkata')).toBe(12); // 12:00 IST
+      expect(hourInTz(new Date('2026-12-26T12:30:00Z'), 'Asia/Kolkata')).toBe(18); // 18:00 IST
+    });
+
+    it('greetingForHour maps hours to correct greetings', () => {
+      expect(greetingForHour(0)).toBe('Good evening');
+      expect(greetingForHour(4)).toBe('Good evening');
+      expect(greetingForHour(5)).toBe('Good morning');
+      expect(greetingForHour(11)).toBe('Good morning');
+      expect(greetingForHour(12)).toBe('Good afternoon');
+      expect(greetingForHour(16)).toBe('Good afternoon');
+      expect(greetingForHour(17)).toBe('Good evening');
+      expect(greetingForHour(23)).toBe('Good evening');
+    });
   });
 });

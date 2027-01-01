@@ -146,6 +146,16 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
+        globIgnores: [
+          '**/node_modules/**/*',
+          'sw.js',
+          'workbox-*.js',
+          '**/xlsx-*.js',
+          '**/pdf-*.js',
+          '**/pdf.worker*.js',
+          '**/pdf.worker*.mjs',
+          '**/tesseract*',
+        ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/health(\/|$)/],
         runtimeCaching: [
