@@ -11,6 +11,9 @@ on:
     - cron: '30 20 * * *' # 02:00 IST daily
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   backup:
     runs-on: ubuntu-latest
@@ -21,25 +24,77 @@ jobs:
     steps:
       - name: Check secrets
         run: |
-          if [ -z "$DATABASE_URL_DIRECT" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "DATABASE_URL_DIRECT (Neon direct URL) and BACKUP_PASSPHRASE secrets are required."
+          set -euo pipefail
+          MISSING=""
+          if [ -z "${DATABASE_URL_DIRECT:-}" ]; then MISSING="$MISSING DATABASE_URL_DIRECT"; fi
+          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then MISSING="$MISSING BACKUP_PASSPHRASE"; fi
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required repository secret(s):$MISSING"
+            echo "Add them under GitHub → Settings → Secrets and variables → Actions."
             exit 1
           fi
+          case "$DATABASE_URL_DIRECT" in
+            *-pooler.*)
+              echo "::warning::DATABASE_URL_DIRECT appears to use a Neon pooler host (-pooler). Use the direct (non-pooler) connection string for reliable pg_dump backups."
+              ;;
+          esac
 
       - name: Install PostgreSQL client and gpg
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y postgresql-client gnupg
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-16 postgresql-client-17
+
+      - name: Wake Neon and verify matching pg_dump version
+        run: |
+          set -euo pipefail
+          SERVER_MAJOR=""
+          for attempt in 1 2 3; do
+            if SERVER_VER=$(psql "$DATABASE_URL_DIRECT" -Atc "SHOW server_version_num;" 2>/tmp/psql_err); then
+              SERVER_MAJOR=$(( SERVER_VER / 10000 ))
+              echo "Connected to PostgreSQL server major version: ${SERVER_MAJOR} (attempt ${attempt})"
+              break
+            fi
+            echo "Connection attempt ${attempt}/3 failed (Neon may be waking from scale-to-zero)."
+            cat /tmp/psql_err || true
+            sleep 5
+          done
+          rm -f /tmp/psql_err
+          if [ -z "$SERVER_MAJOR" ]; then
+            echo "::error::Could not connect to DATABASE_URL_DIRECT after 3 attempts."
+            exit 1
+          fi
+          PG_DUMP_BIN="/usr/lib/postgresql/${SERVER_MAJOR}/bin/pg_dump"
+          if [ ! -x "$PG_DUMP_BIN" ]; then
+            echo "Installing postgresql-client-${SERVER_MAJOR} to match server version..."
+            sudo apt-get install -y --no-install-recommends "postgresql-client-${SERVER_MAJOR}"
+          fi
+          if [ ! -x "$PG_DUMP_BIN" ]; then
+            echo "::error::No pg_dump binary found for PostgreSQL ${SERVER_MAJOR}."
+            exit 1
+          fi
+          echo "PG_DUMP_BIN=$PG_DUMP_BIN" >> "$GITHUB_ENV"
 
       - name: Dump and encrypt database
         run: |
+          set -euo pipefail
           STAMP=$(date -u +"%Y%m%dT%H%M%SZ")
-          pg_dump "$DATABASE_URL_DIRECT" --no-owner --no-privileges --clean --if-exists \
+          OUT_FILE="life-os-backup-${STAMP}.sql.gz.gpg"
+          "$PG_DUMP_BIN" "$DATABASE_URL_DIRECT" --no-owner --no-privileges --clean --if-exists \
             | gzip -9 \
             | gpg --symmetric --cipher-algo AES256 --batch --yes \
-              --passphrase "$BACKUP_PASSPHRASE" \
-              --output "life-os-backup-${STAMP}.sql.gz.gpg"
-          echo "BACKUP_FILE=life-os-backup-${STAMP}.sql.gz.gpg" >> "$GITHUB_ENV"
+              --pinentry-mode loopback \
+              --passphrase-fd 3 \
+              --output "$OUT_FILE" \
+              3<<<"$BACKUP_PASSPHRASE"
+          if [ ! -s "$OUT_FILE" ]; then
+            echo "::error::Generated backup archive is empty."
+            exit 1
+          fi
+          echo "Backup archive size: $(wc -c < "$OUT_FILE") bytes"
+          echo "BACKUP_FILE=$OUT_FILE" >> "$GITHUB_ENV"
 
       - name: Upload encrypted backup artifact (30 days)
         uses: actions/upload-artifact@v4
@@ -47,3 +102,4 @@ jobs:
           name: life-os-db-backup-${{ github.run_id }}
           path: ${{ env.BACKUP_FILE }}
           retention-days: 30
+          if-no-files-found: error

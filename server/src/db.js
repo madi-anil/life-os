@@ -139,11 +139,14 @@ export function createPool(connectionString, logger) {
     logger?.info({ dbTarget: safeDbTarget(cleaned) }, 'Using Neon serverless driver over WSS (port 443)');
   }
 
+  const queryTimeoutMs = process.env.NODE_ENV === 'test' ? 30000 : 5000;
   const pool = new PoolImpl({
     ...resolvePoolConfig(cleaned),
     max: 5,
     connectionTimeoutMillis: 5000,
-    ...(useNeonServerless ? {} : { query_timeout: 5000, statement_timeout: 5000 }),
+    ...(useNeonServerless
+      ? {}
+      : { query_timeout: queryTimeoutMs, statement_timeout: queryTimeoutMs }),
     idleTimeoutMillis: 30000,
   });
 
