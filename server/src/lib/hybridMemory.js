@@ -7,10 +7,12 @@ import {
   parseOkfDocument,
   searchOkfBundle,
 } from '@life-os/shared';
+import { generateTextWithProvider, resolveUserAiRuntime } from '../services/aiProvider.js';
+import { getGeminiApiKey, runHeliumInteraction } from '../services/geminiClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OKF_DIR = path.resolve(__dirname, '../../../.okf');
-const GEMINI_TIMEOUT_MS = 8000;
+const GEMINI_TIMEOUT_MS = 20000;
 
 const okfBundleCache = new Map();
 
@@ -237,42 +239,24 @@ function buildDeterministicSummary({ guideSources, recordSources, routeUsed }) {
   return sanitizeOutputText(parts.join('\n\n'));
 }
 
-async function generateWithGemini({ apiKey, query, mergedContext }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+async function generateWithGemini({ config, query, mergedContext }) {
+  const prompt = [
+    'You are the calm, practical assistant inside 2027 Life-OS.',
+    'Answer concisely using only the provided Guide and Your Records context below.',
+    'Never mention internal filenames, configuration keys, environment variables, database internals, or fallback tokens.',
+    'If the context does not contain enough information, state that calmly and suggest what to check next.',
+    '',
+    `Question: ${query}`,
+    '',
+    mergedContext,
+  ].join('\n');
 
-  try {
-    const prompt = [
-      'You are the calm, practical assistant inside 2027 Life-OS.',
-      'Answer concisely using only the provided Guide and Your Records context below.',
-      'Never mention internal filenames, configuration keys, environment variables, database internals, or fallback tokens.',
-      'If the context does not contain enough information, state that calmly and suggest what to check next.',
-      '',
-      `Question: ${query}`,
-      '',
-      mergedContext,
-    ].join('\n');
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Upstream request failed (${response.status})`);
-    }
-
-    const data = await response.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return sanitizeOutputText(rawText);
-  } finally {
-    clearTimeout(timer);
-  }
+  const rawText = await runHeliumInteraction({
+    config,
+    input: prompt,
+    timeoutMs: GEMINI_TIMEOUT_MS,
+  });
+  return sanitizeOutputText(rawText);
 }
 
 /**
@@ -324,13 +308,34 @@ export async function answerHybridQuery({
   }));
 
   const sources = [...guideSources, ...recordSources].filter((src) => src.title || src.snippet);
-  const apiKey = String(config?.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
-
-  if (apiKey && mergedContext) {
+  if (mergedContext) {
     try {
-      const answer = await generateWithGemini({ apiKey, query: cleanQuery, mergedContext });
-      if (answer) {
-        return { answer, routeUsed, sources };
+      const runtime = pool && userId ? await resolveUserAiRuntime(pool, config, userId) : { activeProvider: null };
+      if (runtime.activeProvider) {
+        const prompt = [
+          'You are the calm, practical assistant inside 2027 Life-OS.',
+          'Answer concisely using only the provided Guide and Your Records context below.',
+          'Never mention internal filenames, configuration keys, environment variables, database internals, or fallback tokens.',
+          'If the context does not contain enough information, state that calmly and suggest what to check next.',
+          '',
+          `Question: ${cleanQuery}`,
+          '',
+          mergedContext,
+        ].join('\n');
+        const out = await generateTextWithProvider({
+          providerConfig: runtime.activeProvider,
+          prompt,
+          timeoutMs: GEMINI_TIMEOUT_MS,
+        });
+        const clean = sanitizeOutputText(out.text);
+        if (clean) {
+          return { answer: clean, routeUsed, sources };
+        }
+      } else if (getGeminiApiKey(config)) {
+        const answer = await generateWithGemini({ config, query: cleanQuery, mergedContext });
+        if (answer) {
+          return { answer, routeUsed, sources };
+        }
       }
     } catch {
       // Degrade cleanly to deterministic summary below.

@@ -1,6 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { signSessionToken } from '../../src/services/crypto.js';
+
+const TEST_USER = {
+  id: '22222222-2222-4222-8222-222222222222',
+  username: 'alice',
+  name: 'Alice',
+  role: 'user',
+  is_active: true,
+  locked_until: null,
+  session_version: 1,
+  theme_mode: 'light',
+  preferences: {},
+  feature_flags: {},
+  last_login_at: null,
+  created_at: new Date().toISOString(),
+};
 
 function createMockConfig(overrides = {}) {
   return {
@@ -53,6 +69,9 @@ function createInMemoryCirclePool() {
     const q = sql.replace(/\s+/g, ' ').trim();
     if (q === 'BEGIN' || q === 'COMMIT' || q === 'ROLLBACK') return { rows: [], rowCount: 0 };
     if (q === 'SELECT 1 AS ok') return { rows: [{ ok: 1 }], rowCount: 1 };
+    if (q.includes('FROM users WHERE id = $1')) {
+      return params[0] === TEST_USER.id ? { rows: [TEST_USER], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
     if (q.startsWith('SELECT max_members, announcement, moderator_passcode_hash FROM circle_settings')) {
       return { rows: [settings], rowCount: 1 };
     }
@@ -297,17 +316,27 @@ describe('Reference Merge Phase 3 backend routes', () => {
     expect(del.status).toBe(200);
   });
 
-  it('enforces English-only guard and 503 missing GEMINI_API_KEY on /api/ai/*', async () => {
+  it('enforces auth, English-only guard, and 503 missing GEMINI_API_KEY on /api/ai/*', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
     const pool = createInMemoryCirclePool();
-    const { app } = createApp({ pool, config: createMockConfig({ geminiApiKey: '' }) });
+    const config = createMockConfig({ geminiApiKey: '' });
+    const { app } = createApp({ pool, config });
+    const sessionCookie = `${config.cookieName}=${signSessionToken(TEST_USER, config)}`;
+
+    const unauthRes = await request(app)
+      .post('/api/ai/morning-brief')
+      .send({ language: 'te' });
+    expect(unauthRes.status).toBe(401);
 
     const teRes = await request(app)
       .post('/api/ai/morning-brief')
+      .set('Cookie', sessionCookie)
       .send({ language: 'te' });
     expect(teRes.status).toBe(400);
 
     const noKeyRes = await request(app)
       .post('/api/ai/morning-brief')
+      .set('Cookie', sessionCookie)
       .send({ language: 'en' });
     expect(noKeyRes.status).toBe(503);
   });

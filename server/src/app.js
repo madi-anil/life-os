@@ -13,6 +13,8 @@ import { createRateLimiters } from './middleware/rateLimit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createAiRouter } from './routes/ai.js';
+import { createAiChatDocsRouter } from './routes/aiChatDocs.js';
+import { createPlannerRouter } from './routes/planner.js';
 import { createCircleVaultRouter } from './routes/circleVault.js';
 import { createGoalsRouter } from './routes/goals.js';
 import { createHabitsRouter } from './routes/habits.js';
@@ -35,7 +37,12 @@ import { createBlueprintRouter } from './routes/blueprint.js';
 import { createWardrobeRouter } from './routes/wardrobe.js';
 import { createImportantDaysRouter } from './routes/importantDays.js';
 import { createMoneyPlanRouter } from './routes/moneyPlan.js';
-import { verifyDbConnection } from './db.js';
+import {
+  isLocalDbTarget,
+  isNeonConnectionString,
+  safeDbTarget,
+  verifyDbConnection,
+} from './db.js';
 import { createCache } from './services/cache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +69,9 @@ export function createApp({
 
   app.use(
     helmet({
+      frameguard: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: false,
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
@@ -83,6 +92,14 @@ export function createApp({
           manifestSrc: ["'self'"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
+          frameAncestors: [
+            "'self'",
+            'https://aistudio.google.com',
+            'https://*.google.com',
+            'https://*.googleusercontent.com',
+            'https://*.run.app',
+          ],
+          upgradeInsecureRequests: null,
         },
       },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
@@ -140,11 +157,46 @@ export function createApp({
     try {
       const ok = await verifyDbConnection(pool);
       if (!ok) {
-        return res.status(503).json({ ok: false, db: 'unreachable' });
+        return res.status(503).json({
+          ok: false,
+          db: pool.isMock ? 'unconfigured' : 'unreachable',
+        });
       }
       return res.json({ ok: true, db: 'ok' });
-    } catch {
-      return res.status(503).json({ ok: false, db: 'error' });
+    } catch (err) {
+      const isLocal = isLocalDbTarget(config.databaseUrl);
+      const isNeon = isNeonConnectionString(config.databaseUrl);
+      let reason = 'connection_error';
+      if (isLocal && err?.code === 'ECONNREFUSED') reason = 'localhost_refused';
+      else if (err?.code === '28P01') reason = 'auth_failed';
+      else if (err?.code === '3D000') reason = 'database_not_found';
+      else if (err?.code === 'ENOTFOUND') reason = 'dns_not_found';
+      else if (err?.code === 'ETIMEDOUT' || err?.name === 'TimeoutError') reason = 'timeout';
+      else if (err?.code === 'ECONNREFUSED') reason = 'connection_refused';
+      else if (err?.code) reason = `pg_${String(err.code).replace(/[^A-Za-z0-9_]/g, '')}`;
+      logger?.warn(
+        {
+          reason,
+          code: err?.code,
+          dbTarget: safeDbTarget(config.databaseUrl),
+          driver: isNeon ? 'neon-wss' : 'pg-tcp',
+        },
+        'Health DB check failed',
+      );
+      const rawDirect = (process.env.DATABASE_URL_DIRECT || '').trim();
+      const rawMain = (process.env.DATABASE_URL || '').trim();
+      return res.status(503).json({
+        ok: false,
+        db: 'error',
+        reason,
+        driver: isNeon ? 'neon-wss' : 'pg-tcp',
+        dbConfigured: Boolean(rawMain),
+        dbIsLocal: isLocalDbTarget(rawMain),
+        dbIsNeon: isNeonConnectionString(rawMain),
+        directConfigured: Boolean(rawDirect),
+        directIsLocal: isLocalDbTarget(rawDirect),
+        directIsNeon: isNeonConnectionString(rawDirect),
+      });
     }
   };
 
@@ -161,7 +213,17 @@ export function createApp({
 
   // Bearer-token Friend Circle Vault & Moderator Circle routes (mounted before cookie-auth routers).
   api.use(createCircleVaultRouter({ pool, config, apiLimiter }));
-  api.use('/ai', apiLimiter, createAiRouter({ config, pool, requireAuth }));
+  api.use(
+    '/ai',
+    ...protectedMiddlewares,
+    createAiChatDocsRouter({ config, pool }),
+    createAiRouter({ config, pool, requireAuth: passThroughAuth }),
+  );
+  api.use(
+    '/planner',
+    ...protectedMiddlewares,
+    createPlannerRouter({ pool, config, requireAuth: passThroughAuth }),
+  );
 
   api.use('/auth', createAuthRouter({ pool, config, requireAuth, authLimiter, apiLimiter }));
   const adminRouter = createAdminRouter({
@@ -220,7 +282,7 @@ export function createApp({
   api.use(
     '/money',
     ...protectedMiddlewares,
-    createMoneyRouter({ config, requireAuth: passThroughAuth }),
+    createMoneyRouter({ pool, config, requireAuth: passThroughAuth }),
   );
   api.use(
     '/budgets',
@@ -303,7 +365,7 @@ export function createApp({
             filePath.endsWith('sw.js') ||
             filePath.endsWith('manifest.webmanifest')
           ) {
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
           }
         },
       }),
@@ -313,7 +375,7 @@ export function createApp({
 
     // Express 5 wildcard syntax: bare '*' crashes.
     app.get('/{*splat}', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(CLIENT_DIST, 'index.html'));
     });
   } else {

@@ -152,6 +152,38 @@ export function createAdminRouter({ pool, config, metrics, requireAuth, requireA
     return res.json(metrics.snapshot());
   });
 
+  // Aggregate-only AI usage stats. NEVER returns message transcripts, filenames, or document contents.
+  router.get('/ai-usage', async (_req, res) => {
+    const [totalsRes, byModelRes] = await Promise.all([
+      pool.query(
+        `SELECT
+           (SELECT COUNT(*)::int FROM ai_conversations) AS total_conversations,
+           (SELECT COUNT(*)::int FROM ai_messages) AS total_messages,
+           (SELECT COUNT(*)::int FROM ai_documents) AS total_documents,
+           (SELECT COUNT(*)::int FROM ai_document_qa) AS total_doc_questions,
+           (SELECT COUNT(DISTINCT user_id)::int FROM ai_conversations) AS active_chat_users,
+           (SELECT COUNT(*)::int FROM planner_daily_entries) AS total_planner_days`,
+      ),
+      pool.query(
+        `SELECT model, COUNT(*)::int AS count
+         FROM ai_conversations
+         GROUP BY model
+         ORDER BY count DESC`,
+      ),
+    ]);
+    return res.json({
+      totals: totalsRes.rows[0] || {
+        total_conversations: 0,
+        total_messages: 0,
+        total_documents: 0,
+        total_doc_questions: 0,
+        active_chat_users: 0,
+        total_planner_days: 0,
+      },
+      conversations_by_model: byModelRes.rows,
+    });
+  });
+
   // Read-only dashboard preview for moderators.
   // Strictly allow-listed: NEVER returns diary_entries, expenses, budgets,
   // recurring_bills, ick_items, or credential hashes. Always writes an audit log.

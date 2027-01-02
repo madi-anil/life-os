@@ -25,7 +25,34 @@ window.addEventListener('vite:preloadError', (event) => {
   if (!sessionStorage.getItem(key)) {
     sessionStorage.setItem(key, '1');
     event.preventDefault();
-    window.location.reload();
+    const cleanup = [];
+    if ('serviceWorker' in navigator) {
+      cleanup.push(
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .catch(() => {}),
+      );
+    }
+    if ('caches' in window) {
+      cleanup.push(
+        caches
+          .keys()
+          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .catch(() => {}),
+      );
+    }
+    Promise.allSettled(cleanup).finally(() => {
+      window.location.reload();
+    });
+  }
+});
+
+window.addEventListener('load', () => {
+  try {
+    sessionStorage.removeItem('life-os:preload-reloaded');
+  } catch {
+    // Ignore storage errors in restricted contexts.
   }
 });
 

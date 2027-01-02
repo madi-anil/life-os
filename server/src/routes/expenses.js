@@ -25,8 +25,10 @@ import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
 import { bumpBudgetVersion, expenseSummaryCacheKey, getBudgetVersion } from '../services/cache.js';
 import { getExpenseSummary } from '../services/expenseSummary.js';
+import { generateTextWithProvider, resolveUserAiRuntime } from '../services/aiProvider.js';
+import { getGeminiApiKey, runHeliumInteraction } from '../services/geminiClient.js';
 
-const GEMINI_TIMEOUT_MS = 8000;
+const GEMINI_TIMEOUT_MS = 20000;
 
 function escapeLikePattern(text) {
   return String(text).replace(/[\\%_]/g, '\\$&');
@@ -51,39 +53,20 @@ function formatInr(amount) {
   });
 }
 
-function getGeminiKey(config) {
-  return String(config?.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
-}
+async function callGeminiFlashInsight({ config, question, aggregatedContext }) {
+  const prompt = [
+    'You are a concise personal finance assistant. Reply in at most 2 concise sentences using INR (₹).',
+    'Use ONLY the aggregated numeric totals below; do not invent merchants or item names.',
+    `Question: ${question}`,
+    `Aggregated metrics: ${JSON.stringify(aggregatedContext)}`,
+  ].join('\n');
 
-async function callGeminiFlashInsight({ apiKey, question, aggregatedContext }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const prompt = [
-      'You are a concise personal finance assistant. Reply in at most 2 concise sentences using INR (₹).',
-      'Use ONLY the aggregated numeric totals below; do not invent merchants or item names.',
-      `Question: ${question}`,
-      `Aggregated metrics: ${JSON.stringify(aggregatedContext)}`,
-    ].join('\n');
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      }),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Gemini request failed (${response.status})`);
-    }
-    const data = await response.json();
-    const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-    return text || null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const text = await runHeliumInteraction({
+    config,
+    input: prompt,
+    timeoutMs: GEMINI_TIMEOUT_MS,
+  });
+  return text || null;
 }
 
 const EXPENSE_COLS =
@@ -420,8 +403,7 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
       ...intentMetrics,
     };
 
-    const apiKey = body.useAi === true ? getGeminiKey(config) : '';
-    if (body.useAi === true && apiKey) {
+    if (body.useAi === true) {
       const aggregatedContext = {
         month,
         intent,
@@ -434,13 +416,37 @@ export function createExpensesRouter({ pool, config, cache, requireAuth }) {
         ...intentMetrics,
       };
       try {
-        const aiAnswer = await callGeminiFlashInsight({
-          apiKey,
-          question: body.question,
-          aggregatedContext,
-        });
-        if (aiAnswer) {
-          return res.json({ mode: 'ai', intent, answer: aiAnswer, metrics });
+        const runtime = await resolveUserAiRuntime(pool, config, req.user.id);
+        if (runtime.activeProvider) {
+          const prompt = [
+            'You are a concise personal finance assistant. Reply in at most 2 concise sentences using INR (₹).',
+            'Use ONLY the aggregated numeric totals below; do not invent merchants or item names.',
+            `Question: ${body.question}`,
+            `Aggregated metrics: ${JSON.stringify(aggregatedContext)}`,
+          ].join('\n');
+          const out = await generateTextWithProvider({
+            providerConfig: runtime.activeProvider,
+            prompt,
+            timeoutMs: GEMINI_TIMEOUT_MS,
+          });
+          if (out.text) {
+            return res.json({
+              mode: 'ai',
+              intent,
+              answer: out.text,
+              metrics,
+              providerMeta: { provider: out.provider, last4: out.last4, model: out.model },
+            });
+          }
+        } else if (getGeminiApiKey(config)) {
+          const aiAnswer = await callGeminiFlashInsight({
+            config,
+            question: body.question,
+            aggregatedContext,
+          });
+          if (aiAnswer) {
+            return res.json({ mode: 'ai', intent, answer: aiAnswer, metrics });
+          }
         }
       } catch {
         // Fall back gracefully to deterministic SQL answer when AI call fails

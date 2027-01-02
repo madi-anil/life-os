@@ -8,25 +8,42 @@ import { applyViewPrefs, getLocalViewPrefs, saveLocalViewPrefs } from './lib/vie
 import { AppShell } from './components/AppShell.jsx';
 import { ListPageSkeleton } from './components/states/States.jsx';
 
-const Welcome = lazy(() => import('./pages/Welcome.jsx'));
-const Auth = lazy(() => import('./pages/Auth.jsx'));
-const Today = lazy(() => import('./pages/Today.jsx'));
-const Tasks = lazy(() => import('./pages/Tasks.jsx'));
-const Board = lazy(() => import('./pages/Board.jsx'));
-const VisionBoard = lazy(() => import('./pages/VisionBoard.jsx'));
-const Diary = lazy(() => import('./pages/Diary.jsx'));
-const IckList = lazy(() => import('./pages/IckList.jsx'));
-const Money = lazy(() => import('./pages/Money.jsx'));
-const Circle = lazy(() => import('./pages/Circle.jsx'));
-const Settings = lazy(() => import('./pages/Settings.jsx'));
-const Admin = lazy(() => import('./pages/Admin.jsx'));
-const MorningBrief = lazy(() => import('./pages/MorningBrief.jsx'));
-const EveningWrapUp = lazy(() => import('./pages/EveningWrapUp.jsx'));
-const WeeklyRecap = lazy(() => import('./pages/WeeklyRecap.jsx'));
-const YearTracker = lazy(() => import('./pages/YearTracker.jsx'));
-const Wardrobe = lazy(() => import('./pages/Wardrobe.jsx'));
-const AiStudio = lazy(() => import('./pages/AiStudio.jsx'));
-const Workspace = lazy(() => import('./pages/Workspace.jsx'));
+function lazyPage(importer) {
+  return lazy(() =>
+    importer().then((mod) => {
+      if (!mod || !mod.default) {
+        const key = 'life-os:preload-reloaded';
+        if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+        throw new Error('Failed to load page module');
+      }
+      return mod;
+    }),
+  );
+}
+
+const Welcome = lazyPage(() => import('./pages/Welcome.jsx'));
+const Auth = lazyPage(() => import('./pages/Auth.jsx'));
+const Today = lazyPage(() => import('./pages/Today.jsx'));
+const Tasks = lazyPage(() => import('./pages/Tasks.jsx'));
+const Board = lazyPage(() => import('./pages/Board.jsx'));
+const VisionBoard = lazyPage(() => import('./pages/VisionBoard.jsx'));
+const Diary = lazyPage(() => import('./pages/Diary.jsx'));
+const IckList = lazyPage(() => import('./pages/IckList.jsx'));
+const Money = lazyPage(() => import('./pages/Money.jsx'));
+const Circle = lazyPage(() => import('./pages/Circle.jsx'));
+const Settings = lazyPage(() => import('./pages/Settings.jsx'));
+const Admin = lazyPage(() => import('./pages/Admin.jsx'));
+const MorningBrief = lazyPage(() => import('./pages/MorningBrief.jsx'));
+const EveningWrapUp = lazyPage(() => import('./pages/EveningWrapUp.jsx'));
+const WeeklyRecap = lazyPage(() => import('./pages/WeeklyRecap.jsx'));
+const YearTracker = lazyPage(() => import('./pages/YearTracker.jsx'));
+const Wardrobe = lazyPage(() => import('./pages/Wardrobe.jsx'));
+const AiStudio = lazyPage(() => import('./pages/AiStudio.jsx'));
+const Workspace = lazyPage(() => import('./pages/Workspace.jsx'));
+const Planner2027 = lazyPage(() => import('./pages/Planner2027.jsx'));
 
 function Protected({ user, loading, children }) {
   if (loading) {
@@ -124,6 +141,7 @@ export default function App() {
           <Route path="/tracker" element={<YearTracker />} />
           <Route path="/wardrobe" element={<Wardrobe user={user} />} />
           <Route path="/ai" element={<AiStudio />} />
+          <Route path="/planner" element={<Planner2027 />} />
           <Route path="/workspace" element={<Workspace />} />
           <Route path="/settings" element={<Settings user={user} />} />
           <Route

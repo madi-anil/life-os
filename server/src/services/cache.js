@@ -1,87 +1,38 @@
-import Redis from 'ioredis';
-
 const DEFAULT_TTL_SECONDS = 60;
 
+// MOCKED — in-memory cache, data lost on container sleep
 export function createCache(redisUrl, logger) {
-  if (!redisUrl) {
-    return {
-      enabled: false,
-      async getJson() {
-        return null;
-      },
-      async setJson() {},
-      async del() {},
-      async close() {},
-    };
+  if (redisUrl) {
+    logger?.warn('[AI Studio] Redis URL detected — using in-memory cache stub instead of TCP Redis');
+  }
+  const store = new Map();
+
+  function readEntry(key) {
+    const entry = store.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt && entry.expiresAt <= Date.now()) {
+      store.delete(key);
+      return null;
+    }
+    return entry.value;
   }
 
-  let ready = false;
-  const client = new Redis(redisUrl, {
-    lazyConnect: true,
-    enableOfflineQueue: false,
-    maxRetriesPerRequest: 1,
-    connectTimeout: 1000,
-    commandTimeout: 300,
-    retryStrategy(times) {
-      // Back off gently without spamming logs; Redis is strictly optional.
-      return Math.min(times * 2000, 30000);
-    },
-  });
-
-  client.on('ready', () => {
-    ready = true;
-    logger?.info('Redis cache connected');
-  });
-  client.on('end', () => {
-    ready = false;
-  });
-  client.on('close', () => {
-    ready = false;
-  });
-  client.on('error', (err) => {
-    ready = false;
-    logger?.warn({ err: err.message }, 'Redis cache unavailable, falling back to Postgres');
-  });
-
-  client.connect().catch(() => {
-    ready = false;
-  });
-
   return {
-    get enabled() {
-      return ready;
-    },
+    enabled: true,
     async getJson(key) {
-      if (!ready) return null;
-      try {
-        const raw = await client.get(key);
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
+      return readEntry(key);
     },
     async setJson(key, value, ttlSeconds = DEFAULT_TTL_SECONDS) {
-      if (!ready) return;
-      try {
-        await client.set(key, JSON.stringify(value), 'EX', ttlSeconds);
-      } catch {
-        // Fail open: cache write errors must never break API responses.
-      }
+      const expiresAt = ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : 0;
+      store.set(key, { value, expiresAt });
     },
     async del(...keys) {
-      if (!ready || keys.length === 0) return;
-      try {
-        await client.del(...keys);
-      } catch {
-        // Fail open.
+      for (const key of keys) {
+        store.delete(key);
       }
     },
     async close() {
-      try {
-        await client.quit();
-      } catch {
-        client.disconnect();
-      }
+      store.clear();
     },
   };
 }

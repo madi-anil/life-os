@@ -36,6 +36,7 @@ import { FeedbackCard } from '../components/FeedbackCard.jsx';
 import { BlueprintStudioCard } from '../components/BlueprintStudioCard.jsx';
 import { ImportantDaysCard } from '../components/ImportantDaysCard.jsx';
 import { SettingsVibeCard } from '../components/SettingsVibeCard.jsx';
+import { SettingsAiByokCard } from '../components/SettingsAiByokCard.jsx';
 import { dispatchReplayTour } from '../lib/tour.js';
 import { applyViewPrefs, saveLocalViewPrefs } from '../lib/viewPrefs.js';
 import { Button, Input, Label, Select, Switch } from '../components/ui/primitives.jsx';
@@ -1108,6 +1109,8 @@ export default function Settings({ user }) {
           </Button>
         </div>
       </section>
+
+      <SettingsAiByokCard />
 
       <FeedbackCard user={user} />
 

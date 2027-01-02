@@ -25,12 +25,18 @@ import {
   buildLocalNorthStarScenes,
   buildLocalVisionCoachDraft,
   buildSceneImagePrompt,
+  buildVisionCoachBridgePrompt,
   buildVisionCoachProfile,
   classifyHaveDoBe,
+  extractJsonBlock,
   getClarificationHint,
   getInterviewQuestionsForTemplate,
 } from '@life-os/shared';
 import { api } from '../api/client.js';
+import { useAiSettings } from '../hooks/useAiSettings.js';
+import { AiPromptBridgeModal } from './ai/AiPromptBridgeModal.jsx';
+import { AiProviderBadge } from './ai/AiProviderBadge.jsx';
+import { AiQuotaBanner } from './ai/AiQuotaBanner.jsx';
 import { Button, Card, Input } from './ui/primitives.jsx';
 
 const STAGES = [
@@ -88,6 +94,10 @@ export function VisionCoachPanel() {
   const [draft, setDraft] = useState(null);
   const [savedBoardId, setSavedBoardId] = useState(null);
   const [copiedKey, setCopiedKey] = useState('');
+  const [bridgeOpen, setBridgeOpen] = useState(false);
+  const [bridgePrompt, setBridgePrompt] = useState('');
+  const [quotaBannerMsg, setQuotaBannerMsg] = useState('');
+  const { isChatbotMode } = useAiSettings();
 
   useEffect(() => {
     api
@@ -359,6 +369,70 @@ export function VisionCoachPanel() {
     }
   }
 
+  function openVisionBridge(activeProfile) {
+    const profileToUse = activeProfile && activeProfile.length > 0 ? activeProfile : editableProfile;
+    const prompt = buildVisionCoachBridgePrompt({
+      answers: answeredList.length > 0 ? answeredList : profileToUse.map((g) => ({
+        topic: g.topic || g.bucket,
+        question: '2027 Goal',
+        answer: g.goal,
+      })),
+      templateName: selected.name,
+    });
+    setBridgePrompt(prompt);
+    setBridgeOpen(true);
+  }
+
+  function handleApplyBridgeReply(rawReply) {
+    const activeProfile =
+      editableProfile.length > 0
+        ? editableProfile
+        : buildVisionCoachProfile({ template: selected, answers: qaList });
+    const baseDraft = buildLocalVisionCoachDraft({
+      template: selected,
+      answers: answeredList,
+      profile: activeProfile,
+      hasReferencePhoto,
+      northStar: chosenNorthStar,
+      styleLine,
+    });
+
+    const parsed = extractJsonBlock(rawReply);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const nextAreas = Array.isArray(parsed.areas) && parsed.areas.length > 0
+        ? parsed.areas.map((area, aIdx) => ({
+            id: area.id || `area-${aIdx + 1}`,
+            name: String(area.name || `Area ${aIdx + 1}`),
+            items: Array.isArray(area.items)
+              ? area.items.map((it, iIdx) => ({
+                  id: it?.id || `item-${aIdx + 1}-${iIdx + 1}`,
+                  type: it?.type || 'text',
+                  content: typeof it === 'string' ? it : String(it?.content || '').trim(),
+                })).filter((it) => it.content)
+              : [],
+          }))
+        : baseDraft.areas;
+
+      setDraft({
+        ...baseDraft,
+        title: String(parsed.title || baseDraft.title).trim(),
+        anchor_quote: String(parsed.anchor_quote || baseDraft.anchor_quote).trim(),
+        style_line: String(parsed.style_line || baseDraft.style_line || styleLine).trim(),
+        areas: nextAreas,
+      });
+    } else {
+      const cleanLine = rawReply.split('\n').map((l) => l.trim()).find(Boolean) || baseDraft.anchor_quote;
+      setDraft({
+        ...baseDraft,
+        anchor_quote: cleanLine.slice(0, 180),
+      });
+    }
+
+    setQuotaBannerMsg('');
+    setStage('result');
+    toast.success('Vision Board draft created from your chatbot reply!');
+  }
+
   async function handleConfirmAndBuild() {
     const activeProfile =
       editableProfile.length > 0
@@ -371,7 +445,13 @@ export function VisionCoachPanel() {
       return;
     }
 
+    if (isChatbotMode) {
+      openVisionBridge(activeProfile);
+      return;
+    }
+
     setBusy(true);
+    setQuotaBannerMsg('');
     setSavedBoardId(null);
     try {
       const payload = {
@@ -412,7 +492,13 @@ export function VisionCoachPanel() {
           ? '2027 Vision Board & 9:16 prompt ready (offline coach mode).'
           : '2027 Vision Board draft & 9:16 prompt ready!',
       );
-    } catch {
+    } catch (err) {
+      if (err?.status === 429 || err?.code === 'QUOTA_EXCEEDED' || err?.code === 'KEY_MISSING') {
+        setQuotaBannerMsg(
+          err?.message ||
+            'Direct AI quota reached. Switch to free Chatbot Copy-Paste Mode or add your own key in Settings.',
+        );
+      }
       setDraft(
         buildLocalVisionCoachDraft({
           template: selected,
@@ -475,10 +561,21 @@ export function VisionCoachPanel() {
           <Sparkles className="h-5 w-5 text-[#F2A61D]" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold">2027 Dream-Life Vision Coach</h2>
         </div>
-        <span className="text-xs text-[var(--text-muted)]">
-          5-step guided builder · zero stereotypes
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <AiProviderBadge />
+          <span className="text-xs text-[var(--text-muted)]">
+            5-step guided builder · zero stereotypes
+          </span>
+        </div>
       </div>
+
+      {quotaBannerMsg && (
+        <AiQuotaBanner
+          message={quotaBannerMsg}
+          onOpenBridge={() => openVisionBridge(editableProfile)}
+          onDismiss={() => setQuotaBannerMsg('')}
+        />
+      )}
 
       {/* 5-Step Navigation Strip */}
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Vision Coach steps">
@@ -1149,6 +1246,17 @@ export function VisionCoachPanel() {
           </div>
         </div>
       )}
+
+      <AiPromptBridgeModal
+        open={bridgeOpen}
+        onClose={() => setBridgeOpen(false)}
+        title="2027 Vision Coach · Chatbot Bridge"
+        subtitle="Copy your interview reflections prompt into any free chatbot, then paste its JSON draft back to populate your board."
+        prompt={bridgePrompt}
+        replyPlaceholder='{"title":"My Calm, Bold 2027","anchor_quote":"...","areas":[...]}'
+        applyLabel="Build Board from Reply"
+        onApplyReply={handleApplyBridgeReply}
+      />
     </Card>
   );
 }

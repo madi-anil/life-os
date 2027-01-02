@@ -299,36 +299,43 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
     expect(fallback.body.draft.profile.length).toBeGreaterThanOrEqual(8);
     expect(fallback.body.draft.profile.length).toBeLessThanOrEqual(12);
 
-    // Mock live Gemini path
+    // Mock live Gemini Interactions API path
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      title: 'Calm Mastery 2027',
-                      anchor_quote: 'Create daily with quiet focus.',
-                      masterImagePrompt: 'Vertical 9:16 editorial phone wallpaper collage in warm beige and olive.',
-                      areas: [
-                        {
-                          id: 'craft',
-                          name: 'Craft',
-                          items: [{ id: 'c1', type: 'text', content: 'Write 500 words each morning' }],
-                        },
-                      ],
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-      })),
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              id: 'int-vision-coach-test',
+              object: 'interaction',
+              status: 'completed',
+              steps: [
+                {
+                  type: 'model_output',
+                  content: [
+                    {
+                      type: 'text',
+                      text: JSON.stringify({
+                        title: 'Calm Mastery 2027',
+                        anchor_quote: 'Create daily with quiet focus.',
+                        masterImagePrompt:
+                          'Vertical 9:16 editorial phone wallpaper collage in warm beige and olive.',
+                        areas: [
+                          {
+                            id: 'craft',
+                            name: 'Craft',
+                            items: [{ id: 'c1', type: 'text', content: 'Write 500 words each morning' }],
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
     );
     const liveApp = express();
     liveApp.use(express.json());
@@ -341,7 +348,7 @@ describe('Vision Templates, Multi-Boards & 2027 Vision Coach', () => {
         answers: [{ topic: 'Career & Craft', question: 'Goal?', answer: 'Build calmly' }],
       });
     expect(liveRes.status).toBe(200);
-    expect(liveRes.body.model).toBe('gemini-2.0-flash');
+    expect(liveRes.body.model).toBe('gemini-helium');
     expect(liveRes.body.draft.title).toBe('Calm Mastery 2027');
     expect(liveRes.body.draft.masterImagePrompt).toContain('9:16');
   });

@@ -11,9 +11,15 @@ import {
 } from '@life-os/shared';
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
+import {
+  generateTextWithProvider,
+  resolveUserAiRuntime,
+  resolveUserGeminiKey,
+} from '../services/aiProvider.js';
+import { runHeliumInteraction } from '../services/geminiClient.js';
 
 const MAX_PG_SERIAL_ID = 2147483647;
-const GEMINI_TIMEOUT_MS = 8000;
+const GEMINI_TIMEOUT_MS = 20000;
 const MANUAL_PHOTO_SCAN_MESSAGE =
   'Automatic photo tagging is unavailable right now. Add items manually or use Bulk Drop below.';
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -341,30 +347,6 @@ async function buildPackingItemsArray(queryable, userId, body) {
   }
 
   return out;
-}
-
-async function callGeminiWithTimeout({ apiKey, body }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Upstream request failed (${response.status})`);
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function getGeminiKey(config) {
-  return String(config?.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
 }
 
 export function createWardrobeRouter({ pool, config, requireAuth }) {
@@ -885,8 +867,10 @@ export function createWardrobeRouter({ pool, config, requireAuth }) {
       weather: body.weather,
     }).looks.slice(0, 2);
 
-    const apiKey = getGeminiKey(config);
-    if (!apiKey || items.length === 0) {
+    const runtime = await resolveUserAiRuntime(pool, config, req.user.id);
+    const byokProvider = runtime.activeProvider;
+    const geminiKeyInfo = byokProvider ? null : await resolveUserGeminiKey(pool, config, req.user.id);
+    if ((!byokProvider && !geminiKeyInfo?.apiKey) || items.length === 0) {
       return res.json({ mode: 'offline', looks: localLooks });
     }
 
@@ -914,15 +898,47 @@ export function createWardrobeRouter({ pool, config, requireAuth }) {
         `Wardrobe: ${JSON.stringify(compactInventory)}`,
       ].filter(Boolean);
 
-      const data = await callGeminiWithTimeout({
-        apiKey,
-        body: {
-          contents: [{ role: 'user', parts: [{ text: promptLines.join('\n') }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const stylistSchema = {
+        type: 'object',
+        properties: {
+          looks: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                itemIds: { type: 'array', items: { type: 'integer' } },
+                whyItWorks: { type: 'string' },
+              },
+              required: ['title', 'itemIds', 'whyItWorks'],
+            },
+          },
         },
-      });
+        required: ['looks'],
+      };
 
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const rawText = byokProvider
+        ? (
+            await generateTextWithProvider({
+              providerConfig: byokProvider,
+              prompt: promptLines.join('\n'),
+              timeoutMs: GEMINI_TIMEOUT_MS,
+              json: true,
+              responseSchema: stylistSchema,
+            })
+          ).text
+        : await runHeliumInteraction({
+            config: { ...config, geminiApiKey: geminiKeyInfo.apiKey },
+            input: promptLines.join('\n'),
+            timeoutMs: GEMINI_TIMEOUT_MS,
+            responseFormat: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: stylistSchema,
+            },
+            json: true,
+          });
+
       const parsed = JSON.parse(rawText);
       const rawLooks = Array.isArray(parsed?.looks) ? parsed.looks.slice(0, 2) : [];
 
@@ -977,9 +993,9 @@ export function createWardrobeRouter({ pool, config, requireAuth }) {
 
   router.post('/scan-photo', async (req, res) => {
     const body = validate(wardrobePhotoScanSchema, req.body);
-    const apiKey = getGeminiKey(config);
+    const geminiKeyInfo = await resolveUserGeminiKey(pool, config, req.user.id);
 
-    if (!apiKey) {
+    if (!geminiKeyInfo.apiKey) {
       return res.json({
         mode: 'manual',
         message: MANUAL_PHOTO_SCAN_MESSAGE,
@@ -1006,23 +1022,39 @@ export function createWardrobeRouter({ pool, config, requireAuth }) {
         .filter(Boolean)
         .join('\n');
 
-      const data = await callGeminiWithTimeout({
-        apiKey,
-        body: {
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType, data: base64Data } },
-              ],
+      const rawText = await runHeliumInteraction({
+        config: { ...config, geminiApiKey: geminiKeyInfo.apiKey },
+        input: [
+          { type: 'image', mime_type: mimeType, data: base64Data },
+          { type: 'text', text: prompt },
+        ],
+        timeoutMs: GEMINI_TIMEOUT_MS,
+        responseFormat: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    category: { type: 'string' },
+                    colors: { type: 'array', items: { type: 'string' } },
+                    occasions: { type: 'array', items: { type: 'string' } },
+                  },
+                  required: ['name', 'category', 'colors', 'occasions'],
+                },
+              },
             },
-          ],
-          generationConfig: { responseMimeType: 'application/json' },
+            required: ['items'],
+          },
         },
+        json: true,
       });
 
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const parsed = JSON.parse(rawText);
       const rawItems = Array.isArray(parsed?.items) ? parsed.items.slice(0, 10) : [];
 

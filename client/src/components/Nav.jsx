@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarCheck,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   Cloud,
@@ -70,6 +71,7 @@ const BASE_SECONDARY_LINKS = [
   { key: 'money', to: '/money', label: 'Money', icon: Wallet },
   { key: 'icks', to: '/icks', label: 'Ick List', icon: Ban },
   { key: 'settings', to: '/settings', label: 'Settings', icon: Settings },
+  { key: 'planner', to: '/planner', label: '2027 Planner', icon: CalendarDays },
 ];
 
 function readOpenGroups() {
@@ -163,9 +165,10 @@ export function Nav({ user }) {
     icon: groupCircleEnabled ? Users : Lock,
   };
   const secondaryBase = [
-    ...BASE_SECONDARY_LINKS.slice(0, -1),
+    ...BASE_SECONDARY_LINKS.slice(0, 10),
+    BASE_SECONDARY_LINKS[11],
     circleLink,
-    BASE_SECONDARY_LINKS[BASE_SECONDARY_LINKS.length - 1],
+    BASE_SECONDARY_LINKS[10],
   ];
   const moderatorPath = user?.admin_portal_path || '/moderator';
   const moderatorLink =
@@ -194,6 +197,7 @@ export function Nav({ user }) {
       label: 'Planning & AI',
       items: [
         PRIMARY_LINKS[3],
+        BASE_SECONDARY_LINKS[11],
         BASE_SECONDARY_LINKS[3],
         BASE_SECONDARY_LINKS[2],
         BASE_SECONDARY_LINKS[5],

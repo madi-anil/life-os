@@ -7,6 +7,9 @@ import {
   VIBE_FREQUENCIES,
   VIBE_PERSONALITIES,
   addDaysToDateString,
+  aiProviderParamSchema,
+  aiProviderUpsertSchema,
+  aiSettingsPatchSchema,
   normalizeTimeString,
   normalizeUserPreferences,
   themeUpdateSchema,
@@ -15,6 +18,13 @@ import {
 } from '@life-os/shared';
 import { withTransaction } from '../db.js';
 import { AppError, validate } from '../middleware/errors.js';
+import {
+  deleteUserAiProvider,
+  getUserAiSettings,
+  testUserAiProvider,
+  updateUserAiMode,
+  upsertUserAiProvider,
+} from '../services/aiProvider.js';
 import { formatExportMarkdown } from '../services/exportMarkdown.js';
 
 const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -295,6 +305,13 @@ export function createMeRouter({ pool, config, requireAuth }) {
       wardrobePlansRes,
       wardrobePackingListsRes,
       importantDaysRes,
+      aiConversationsRes,
+      aiDocumentsRes,
+      plannerPrefsRes,
+      plannerDailyRes,
+      plannerGoalsRes,
+      plannerWheelRes,
+      plannerStoryRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, username, name, role, theme_mode, preferences, last_login_at, created_at
@@ -451,6 +468,29 @@ export function createMeRouter({ pool, config, requireAuth }) {
            FROM important_days WHERE user_id = $1 ORDER BY day_date ASC, created_at ASC`,
         [userId],
       ),
+      pool.query(
+        `SELECT id, title, model, role_preset, system_instruction, created_at, updated_at
+           FROM ai_conversations WHERE user_id = $1 ORDER BY updated_at DESC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, filename, mime_type, size_bytes, model, summary_text, structured_json, created_at
+           FROM ai_documents WHERE user_id = $1 ORDER BY created_at DESC`,
+        [userId],
+      ),
+      pool.query(`SELECT * FROM planner_preferences WHERE user_id = $1`, [userId]),
+      pool.query(
+        `SELECT * FROM planner_daily_entries WHERE user_id = $1 ORDER BY entry_date ASC`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT * FROM planner_goals WHERE user_id = $1 ORDER BY sort_order ASC`,
+        [userId],
+      ),
+      pool.query(`SELECT area_key, score, updated_at FROM planner_wheel_ratings WHERE user_id = $1`, [
+        userId,
+      ]),
+      pool.query(`SELECT * FROM planner_story WHERE user_id = $1`, [userId]),
     ]);
 
     const profile = userRes.rows[0]
@@ -493,6 +533,13 @@ export function createMeRouter({ pool, config, requireAuth }) {
       wardrobe_plans: wardrobePlansRes.rows,
       wardrobe_packing_lists: wardrobePackingListsRes.rows,
       important_days: importantDaysRes.rows,
+      ai_conversations: aiConversationsRes.rows,
+      ai_documents: aiDocumentsRes.rows,
+      planner_preferences: plannerPrefsRes.rows[0] || null,
+      planner_daily_entries: plannerDailyRes.rows,
+      planner_goals: plannerGoalsRes.rows,
+      planner_wheel_ratings: plannerWheelRes.rows,
+      planner_story: plannerStoryRes.rows[0] || null,
     };
 
     if (rawFormat === 'md') {
@@ -503,6 +550,37 @@ export function createMeRouter({ pool, config, requireAuth }) {
 
     res.setHeader('Content-Disposition', `attachment; filename="life-os-export-${today}.json"`);
     return res.json(payload);
+  });
+
+  // --- Per-User AI Mode & Encrypted Multi-Provider BYOK ---
+  router.get('/ai-settings', async (req, res) => {
+    const settings = await getUserAiSettings(pool, req.user.id);
+    return res.json(settings);
+  });
+
+  router.patch('/ai-settings', async (req, res) => {
+    const body = validate(aiSettingsPatchSchema, req.body || {});
+    const settings = await updateUserAiMode(pool, req.user.id, body.aiMode);
+    return res.json(settings);
+  });
+
+  router.put('/ai-providers/:provider', async (req, res) => {
+    const provider = validate(aiProviderParamSchema, req.params.provider);
+    const body = validate(aiProviderUpsertSchema, req.body || {});
+    const settings = await upsertUserAiProvider(pool, config, req.user.id, provider, body);
+    return res.json(settings);
+  });
+
+  router.delete('/ai-providers/:provider', async (req, res) => {
+    const provider = validate(aiProviderParamSchema, req.params.provider);
+    const settings = await deleteUserAiProvider(pool, req.user.id, provider);
+    return res.json(settings);
+  });
+
+  router.post('/ai-providers/:provider/test', async (req, res) => {
+    const provider = validate(aiProviderParamSchema, req.params.provider);
+    const result = await testUserAiProvider(pool, config, req.user.id, provider);
+    return res.json(result);
   });
 
   return router;

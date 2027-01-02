@@ -1,5 +1,5 @@
 import { loadConfig } from './config.js';
-import { createPool, verifyDbConnection } from './db.js';
+import { createPool, isLocalDbTarget, safeDbTarget, verifyDbConnection } from './db.js';
 import { createLogger } from './logger.js';
 import { createApp } from './app.js';
 import { runMigrations } from './migrate.js';
@@ -35,6 +35,13 @@ const { app, cache } = createApp({
 // Run startup tasks (DB connection check + migrations) BEFORE listening,
 // so /health only returns ok:true after DB is confirmed ready.
 async function runStartupTasks() {
+  if (pool.isMock) {
+    logger.warn(
+      '[AI Studio] No DATABASE_URL configured — running without Postgres (data features require Cloud SQL or DATABASE_URL)',
+    );
+    return;
+  }
+
   const ok = await verifyDbConnection(pool);
   if (!ok) {
     throw new Error('Database connectivity check returned unexpected result');
@@ -65,7 +72,18 @@ const server = app.listen(config.port, '0.0.0.0', () => {
 });
 
 runStartupTasks().catch((err) => {
-  logger.error({ err: err.message }, 'Startup check failed — disabling background DB verification');
+  const dbTarget = safeDbTarget(config.databaseUrl);
+  if (isLocalDbTarget(config.databaseUrl) || err?.code === 'ECONNREFUSED') {
+    logger.warn(
+      { err: err.message, dbTarget },
+      'DATABASE_URL points to an unreachable local Postgres host. Update DATABASE_URL in Secrets to your Neon (*.neon.tech) URL.',
+    );
+  } else {
+    logger.error(
+      { err: err.message, dbTarget },
+      'Startup check failed — disabling background DB verification',
+    );
+  }
   // Server is already running; do not process.exit(1) as /health must remain available.
 });
 

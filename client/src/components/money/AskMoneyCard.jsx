@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { Lock, MessageSquareText, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { buildAskMoneyBridgePrompt } from '@life-os/shared';
+import { useAiSettings } from '../../hooks/useAiSettings.js';
 import { useAskExpenses } from '../../hooks/useQueries.js';
 import { formatINR } from '../../lib/utils.js';
+import { AiPromptBridgeModal } from '../ai/AiPromptBridgeModal.jsx';
+import { AiProviderBadge } from '../ai/AiProviderBadge.jsx';
+import { AiQuotaBanner } from '../ai/AiQuotaBanner.jsx';
 import { Button, Input } from '../ui/primitives.jsx';
 
 const QUICK_QUESTIONS = [
@@ -18,13 +23,18 @@ export default function AskMoneyCard({ month }) {
   const [lastUsedAi, setLastUsedAi] = useState(false);
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [quotaError, setQuotaError] = useState('');
+  const [bridgeOpen, setBridgeOpen] = useState(false);
+  const [bridgePrompt, setBridgePrompt] = useState('');
 
   const askExpenses = useAskExpenses();
+  const { isChatbotMode } = useAiSettings();
 
   async function submitQuestion(rawText, useAi = false) {
     const trimmed = String(rawText || '').trim();
     if (!trimmed) return;
     setErrorMsg('');
+    setQuotaError('');
     setLastQuestion(trimmed);
     setLastUsedAi(Boolean(useAi));
 
@@ -37,6 +47,9 @@ export default function AskMoneyCard({ month }) {
       setResult(data);
     } catch (err) {
       const msg = err?.message || 'Could not answer your ledger question right now.';
+      if (/quota|rate limit|429/i.test(msg)) {
+        setQuotaError(msg);
+      }
       setErrorMsg(msg);
       toast.error(msg);
     }
@@ -52,12 +65,48 @@ export default function AskMoneyCard({ month }) {
     submitQuestion(chip, false);
   }
 
-  function handleSummarizeWithAi() {
+  async function handleSummarizeWithAi() {
     const targetQuestion = question.trim() || lastQuestion || 'Summarize my spending this month';
     if (!question.trim()) {
       setQuestion(targetQuestion);
     }
+    if (isChatbotMode) {
+      setLastQuestion(targetQuestion);
+      let metrics = result?.metrics || null;
+      if (!metrics) {
+        try {
+          const sqlData = await askExpenses.mutateAsync({
+            question: targetQuestion,
+            month,
+            useAi: false,
+          });
+          setResult(sqlData);
+          metrics = sqlData?.metrics || null;
+        } catch {
+          // Proceed with question only
+        }
+      }
+      setBridgePrompt(
+        buildAskMoneyBridgePrompt({
+          question: targetQuestion,
+          month,
+          summary: metrics || {},
+        }),
+      );
+      setBridgeOpen(true);
+      return;
+    }
     submitQuestion(targetQuestion, true);
+  }
+
+  function handleApplyBridgeReply(replyText) {
+    setResult((prev) => ({
+      ...(prev || {}),
+      mode: 'ai',
+      answer: replyText,
+    }));
+    setLastUsedAi(true);
+    toast.success('Applied chatbot summary.');
   }
 
   const answerText =
@@ -144,12 +193,30 @@ export default function AskMoneyCard({ month }) {
             </span>
           </Button>
 
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#F2A61D]/18 px-2.5 py-1 text-[11px] font-semibold text-[#925E04] dark:text-[#FFD27D]">
-            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>Uses Gemini AI (On Click Only) · Aggregated totals only</span>
-          </span>
+          <AiProviderBadge />
         </div>
+
+        {quotaError && (
+          <div className="mt-3">
+            <AiQuotaBanner
+              message={quotaError}
+              onDismiss={() => setQuotaError('')}
+              onOpenBridge={() => setBridgeOpen(true)}
+            />
+          </div>
+        )}
       </div>
+
+      <AiPromptBridgeModal
+        open={bridgeOpen}
+        onClose={() => setBridgeOpen(false)}
+        title="Summarize your spending with a chatbot"
+        subtitle="Only aggregated totals are included — never raw transaction descriptions."
+        prompt={bridgePrompt}
+        replyPlaceholder="Paste the spending summary from your chatbot here…"
+        applyLabel="Apply Summary"
+        onApplyReply={handleApplyBridgeReply}
+      />
 
       {/* Answer / Error area */}
       <div className="mt-4">

@@ -17,6 +17,51 @@ import {
   visionScenePromptSchema,
 } from '@life-os/shared';
 import { answerHybridQuery } from '../lib/hybridMemory.js';
+import {
+  generateTextWithProvider,
+  mapProviderError,
+  resolveUserAiRuntime,
+  resolveUserGeminiKey,
+} from '../services/aiProvider.js';
+import { createGeminiClient } from '../services/geminiClient.js';
+
+const AI_MODEL_HELIUM = 'gemini-helium';
+const EMBEDDING_MODEL = 'gemini-embedding-2';
+const EMBEDDING_BATCH_SIZE = 8;
+
+async function runHeliumText(ai, prompt) {
+  const interaction = await ai.interactions.create({
+    model: AI_MODEL_HELIUM,
+    input: prompt,
+    store: false,
+  });
+  return String(interaction.output_text || '');
+}
+
+async function runHeliumJson(ai, prompt, schema = null) {
+  const payload = {
+    model: AI_MODEL_HELIUM,
+    input: prompt,
+    store: false,
+  };
+  if (schema) {
+    payload.response_format = {
+      type: 'text',
+      mime_type: 'application/json',
+      schema,
+    };
+  }
+  const interaction = await ai.interactions.create(payload);
+  return String(interaction.output_text || '');
+}
+
+function parseJsonResponse(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  return JSON.parse(cleaned);
+}
 
 function cosineSimilarity(a, b) {
   const len = Math.min(a.length, b.length);
@@ -50,35 +95,60 @@ async function callGeminiRest({ apiKey, path, body }) {
   return data;
 }
 
-function handleGeminiError(err, res, fallback) {
-  const status = typeof err?.status === 'number' ? err.status : 500;
-  const msg = err instanceof Error ? err.message : fallback;
-  if (status === 400 && /API_KEY_INVALID/i.test(msg)) {
-    return res.status(400).json({ error: 'Gemini API key appears invalid.' });
-  }
-  if (status === 403 || /PERMISSION_DENIED/i.test(msg)) {
-    return res.status(403).json({ error: 'Gemini API permission denied.' });
-  }
-  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
-    return res
-      .status(429)
-      .json({ error: 'Gemini rate limit or quota reached. Please wait a moment and try again.' });
-  }
-  return res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg || fallback });
+function handleGeminiError(err, res, fallback, apiKey = '') {
+  const mapped = mapProviderError(err, fallback, apiKey);
+  return res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
 }
 
 export function createAiRouter({ config, pool = null, requireAuth = null }) {
   const router = express.Router();
 
-  function requireKey(res) {
-    const key = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
-    if (!key) {
+  async function requireGeminiForUser(req, res) {
+    const resolved = await resolveUserGeminiKey(pool, config, req.user?.id);
+    if (!resolved.apiKey) {
       res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured on the server.',
+        error: 'No Gemini API key configured. Add your own key in Settings > AI & BYOK.',
+        code: 'KEY_MISSING',
       });
       return null;
     }
-    return key;
+    return resolved;
+  }
+
+  async function runUserTextOrJson(req, { prompt, json = false, schema = null }) {
+    const runtime = await resolveUserAiRuntime(pool, config, req.user?.id);
+    if (runtime.activeProvider) {
+      const out = await generateTextWithProvider({
+        providerConfig: runtime.activeProvider,
+        prompt,
+        json,
+        responseSchema: schema,
+      });
+      return {
+        text: out.text,
+        model: out.model,
+        providerMeta: {
+          provider: out.provider,
+          last4: out.last4,
+          model: out.model,
+        },
+        apiKeyUsed: runtime.activeProvider.apiKey,
+      };
+    }
+    const key = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+    if (!key) {
+      const err = new Error('GEMINI_API_KEY is not configured on the server.');
+      err.status = 503;
+      throw err;
+    }
+    const ai = createGeminiClient({ geminiApiKey: key });
+    const text = json ? await runHeliumJson(ai, prompt, schema) : await runHeliumText(ai, prompt);
+    return {
+      text,
+      model: AI_MODEL_HELIUM,
+      providerMeta: null,
+      apiKeyUsed: key,
+    };
   }
 
   router.post('/morning-brief', async (req, res) => {
@@ -88,8 +158,6 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         error: 'Only English is active right now. Telugu and Hindi are locked placeholders.',
       });
     }
-    const apiKey = requireKey(res);
-    if (!apiKey) return undefined;
 
     try {
       const prompt = buildMorningBriefPrompt({
@@ -99,31 +167,47 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         dislikedTopics: Array.isArray(req.body?.dislikedTopics) ? req.body.dislikedTopics : [],
       });
 
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const out = await runUserTextOrJson(req, {
+        prompt,
+        json: true,
+        schema: {
+          type: 'object',
+          properties: {
+            cards: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  headline: { type: 'string' },
+                  summary: { type: 'string' },
+                  category: { type: 'string' },
+                  scenePrompt: { type: 'string' },
+                  checklist: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['headline', 'summary'],
+              },
+            },
+          },
+          required: ['cards'],
         },
       });
-
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!rawText) {
-        return res.status(502).json({ error: 'Gemini returned an empty Morning Brief.' });
+      if (!out.text) {
+        return res.status(502).json({ error: 'Provider returned an empty Morning Brief.' });
       }
-      const parsed = JSON.parse(rawText);
+      const parsed = parseJsonResponse(out.text);
       const cards = normalizeMorningBriefCards(Array.isArray(parsed) ? parsed : parsed?.cards);
-      return res.json({ model: 'gemini-helium', language: 'en', cards });
+      return res.json({
+        model: out.model,
+        language: 'en',
+        cards,
+        ...(out.providerMeta ? { providerMeta: out.providerMeta } : {}),
+      });
     } catch (err) {
       return handleGeminiError(err, res, 'Morning Brief generation failed.');
     }
   });
 
   router.post('/analyze-doc', async (req, res) => {
-    const apiKey = requireKey(res);
-    if (!apiKey) return undefined;
-
     const text = String(req.body?.text || '').trim();
     if (!text) {
       return res.status(400).json({ error: 'Provide text to analyze.' });
@@ -134,25 +218,23 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
     ).trim();
 
     try {
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: `${prompt}\n\n---\n${text.slice(0, 20000)}` }] }],
-        },
+      const out = await runUserTextOrJson(req, {
+        prompt: `${prompt}\n\n---\n${text.slice(0, 20000)}`,
+        json: false,
       });
-      const analysis = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!analysis) return res.status(502).json({ error: 'No analysis returned.' });
-      return res.json({ analysis, model: 'gemini-helium', filename: 'Inline Note' });
+      if (!out.text) return res.status(502).json({ error: 'No analysis returned.' });
+      return res.json({
+        analysis: out.text,
+        model: out.model,
+        filename: 'Inline Note',
+        ...(out.providerMeta ? { providerMeta: out.providerMeta } : {}),
+      });
     } catch (err) {
       return handleGeminiError(err, res, 'Document analysis failed.');
     }
   });
 
   router.post('/decide', async (req, res) => {
-    const apiKey = requireKey(res);
-    if (!apiKey) return undefined;
-
     const text = String(req.body?.text || '').trim();
     if (!text) {
       return res.status(400).json({ error: 'Enter a task, expense, or note to triage.' });
@@ -164,17 +246,24 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         'is_urgent (boolean), module_route ("task"|"expense"|"habit"|"diary"|"goal"|"other"), priority_score (1..5).',
         `Item: ${text.slice(0, 2000)}`,
       ].join('\n');
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const out = await runUserTextOrJson(req, {
+        prompt,
+        json: true,
+        schema: {
+          type: 'object',
+          properties: {
+            is_urgent: { type: 'boolean' },
+            module_route: {
+              type: 'string',
+              enum: ['task', 'expense', 'habit', 'diary', 'goal', 'other'],
+            },
+            priority_score: { type: 'integer' },
+          },
+          required: ['is_urgent', 'module_route', 'priority_score'],
         },
       });
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!rawText) return res.status(502).json({ error: 'No decision returned.' });
-      const parsed = JSON.parse(rawText);
+      if (!out.text) return res.status(502).json({ error: 'No decision returned.' });
+      const parsed = parseJsonResponse(out.text);
       return res.json({
         model: 'gemini-decision-2',
         answers: {
@@ -189,8 +278,8 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
   });
 
   router.post('/search', async (req, res) => {
-    const apiKey = requireKey(res);
-    if (!apiKey) return undefined;
+    const geminiKeyInfo = await requireGeminiForUser(req, res);
+    if (!geminiKeyInfo) return undefined;
 
     const query = String(req.body?.query || '').trim();
     const docs = Array.isArray(req.body?.documents) ? req.body.documents : [];
@@ -205,34 +294,42 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
     }));
 
     try {
-      const requests = [query, ...cappedDocs.map((d) => `${d.title}\n${d.text}`)].map((t) => ({
-        model: 'models/text-embedding-004',
-        content: { parts: [{ text: t }] },
-      }));
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/text-embedding-004:batchEmbedContents',
-        body: { requests },
-      });
-      const embeddings = data?.embeddings || [];
-      const queryVec = embeddings[0]?.values || [];
+      const ai = createGeminiClient({ geminiApiKey: geminiKeyInfo.apiKey });
+      const texts = [query, ...cappedDocs.map((d) => `${d.title}\n${d.text}`)];
+      const vectors = [];
+      for (let i = 0; i < texts.length; i += EMBEDDING_BATCH_SIZE) {
+        const chunk = texts.slice(i, i + EMBEDDING_BATCH_SIZE);
+        const batchRes = await Promise.all(
+          chunk.map((content) =>
+            ai.models.embedContent({
+              model: EMBEDDING_MODEL,
+              contents: content,
+            }),
+          ),
+        );
+        for (const r of batchRes) {
+          vectors.push(r.embeddings?.[0]?.values || []);
+        }
+      }
+      const queryVec = vectors[0] || [];
       const ranked = cappedDocs
         .map((doc, idx) => ({
           ...doc,
-          score: cosineSimilarity(queryVec, embeddings[idx + 1]?.values || []),
+          score: cosineSimilarity(queryVec, vectors[idx + 1] || []),
         }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 10);
 
-      return res.json({ model: 'gemini-embedding-2', results: ranked });
+      return res.json({ model: EMBEDDING_MODEL, results: ranked });
     } catch (err) {
       return handleGeminiError(err, res, 'Semantic search failed.');
     }
   });
 
   router.post('/tts', async (req, res) => {
-    const apiKey = requireKey(res);
-    if (!apiKey) return undefined;
+    const geminiKeyInfo = await requireGeminiForUser(req, res);
+    if (!geminiKeyInfo) return undefined;
+    const apiKey = geminiKeyInfo.apiKey;
 
     const text = String(req.body?.text || '').trim().slice(0, 2000);
     if (!text) return res.status(400).json({ error: 'Enter text to narrate.' });
@@ -284,24 +381,9 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         ? input.profile
         : buildVisionCoachProfile({ template: effectiveTemplate, answers: input.answers });
 
-    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
     const hasReferencePhoto = Boolean(input.has_reference_photo);
     const northStar = input.north_star || null;
     const styleLine = input.style_line || DEFAULT_STYLE_LINE;
-
-    if (!apiKey) {
-      return res.json({
-        model: 'local-fallback',
-        draft: buildLocalVisionCoachDraft({
-          template: effectiveTemplate,
-          answers: input.answers,
-          profile: effectiveProfile,
-          hasReferencePhoto,
-          northStar,
-          styleLine,
-        }),
-      });
-    }
 
     try {
       const prompt = [
@@ -320,16 +402,44 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         `Confirmed 2027 profile: ${JSON.stringify(effectiveProfile)}`,
       ].filter(Boolean).join('\n');
 
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const out = await runUserTextOrJson(req, {
+        prompt,
+        json: true,
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            anchor_quote: { type: 'string' },
+            masterImagePrompt: { type: 'string' },
+            areas: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  name: { type: 'string' },
+                  items: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        type: { type: 'string' },
+                        content: { type: 'string' },
+                      },
+                      required: ['content'],
+                    },
+                  },
+                },
+                required: ['name', 'items'],
+              },
+            },
+          },
+          required: ['title', 'anchor_quote', 'masterImagePrompt', 'areas'],
         },
       });
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const parsed = JSON.parse(rawText);
+      const parsed = parseJsonResponse(out.text);
+      const draftModel = out.model;
       const localDraft = buildLocalVisionCoachDraft({
         template: effectiveTemplate,
         answers: input.answers,
@@ -366,7 +476,7 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
             });
 
       return res.json({
-        model: 'gemini-2.0-flash',
+        model: draftModel,
         draft: {
           title: String(parsed.title || `2027 Vision — ${effectiveTemplate.name}`).slice(0, 80),
           template_id: effectiveTemplate.id,
@@ -402,10 +512,6 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
       return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid goals' });
     }
     const localResult = classifyHaveDoBe(parsedInput.data.goals);
-    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return res.json({ model: 'local-fallback', ...localResult });
-    }
     try {
       const prompt = [
         'Sort these 2027 goals into HAVE (acquire/own), DO (experiences/actions/achievements), and BE (character/health/relationships/daily life).',
@@ -413,15 +519,41 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         'Return ONLY valid JSON: { "buckets": [{ "id": string, "bucket": "have"|"do"|"be" }], "imbalances": [string], "clashes": [{ "id": string, "title": string, "note": string }] }',
         `Goals: ${JSON.stringify(parsedInput.data.goals)}`,
       ].join('\n');
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const out = await runUserTextOrJson(req, {
+        prompt,
+        json: true,
+        schema: {
+          type: 'object',
+          properties: {
+            buckets: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  bucket: { type: 'string', enum: ['have', 'do', 'be'] },
+                },
+                required: ['id', 'bucket'],
+              },
+            },
+            imbalances: { type: 'array', items: { type: 'string' } },
+            clashes: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  title: { type: 'string' },
+                  note: { type: 'string' },
+                },
+                required: ['title', 'note'],
+              },
+            },
+          },
+          required: ['buckets', 'imbalances', 'clashes'],
         },
       });
-      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      const parsed = parseJsonResponse(out.text || '{}');
       const bucketMap = new Map(
         (Array.isArray(parsed.buckets) ? parsed.buckets : []).map((b) => [b.id, b.bucket]),
       );
@@ -433,7 +565,7 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
       }));
       const recomputed = classifyHaveDoBe(mergedGoals);
       return res.json({
-        model: 'gemini-2.0-flash',
+        model: out.model,
         items: recomputed.items,
         counts: recomputed.counts,
         imbalances:
@@ -461,10 +593,6 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
       return res.status(400).json({ error: parsedInput.error.issues[0]?.message || 'Invalid input' });
     }
     const localScenes = buildLocalNorthStarScenes(parsedInput.data.goals, parsedInput.data.answers);
-    const apiKey = config.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return res.json({ model: 'local-fallback', scenes: localScenes });
-    }
     try {
       const prompt = [
         'Suggest exactly 3 distinct, emotionally personal, specific single-moment visual scenes to serve as the central North Star image on a 2027 vision board.',
@@ -473,15 +601,30 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
         `Goals: ${JSON.stringify(parsedInput.data.goals)}`,
         `North Star Answers: ${JSON.stringify(parsedInput.data.answers)}`,
       ].join('\n');
-      const data = await callGeminiRest({
-        apiKey,
-        path: 'v1beta/models/gemini-2.0-flash:generateContent',
-        body: {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+      const out = await runUserTextOrJson(req, {
+        prompt,
+        json: true,
+        schema: {
+          type: 'object',
+          properties: {
+            scenes: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  title: { type: 'string' },
+                  scene: { type: 'string' },
+                  why: { type: 'string' },
+                },
+                required: ['title', 'scene', 'why'],
+              },
+            },
+          },
+          required: ['scenes'],
         },
       });
-      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      const parsed = parseJsonResponse(out.text || '{}');
       const scenes =
         Array.isArray(parsed.scenes) && parsed.scenes.length >= 3
           ? parsed.scenes.slice(0, 3).map((s, idx) => ({
@@ -491,7 +634,7 @@ export function createAiRouter({ config, pool = null, requireAuth = null }) {
               why: String(s.why || '').slice(0, 360),
             }))
           : localScenes;
-      return res.json({ model: 'gemini-2.0-flash', scenes });
+      return res.json({ model: out.model, scenes });
     } catch {
       return res.json({ model: 'local-fallback', scenes: localScenes });
     }

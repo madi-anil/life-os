@@ -7,6 +7,22 @@ import {
   validateBackupJson,
 } from '@life-os/shared';
 import { createApp } from '../../src/app.js';
+import { signSessionToken } from '../../src/services/crypto.js';
+
+const TEST_USER = {
+  id: '11111111-1111-4111-8111-111111111111',
+  username: 'friend_a',
+  name: 'Friend A',
+  role: 'user',
+  is_active: true,
+  locked_until: null,
+  session_version: 1,
+  theme_mode: 'light',
+  preferences: {},
+  feature_flags: {},
+  last_login_at: null,
+  created_at: new Date().toISOString(),
+};
 
 function createTestConfig() {
   return {
@@ -58,6 +74,9 @@ function createInMemoryPool() {
     const q = sql.replace(/\s+/g, ' ').trim();
     if (q === 'BEGIN' || q === 'COMMIT' || q === 'ROLLBACK') return { rows: [], rowCount: 0 };
     if (q === 'SELECT 1 AS ok') return { rows: [{ ok: 1 }], rowCount: 1 };
+    if (q.includes('FROM users WHERE id = $1')) {
+      return params[0] === TEST_USER.id ? { rows: [TEST_USER], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
     if (q.startsWith('SELECT max_members, announcement, moderator_passcode_hash FROM circle_settings')) {
       return { rows: [settings], rowCount: 1 };
     }
@@ -200,7 +219,9 @@ describe('Red-Team Security & Privacy Audit', () => {
 
   it('blocks IDOR, Moderator overreach, brute-force enumeration, locked token reuse, and payload abuse', async () => {
     const pool = createInMemoryPool();
-    const { app } = createApp({ pool, config: createTestConfig() });
+    const config = createTestConfig();
+    const { app } = createApp({ pool, config });
+    const sessionCookie = `${config.cookieName}=${signSessionToken(TEST_USER, config)}`;
 
     const modClaim = await request(app).post('/api/moderator/claim').send({ passcode: 'modsecret99' });
     expect(modClaim.status).toBe(201);
@@ -301,8 +322,17 @@ describe('Red-Team Security & Privacy Audit', () => {
     expect(validateBackupJson('{"__proto__":{"polluted":true},"tasks":[]}').ok).toBe(false);
     expect(validateBackupJson('{"corrupt":').ok).toBe(false);
 
-    const teRes = await request(app).post('/api/ai/morning-brief').send({ language: 'te' });
-    const hiRes = await request(app).post('/api/ai/morning-brief').send({ language: 'hi' });
+    const unauthBrief = await request(app).post('/api/ai/morning-brief').send({ language: 'te' });
+    expect(unauthBrief.status).toBe(401);
+
+    const teRes = await request(app)
+      .post('/api/ai/morning-brief')
+      .set('Cookie', sessionCookie)
+      .send({ language: 'te' });
+    const hiRes = await request(app)
+      .post('/api/ai/morning-brief')
+      .set('Cookie', sessionCookie)
+      .send({ language: 'hi' });
     expect(teRes.status).toBe(400);
     expect(hiRes.status).toBe(400);
 

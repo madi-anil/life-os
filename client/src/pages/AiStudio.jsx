@@ -13,6 +13,9 @@ import { queryLocalRag } from '../lib/localRag.js';
 import { PRESENCE_UPDATED_EVENT, readPresenceSnapshot } from '../lib/vibePresence.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { VisionCoachPanel } from '../components/VisionCoachPanel.jsx';
+import { AiChatPanel } from '../components/ai/AiChatPanel.jsx';
+import { AiDocsPanel } from '../components/ai/AiDocsPanel.jsx';
+import { AiProviderBadge } from '../components/ai/AiProviderBadge.jsx';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 const VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede'];
@@ -49,7 +52,15 @@ export default function AiStudio() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawMode = searchParams.get('mode');
   const mode =
-    rawMode === 'vision-coach' ? 'vision-coach' : rawMode === 'tools' ? 'tools' : 'ask';
+    rawMode === 'chat'
+      ? 'chat'
+      : rawMode === 'docs'
+        ? 'docs'
+        : rawMode === 'vision-coach'
+          ? 'vision-coach'
+          : rawMode === 'tools'
+            ? 'tools'
+            : 'ask';
   const [presenceSnapshot, setPresenceSnapshot] = useState(() => readPresenceSnapshot());
   const entryGreeting = useMemo(() => buildEntryGreeting(presenceSnapshot), [presenceSnapshot]);
 
@@ -62,12 +73,10 @@ export default function AiStudio() {
 
   function setMode(nextMode) {
     const next = new URLSearchParams(searchParams);
-    if (nextMode === 'vision-coach') {
-      next.set('mode', 'vision-coach');
-    } else if (nextMode === 'tools') {
-      next.set('mode', 'tools');
-    } else {
+    if (nextMode === 'ask') {
       next.delete('mode');
+    } else {
+      next.set('mode', nextMode);
     }
     setSearchParams(next, { replace: true });
   }
@@ -278,10 +287,13 @@ export default function AiStudio() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold flex items-center gap-2">
-            <Sparkles className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
-            AI Studio
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-3xl font-bold flex items-center gap-2">
+              <Sparkles className="h-7 w-7 text-[#F2A61D]" aria-hidden="true" />
+              AI Studio
+            </h1>
+            <AiProviderBadge />
+          </div>
           <p className="text-sm text-[var(--text-muted)]">
             {entryGreeting || 'Ask Life-OS, smart tools, and your 2027 Vision Coach.'}
           </p>
@@ -303,6 +315,32 @@ export default function AiStudio() {
             }`}
           >
             Ask Life-OS
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'chat'}
+            onClick={() => setMode('chat')}
+            className={`min-h-11 rounded-lg px-3.5 text-xs font-semibold transition cursor-pointer ${
+              mode === 'chat'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Chat
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'docs'}
+            onClick={() => setMode('docs')}
+            className={`min-h-11 rounded-lg px-3.5 text-xs font-semibold transition cursor-pointer ${
+              mode === 'docs'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Docs
           </button>
           <button
             type="button"
@@ -333,7 +371,11 @@ export default function AiStudio() {
         </div>
       </div>
 
-      {mode === 'ask' ? (
+      {mode === 'chat' ? (
+        <AiChatPanel />
+      ) : mode === 'docs' ? (
+        <AiDocsPanel />
+      ) : mode === 'ask' ? (
         <div className="space-y-5">
           <Card className="min-w-0 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

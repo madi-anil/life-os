@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+bun.lock
 
 # Env & secrets
 .env
@@ -31,5 +32,9 @@ _ai_studio_ref/
 
 # Release snapshots
 artifacts/
+
+# AI Studio local files
+firebase-applet-config.json
+/public/
 
 *.local.md

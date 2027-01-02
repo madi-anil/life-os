@@ -22,3 +22,6 @@ export * from './moneyPace.js';
 export * from './splitMath.js';
 export * from './moneyPlan.js';
 export * from './aiPrompts.js';
+export * from './aiChatDocs.js';
+export * from './planner2027.js';
+export * from './aiByok.js';

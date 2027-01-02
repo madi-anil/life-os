@@ -15,12 +15,18 @@ import {
   WARDROBE_OCCASIONS,
   WARDROBE_SEASONS,
   buildLocalStylistLooks,
+  buildWardrobeBridgePrompt,
+  extractJsonBlock,
   generateShuffleOutfit,
   todayInTz,
 } from '@life-os/shared';
 import { Button, Card, Input, Label, ResponsiveSheet, Select } from '../ui/primitives.jsx';
 import { EmptyState } from '../states/States.jsx';
 import { ColorDots, WardrobeItemThumb } from './ClosetTab.jsx';
+import { AiPromptBridgeModal } from '../ai/AiPromptBridgeModal.jsx';
+import { AiProviderBadge } from '../ai/AiProviderBadge.jsx';
+import { AiQuotaBanner } from '../ai/AiQuotaBanner.jsx';
+import { useAiSettings } from '../../hooks/useAiSettings.js';
 import {
   CATEGORY_LABELS,
   OCCASION_LABELS,
@@ -121,9 +127,13 @@ export function DressMeTab({
   const [stylistWeather, setStylistWeather] = useState('mild');
   const [stylistLooks, setStylistLooks] = useState([]);
   const [stylistMode, setStylistMode] = useState(null);
+  const [bridgeOpen, setBridgeOpen] = useState(false);
+  const [bridgePrompt, setBridgePrompt] = useState('');
+  const [quotaBannerMsg, setQuotaBannerMsg] = useState('');
   const [confirmDeleteOutfitId, setConfirmDeleteOutfitId] = useState(null);
   const [loggingCurrentWear, setLoggingCurrentWear] = useState(false);
 
+  const { isChatbotMode } = useAiSettings();
   const createOutfit = useCreateWardrobeOutfit();
   const deleteOutfit = useDeleteWardrobeOutfit();
   const wearOutfit = useWearWardrobeOutfit();
@@ -263,6 +273,56 @@ export function DressMeTab({
     }
   }
 
+  function openStylistBridge(promptText) {
+    const built = buildWardrobeBridgePrompt({
+      prompt: promptText || stylistPrompt.trim() || 'Clean everyday look',
+      weather: stylistWeather,
+      items,
+    });
+    setBridgePrompt(built);
+    setBridgeOpen(true);
+  }
+
+  function handleApplyBridgeReply(rawReply) {
+    const parsed = extractJsonBlock(rawReply);
+    const rawLooks = Array.isArray(parsed?.looks)
+      ? parsed.looks
+      : Array.isArray(parsed)
+        ? parsed
+        : [];
+    const matchedLooks = rawLooks
+      .map((look, idx) => {
+        const rawIds = Array.isArray(look?.itemIds)
+          ? look.itemIds
+          : Array.isArray(look?.item_ids)
+            ? look.item_ids
+            : [];
+        const matchedItems = [...new Set(rawIds.map((id) => Number(id)))]
+          .map((id) => itemsById.get(id))
+          .filter(Boolean);
+        if (matchedItems.length === 0) return null;
+        return {
+          id: `bridge-look-${Date.now()}-${idx}`,
+          title: String(look?.title || `Styled Look ${idx + 1}`).trim(),
+          whyItWorks: String(look?.whyItWorks || look?.why || '').trim(),
+          items: matchedItems,
+          itemIds: matchedItems.map((it) => Number(it.id)),
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 2);
+
+    if (matchedLooks.length === 0) {
+      throw new Error(
+        'Could not match any owned item IDs from that reply. Make sure you pasted the JSON returned by your chatbot.',
+      );
+    }
+    setStylistLooks(matchedLooks);
+    setStylistMode('ai');
+    setQuotaBannerMsg('');
+    toast.success(`Applied ${matchedLooks.length} styled ${matchedLooks.length === 1 ? 'look' : 'looks'} from your chatbot!`);
+  }
+
   async function handleStylistSubmit(e) {
     e.preventDefault();
     const prompt = stylistPrompt.trim();
@@ -275,6 +335,12 @@ export function DressMeTab({
       return;
     }
 
+    if (isChatbotMode) {
+      openStylistBridge(prompt);
+      return;
+    }
+
+    setQuotaBannerMsg('');
     try {
       const res = await stylist.mutateAsync({
         prompt,
@@ -283,7 +349,13 @@ export function DressMeTab({
       });
       setStylistLooks(Array.isArray(res?.looks) ? res.looks.slice(0, 2) : []);
       setStylistMode(res?.mode || 'offline');
-    } catch {
+    } catch (err) {
+      if (err?.status === 429 || err?.code === 'QUOTA_EXCEEDED' || err?.code === 'KEY_MISSING') {
+        setQuotaBannerMsg(
+          err?.message ||
+            'Direct AI quota reached. Switch to free Chatbot Copy-Paste Mode or check your key in Settings.',
+        );
+      }
       const local = buildLocalStylistLooks(items, { prompt, weather: stylistWeather });
       setStylistLooks(local.looks.slice(0, 2));
       setStylistMode('offline');
@@ -519,12 +591,23 @@ export function DressMeTab({
               Curates 2 outfits strictly from the pieces you already own.
             </p>
           </div>
-          {stylistMode && (
-            <span className="inline-flex items-center rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)]">
-              {stylistMode === 'ai' ? 'Smart Match' : 'Closet Match'}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <AiProviderBadge />
+            {stylistMode && (
+              <span className="inline-flex items-center rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)]">
+                {stylistMode === 'ai' ? 'Smart Match' : 'Closet Match'}
+              </span>
+            )}
+          </div>
         </div>
+
+        {quotaBannerMsg && (
+          <AiQuotaBanner
+            message={quotaBannerMsg}
+            onOpenBridge={() => openStylistBridge(stylistPrompt)}
+            onDismiss={() => setQuotaBannerMsg('')}
+          />
+        )}
 
         <form onSubmit={handleStylistSubmit} className="flex flex-col gap-2 sm:flex-row">
           <Input
@@ -764,6 +847,17 @@ export function DressMeTab({
           </div>
         </form>
       </ResponsiveSheet>
+
+      <AiPromptBridgeModal
+        open={bridgeOpen}
+        onClose={() => setBridgeOpen(false)}
+        title="Smart Stylist · Chatbot Bridge"
+        subtitle="Copy your real closet inventory prompt into any free chatbot, then paste its JSON outfit picks back here."
+        prompt={bridgePrompt}
+        replyPlaceholder='{"looks":[{"title":"Crisp Evening Look","itemIds":[1,2],"whyItWorks":"..."}]}'
+        applyLabel="Apply Outfits"
+        onApplyReply={handleApplyBridgeReply}
+      />
     </div>
   );
 }

@@ -1,9 +1,15 @@
 import pg from 'pg';
+import { Pool as NeonPool, neonConfig, types as neonTypes } from '@neondatabase/serverless';
 
 const { Pool, types } = pg;
 
 // Return PostgreSQL DATE (OID 1082) as raw YYYY-MM-DD strings instead of JS Date objects.
 types.setTypeParser(1082, (val) => val);
+neonTypes.setTypeParser(1082, (val) => val);
+
+if (typeof globalThis.WebSocket === 'function') {
+  neonConfig.webSocketConstructor = globalThis.WebSocket;
+}
 
 /**
  * Resolve pg Pool connection settings so Neon (*.neon.tech) connections always use
@@ -74,17 +80,70 @@ export function resolvePoolConfig(
   return { connectionString };
 }
 
+export function isNeonConnectionString(connectionString) {
+  if (typeof connectionString !== 'string') return false;
+  const trimmed = connectionString.trim();
+  if (!trimmed || trimmed.startsWith('/')) return false;
+  try {
+    return new URL(trimmed).hostname.toLowerCase().endsWith('.neon.tech');
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalDbTarget(connectionString) {
+  if (typeof connectionString !== 'string') return false;
+  const trimmed = connectionString.trim();
+  if (!trimmed || trimmed.startsWith('/')) return false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function safeDbTarget(connectionString) {
+  if (typeof connectionString !== 'string') return 'none';
+  const trimmed = connectionString.trim();
+  if (!trimmed) return 'none';
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.host || 'unknown-host';
+  } catch {
+    return 'invalid-url';
+  }
+}
+
 export function createPool(connectionString, logger) {
-  if (!connectionString) {
-    throw new Error('DATABASE_URL is required');
+  const cleaned = typeof connectionString === 'string' ? connectionString.trim() : '';
+  if (!cleaned) {
+    logger?.warn('[AI Studio] DATABASE_URL not configured — using in-memory mock pool');
+    const emptyResult = { rows: [], rowCount: 0 };
+    return {
+      isMock: true,
+      query: async () => emptyResult,
+      connect: async () => ({
+        query: async () => emptyResult,
+        release: () => {},
+      }),
+      end: async () => {},
+      on: () => {},
+    };
   }
 
-  const pool = new Pool({
-    ...resolvePoolConfig(connectionString),
+  const useNeonServerless = isNeonConnectionString(cleaned);
+  const PoolImpl = useNeonServerless ? NeonPool : Pool;
+  if (useNeonServerless) {
+    logger?.info({ dbTarget: safeDbTarget(cleaned) }, 'Using Neon serverless driver over WSS (port 443)');
+  }
+
+  const pool = new PoolImpl({
+    ...resolvePoolConfig(cleaned),
     max: 5,
     connectionTimeoutMillis: 5000,
-    query_timeout: 5000,
-    statement_timeout: 5000,
+    ...(useNeonServerless ? {} : { query_timeout: 5000, statement_timeout: 5000 }),
     idleTimeoutMillis: 30000,
   });
 

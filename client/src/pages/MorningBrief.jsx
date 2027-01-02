@@ -5,7 +5,9 @@ import {
   MORNING_BRIEF_LANGUAGES,
   MORNING_BRIEF_MAX_SELFIES,
   buildLocalPreviewBrief,
+  buildMorningBriefBridgePrompt,
   extractBriefTopicPreferences,
+  extractJsonBlock,
   isLanguageEnabled,
   normalizeMorningBriefCards,
   sanitizeMorningBriefSources,
@@ -14,9 +16,13 @@ import {
 import { generateMorningBrief, synthesizeSpeechWav } from '../lib/aiClient.js';
 import { buildMorningBriefAppsScript } from '../lib/appsScriptTemplate.js';
 import { compressSelfieImage, drawMorningBriefArtwork } from '../lib/morningBriefCanvas.js';
+import { useAiSettings } from '../hooks/useAiSettings.js';
 import { useCircleVault } from '../hooks/useCircleVault.jsx';
 import { useCreateTask, useHabits, useTasksList, useVision } from '../hooks/useQueries.js';
 import { useCreateWorkspaceEvent } from '../hooks/useWorkspaceQueries.js';
+import { AiPromptBridgeModal } from '../components/ai/AiPromptBridgeModal.jsx';
+import { AiProviderBadge } from '../components/ai/AiProviderBadge.jsx';
+import { AiQuotaBanner } from '../components/ai/AiQuotaBanner.jsx';
 import { Button, Card, Input } from '../components/ui/primitives.jsx';
 
 function BriefCardCanvas({ card, selfieDataUrl }) {
@@ -65,6 +71,9 @@ export default function MorningBrief() {
   const [audioUrl, setAudioUrl] = useState('');
   const [showAppsScript, setShowAppsScript] = useState(false);
   const [scriptHour, setScriptHour] = useState(6);
+  const [bridgeOpen, setBridgeOpen] = useState(false);
+  const [quotaError, setQuotaError] = useState('');
+  const { isChatbotMode } = useAiSettings();
 
   useEffect(() => {
     return () => {
@@ -198,7 +207,46 @@ export default function MorningBrief() {
     toast.success('Created a 3-card local brief from your planner.');
   }
 
+  const bridgePrompt = useMemo(() => {
+    const taskTitles = (tasksQuery.data?.pages || [])
+      .flatMap((p) => p?.tasks || [])
+      .filter((t) => t && t.status !== 'DONE')
+      .map((t) => t.title)
+      .filter(Boolean);
+    const habitTitles = (habitsQuery.data?.habits || []).map((h) => h?.title).filter(Boolean);
+    return buildMorningBriefBridgePrompt({
+      tasks: taskTitles,
+      habits: habitTitles,
+      tuneNote,
+    });
+  }, [tasksQuery.data, habitsQuery.data, tuneNote]);
+
+  function handleApplyBridgeReply(rawReply) {
+    const parsed = extractJsonBlock(rawReply);
+    const rawCards = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.cards)
+        ? parsed.cards
+        : [
+            {
+              headline: 'Today’s Focus Brief',
+              summary: rawReply.slice(0, 600),
+              category: 'Focus',
+              checklist: [],
+            },
+          ];
+    const nextCards = normalizeMorningBriefCards(rawCards, todayISO);
+    updateBrief({ cards: nextCards, tuneNote, lastBrewedDate: todayISO });
+    setViewMode('today');
+    toast.success(`Applied ${nextCards.length} Morning Brief card${nextCards.length === 1 ? '' : 's'}.`);
+  }
+
   async function handleBrew() {
+    if (isChatbotMode) {
+      setBridgeOpen(true);
+      return;
+    }
+    setQuotaError('');
     setBrewing(true);
     try {
       const { likedTopics, dislikedTopics } = extractBriefTopicPreferences(
@@ -222,7 +270,11 @@ export default function MorningBrief() {
       updateBrief({ cards: nextCards, tuneNote, lastBrewedDate: todayISO });
       setViewMode('today');
       toast.success(`Brewed ${nextCards.length} Morning Brief cards.`);
-    } catch {
+    } catch (err) {
+      const msg = err?.message || '';
+      if (/quota|rate limit|429/i.test(msg)) {
+        setQuotaError(msg);
+      }
       const fallback = buildLocalPreviewBrief(
         todayISO,
         openTasksCount,
@@ -290,12 +342,32 @@ export default function MorningBrief() {
           <Button size="sm" variant="secondary" onClick={handleBuildLocalPreview}>
             Build Local 3-Card Brief
           </Button>
+          <AiProviderBadge />
           <Button onClick={handleBrew} disabled={brewing}>
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {brewing ? 'Brewing…' : 'Brew Today’s Brief'}
+            {brewing ? 'Brewing…' : isChatbotMode ? 'Brew with Chatbot' : 'Brew Today’s Brief'}
           </Button>
         </div>
       </div>
+
+      {quotaError && (
+        <AiQuotaBanner
+          message={quotaError}
+          onDismiss={() => setQuotaError('')}
+          onOpenBridge={() => setBridgeOpen(true)}
+        />
+      )}
+
+      <AiPromptBridgeModal
+        open={bridgeOpen}
+        onClose={() => setBridgeOpen(false)}
+        title="Brew Morning Brief with your chatbot"
+        subtitle="Your open tasks and habits are packed into the prompt below."
+        prompt={bridgePrompt}
+        replyPlaceholder="Paste the JSON reply (or plain summary) from your chatbot here…"
+        applyLabel="Apply Brief Cards"
+        onApplyReply={handleApplyBridgeReply}
+      />
 
       {/* Languages (English Active, Telugu & Hindi Locked) */}
       <Card className="p-4 space-y-3">

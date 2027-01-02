@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
-import argon2 from 'argon2';
+import { Algorithm, hash as argon2Hash, verify as argon2Verify } from '@node-rs/argon2';
 import jwt from 'jsonwebtoken';
 
 const ARGON2_OPTIONS = {
-  type: argon2.argon2id,
+  algorithm: Algorithm.Argon2id,
   memoryCost: 19456,
   timeCost: 2,
   parallelism: 1,
@@ -14,12 +14,12 @@ function applyPepper(secret, pepper) {
 }
 
 export async function hashSecret(secret, pepper) {
-  return argon2.hash(applyPepper(secret, pepper), ARGON2_OPTIONS);
+  return argon2Hash(applyPepper(secret, pepper), ARGON2_OPTIONS);
 }
 
 export async function verifySecret(hash, secret, pepper) {
   try {
-    return await argon2.verify(hash, applyPepper(secret, pepper));
+    return await argon2Verify(hash, applyPepper(secret, pepper));
   } catch {
     return false;
   }
@@ -189,3 +189,62 @@ export function extractCloudinaryPublicId(rawUrl, cloudName) {
   const publicId = assetPath.replace(/\.[a-zA-Z0-9]+$/, '');
   return publicId || null;
 }
+
+const BYOK_ENC_VERSION = 'v1';
+const BYOK_SALT = 'life-os-byok-v1';
+const BYOK_INFO = 'user-ai-api-key';
+
+function deriveByokKey(config) {
+  const rawMaterial = String(
+    process.env.AI_KEY_ENCRYPTION_SECRET ||
+      config?.aiKeyEncryptionSecret ||
+      config?.jwtSecret ||
+      config?.passcodePepper ||
+      '',
+  ).trim();
+  if (!rawMaterial) {
+    throw new Error('Server encryption secret is not configured');
+  }
+  return Buffer.from(crypto.hkdfSync('sha256', rawMaterial, BYOK_SALT, BYOK_INFO, 32));
+}
+
+export function encryptSecret(plaintext, config) {
+  const value = String(plaintext ?? '');
+  if (!value) {
+    throw new Error('Cannot encrypt an empty secret');
+  }
+  const key = deriveByokKey(config);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${BYOK_ENC_VERSION}:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+export function decryptSecret(envelope, config) {
+  if (typeof envelope !== 'string' || !envelope.trim()) {
+    throw new Error('Invalid encrypted secret envelope');
+  }
+  const parts = envelope.split(':');
+  if (parts.length !== 4 || parts[0] !== BYOK_ENC_VERSION) {
+    throw new Error('Unsupported encrypted secret format');
+  }
+  const [, ivB64, tagB64, ctB64] = parts;
+  const iv = Buffer.from(ivB64, 'base64');
+  const tag = Buffer.from(tagB64, 'base64');
+  const ciphertext = Buffer.from(ctB64, 'base64');
+  if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) {
+    throw new Error('Corrupted encrypted secret envelope');
+  }
+  const key = deriveByokKey(config);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
+
+export function maskKeyLast4(rawKey) {
+  const clean = String(rawKey || '').trim();
+  if (!clean) return '';
+  return clean.slice(-4);
+}
+

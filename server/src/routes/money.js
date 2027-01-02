@@ -13,34 +13,12 @@ import {
   todayInTz,
 } from '@life-os/shared';
 import { AppError, validate } from '../middleware/errors.js';
+import { resolveUserGeminiKey } from '../services/aiProvider.js';
+import { runHeliumInteraction } from '../services/geminiClient.js';
 
-const GEMINI_TIMEOUT_MS = 8000;
+const GEMINI_TIMEOUT_MS = 20000;
 const MANUAL_SCAN_MESSAGE =
   'Automatic receipt scanning is unavailable right now. Enter the transaction details manually.';
-
-function getGeminiKey(config) {
-  return String(config?.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
-}
-
-async function callGeminiWithTimeout({ apiKey, body }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Upstream request failed (${response.status})`);
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function sanitizeAmount(raw) {
   const num = Number(String(raw ?? '').replace(/[^0-9.]/g, ''));
@@ -129,16 +107,16 @@ function sanitizeStatementTransactions(rawList, today, timeZone) {
   return result;
 }
 
-export function createMoneyRouter({ config, requireAuth }) {
+export function createMoneyRouter({ pool = null, config, requireAuth }) {
   const router = Router();
   const timeZone = config?.timeZone || DEFAULT_TIMEZONE;
   router.use(requireAuth);
 
   router.post('/scan', async (req, res) => {
     const body = validate(moneyScanSchema, req.body);
-    const apiKey = getGeminiKey(config);
+    const geminiKeyInfo = await resolveUserGeminiKey(pool, config, req.user?.id);
 
-    if (!apiKey) {
+    if (!geminiKeyInfo.apiKey) {
       return res.json({
         mode: 'manual',
         message: MANUAL_SCAN_MESSAGE,
@@ -170,20 +148,35 @@ export function createMoneyRouter({ config, requireAuth }) {
         .filter(Boolean)
         .join('\n');
 
-      const data = await callGeminiWithTimeout({
-        apiKey,
-        body: {
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: prompt }, { inlineData: { mimeType, data: base64Data } }],
+      const rawText = await runHeliumInteraction({
+        config: { ...config, geminiApiKey: geminiKeyInfo.apiKey },
+        input: [
+          { type: 'image', mime_type: mimeType, data: base64Data },
+          { type: 'text', text: prompt },
+        ],
+        timeoutMs: GEMINI_TIMEOUT_MS,
+        responseFormat: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              merchant: { type: 'string' },
+              amount: { type: 'number' },
+              category: { type: 'string' },
+              entry_type: { type: 'string', enum: ['expense', 'income'] },
+              payment_method: { type: 'string' },
+              spent_on: { type: 'string' },
+              utr: { type: 'string' },
+              tags: { type: 'array', items: { type: 'string' } },
             },
-          ],
-          generationConfig: { responseMimeType: 'application/json' },
+            required: ['title', 'category', 'entry_type', 'payment_method'],
+          },
         },
+        json: true,
       });
 
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const rawParsed = JSON.parse(rawText);
 
       const merchant = rawParsed?.merchant
@@ -246,9 +239,9 @@ export function createMoneyRouter({ config, requireAuth }) {
 
   router.post('/scan-statement', async (req, res) => {
     const body = validate(moneyScanStatementSchema, req.body);
-    const apiKey = getGeminiKey(config);
+    const geminiKeyInfo = await resolveUserGeminiKey(pool, config, req.user?.id);
 
-    if (!apiKey) {
+    if (!geminiKeyInfo.apiKey) {
       return res.json({
         mode: 'manual',
         message: MANUAL_SCAN_MESSAGE,
@@ -280,20 +273,43 @@ export function createMoneyRouter({ config, requireAuth }) {
         .filter(Boolean)
         .join('\n');
 
-      const data = await callGeminiWithTimeout({
-        apiKey,
-        body: {
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: prompt }, { inlineData: { mimeType, data: base64Data } }],
+      const rawText = await runHeliumInteraction({
+        config: { ...config, geminiApiKey: geminiKeyInfo.apiKey },
+        input: [
+          { type: 'image', mime_type: mimeType, data: base64Data },
+          { type: 'text', text: prompt },
+        ],
+        timeoutMs: GEMINI_TIMEOUT_MS,
+        responseFormat: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              transactions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    merchant: { type: 'string' },
+                    amount: { type: 'number' },
+                    category: { type: 'string' },
+                    entry_type: { type: 'string', enum: ['expense', 'income'] },
+                    payment_method: { type: 'string' },
+                    spent_on: { type: 'string' },
+                    ref: { type: 'string' },
+                  },
+                  required: ['title', 'amount', 'category', 'entry_type', 'payment_method', 'spent_on'],
+                },
+              },
             },
-          ],
-          generationConfig: { responseMimeType: 'application/json' },
+            required: ['transactions'],
+          },
         },
+        json: true,
       });
 
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const rawParsed = JSON.parse(rawText);
       const transactions = sanitizeStatementTransactions(rawParsed?.transactions, today, timeZone);
 

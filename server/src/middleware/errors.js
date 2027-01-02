@@ -48,6 +48,27 @@ export function createErrorHandler(logger) {
     if (err?.code === '23514' || err?.code === '23503') {
       return res.status(400).json({ error: 'Input violates data constraints' });
     }
+    if (
+      err?.code === 'ECONNREFUSED' ||
+      err?.code === 'ENOTFOUND' ||
+      err?.code === 'ETIMEDOUT' ||
+      err?.code === 'ECONNRESET' ||
+      err?.code === '57P01'
+    ) {
+      let dbHost = 'none';
+      try {
+        const raw = (process.env.DATABASE_URL || '').trim();
+        if (raw) {
+          dbHost = raw.startsWith('/') ? 'unix-socket' : new URL(raw).host || 'unknown-host';
+        }
+      } catch {
+        dbHost = 'invalid-url';
+      }
+      logger?.warn({ code: err.code, dbHost, path: req?.path }, 'Database unreachable');
+      return res.status(503).json({
+        error: 'Database is unreachable. Check your DATABASE_URL secret in AI Studio.',
+      });
+    }
 
     logger?.error({ err, reqId: req?.id, path: req?.path }, 'Unhandled server error');
     return res.status(500).json({ error: 'Something went wrong' });
